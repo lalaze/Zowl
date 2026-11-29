@@ -562,10 +562,10 @@ class PaymentAccessibilityService : AccessibilityService() {
     }
 
     /**
-     * A Pupu order may be paid in Alipay or WeChat, where the payment is captured as theirs. Pupu's
-     * own completion page then confirms the same order and must not record it again, or the other
-     * way around when it came first. Returns the payment with Pupu as its merchant when it is one
-     * of its orders.
+     * A Pupu or Pinduoduo order may be paid in Alipay or WeChat, where the payment is captured as
+     * theirs. The shop's own completion page then confirms the same order and must not record it
+     * again; for Pupu also the other way around when it came first. Returns the payment with Pupu
+     * as its merchant when it is one of its orders.
      */
     private fun settleOrderPaidElsewhere(platform: String, payment: CapturedPayment): CapturedPayment {
         val orderWaits = PaymentPageOcr.awaits("pupu", payment.amountMinor)
@@ -575,10 +575,14 @@ class PaymentAccessibilityService : AccessibilityService() {
         when (platform) {
             "alipay" -> {
                 PaymentPageOcr.onPageCaptured("pupu")
+                PaymentPageOcr.onPageCaptured("pinduoduo")
                 PaymentPageOcr.onPageCaptured("xianyu")
                 embeddedDialogs["xianyu"]?.onCashierActive()
             }
-            "wechat" -> PaymentPageOcr.onPageCaptured("pupu")
+            "wechat" -> {
+                PaymentPageOcr.onPageCaptured("pupu")
+                PaymentPageOcr.onPageCaptured("pinduoduo")
+            }
             "pupu", "xianyu" -> {
                 PaymentPageOcr.onPageCaptured("alipay")
                 alipayDialogs.onCashierActive()

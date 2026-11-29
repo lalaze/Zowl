@@ -482,14 +482,48 @@ class PaymentPageOcrTest {
         assertFalse(windows.isPaymentWindow(9))
     }
 
-    @Test fun onlyTaobaosCashDeskHandsAPaymentToWechat() {
+    @Test fun onlyTaobaosCashDeskAndPinduoduosPayScreenHandAPaymentToWechat() {
         assertTrue(PaymentPageOcrGate.isMerchantCashDesk("taobao", "com.taobao.tao.alipay.cashdesk.CashDeskActivity"))
         assertFalse(PaymentPageOcrGate.isMerchantCashDesk("taobao", "com.taobao.themis.container.app.TMSActivity"))
         assertFalse(PaymentPageOcrGate.isMerchantCashDesk("wechat", "com.taobao.tao.alipay.cashdesk.CashDeskActivity"))
         assertFalse(PaymentPageOcrGate.isMerchantCashDesk("taobao", null))
+        assertTrue(PaymentPageOcrGate.isMerchantCashDesk("pinduoduo", pinduoduoPay))
+        assertFalse(PaymentPageOcrGate.isMerchantCashDesk("pinduoduo", "com.xunmeng.pinduoduo.activity.NewPageActivity"))
+        assertFalse(PaymentPageOcrGate.isMerchantCashDesk("pinduoduo", "com.xunmeng.pinduoduo.wxapi.WXPayEntryActivity"))
+        assertFalse(PaymentPageOcrGate.isMerchantCashDesk("taobao", pinduoduoPay))
         // It is not screenshotted itself.
         assertFalse(PaymentPageOcrGate.allows("taobao", "com.taobao.tao.alipay.cashdesk.CashDeskActivity"))
+        assertFalse(PaymentPageOcrGate.allows("pinduoduo", pinduoduoPay))
     }
+
+    @Test fun aPinduoduoOrderPaidInWechatIsReadInWechatsCashier() {
+        // Device trace 2026-11-29 (1.0.31): Pinduoduo's panel (an obfuscated dialog) chose
+        // WeChat Pay and was never recognised as an order panel; its pay screen then opened WeChat's
+        // lite cashier 0.37 s later, with a stale WebView page of WeChat in between. The cashier and
+        // its success page were never read, so only Pinduoduo's paid notice, with no amount waiting,
+        // was left.
+        var now = 0L
+        val windows = WechatLiteWindows { now }
+        assertTrue(PaymentPageOcrGate.isMerchantCashDesk("pinduoduo", pinduoduoPay))
+        windows.onMerchantCashDesk(9723)
+        now += 374
+        windows.onWindowState(9726, lite)
+        assertTrue(windows.isPaymentWindow(9726))
+        now += 239
+        windows.onWindowState(9680, "com.tencent.mm.plugin.webview.ui.tools.MMWebViewUI")
+        assertTrue(windows.isPaymentWindow(9726))
+        assertFalse(windows.isPaymentWindow(9680))
+        // The success page redraws the cashier's window as a framework view.
+        now += 8_937
+        windows.onUnidentified(9726)
+        assertTrue(windows.isPaymentWindow(9726))
+        // Back in Pinduoduo, a later WeChat window is not the cashier.
+        now += 3_000
+        windows.onUnidentified(9730)
+        assertFalse(windows.isPaymentWindow(9730))
+    }
+
+    private val pinduoduoPay = "com.xunmeng.pinduoduo.app_pay.core.PayActivity"
 
     @Test fun taobaoScreenshotsOnlyItsEmbeddedCashierAndResultPage() {
         assertEquals(PaymentPageOcrGate.Role.CASHIER,

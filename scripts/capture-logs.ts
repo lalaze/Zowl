@@ -117,6 +117,19 @@ export const PAYMENT_SIGNALS: readonly PaymentSignal[] = [
     description: "Pinduoduo order or paid panel seen",
   },
   {
+    // Pinduoduo hands the payment to WeChat's or Alipay's cashier.
+    id: "pinduoduo-pay",
+    pattern: /^window-state pinduoduo window=\S+ class=PayActivity$/u,
+    description: "Pinduoduo pay screen opened",
+  },
+  {
+    // The shop says the order is paid; without a capture next to it nothing was recorded.
+    // Also shown when an order is looked at again later.
+    id: "paid-notice",
+    pattern: /^page (?:pinduoduo|pupu) window=\S+ kind=paid-notice /u,
+    description: "Shop's paid notice seen",
+  },
+  {
     id: "ocr-attempt",
     pattern: /^(?:ocr|screenshot) \S+ window=\S+ role=/u,
     description: "OCR or screenshot attempt on payment window",

@@ -84,6 +84,7 @@ logcat 环形缓冲区只保留很短时间，此方法仅适用于刚刚发生�
 - **支付宝收银台成功页被排除或当成重复页**：跨境收银台带外币字样（`excluded_semantics`），或上一笔的会话仍是已消费（`repeated_payment_page`）。自 1.0.28 起，同一收银台窗口先后显示相同的人民币金额和成功页即记账（`cashier-text alipay … paid=true`）。
 - **收银台优惠行导致出现两个金额**：页面上同时出现原价/优惠立减和实付金额，需在金额解析前剔除优惠行（offer lines）。
 - **微信付款码与小程序结果页**：微信付款码页受系统截图保护（`code=6`），付款结果可能落在小程序窗口（`WxaLiteAppLiteUI`），由 `WechatLiteWindows` 关联；中间出现的非 Activity 弹窗不能提前结束该流程或提前触发补记倒计时，且结果页偶发不发 `window-state` 时由付款码弹窗后 15 秒内的新未知类名窗口暂行关联。
+- **购物 App 转交微信支付**：淘宝 `CashDeskActivity`、拼多多 `PayActivity` 拉起的微信 lite 收银台没有 `WalletBrandUI`，靠前置页关联（`joined by cash desk`）；拼多多面板选了外部支付时可能识别不到面板金额，只剩没有金额的 `kind=paid-notice`。
 - **系统冻结或杀进程**：表现为日志时间空档及下次启动后的 `previous process … reason=`（如 `freezer`、`low_memory`），冻结期间无障碍回调完全不会执行。
 
 ## 6. 修复与验证流程

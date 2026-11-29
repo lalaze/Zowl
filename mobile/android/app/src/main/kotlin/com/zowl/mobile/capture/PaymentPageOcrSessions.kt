@@ -341,9 +341,18 @@ object PaymentPageOcrGate {
     fun isWechatWalletBrand(className: String?): Boolean =
         className?.lowercase()?.endsWith(".walletbrandui") == true
 
-    /** A shopping app's own screen that hands the payment to WeChat's (or another) cashier. */
-    fun isMerchantCashDesk(platform: String, className: String?): Boolean =
-        platform == "taobao" && className?.lowercase()?.endsWith(".cashdeskactivity") == true
+    /**
+     * A shopping app's own screen that hands the payment to WeChat's (or another) cashier:
+     * Taobao's cash desk, and Pinduoduo's pay screen, shown when its panel pays in WeChat or Alipay.
+     */
+    fun isMerchantCashDesk(platform: String, className: String?): Boolean {
+        val name = className?.lowercase() ?: return false
+        return when (platform) {
+            "taobao" -> name.endsWith(".cashdeskactivity")
+            "pinduoduo" -> name.endsWith(".app_pay.core.payactivity")
+            else -> false
+        }
+    }
 
     /** WeChat's payment-code screens; the code page itself refuses screenshots. */
     fun isWechatPaymentCode(className: String?): Boolean =
@@ -361,7 +370,7 @@ object PaymentPageOcrGate {
  * becomes a payment window only when a payment opens right next to it:
  *  - the mini-program cashier appears a moment before WalletBrandUI reports its window, or a moment
  *    after the mini-program's task proxy when WalletBrandUI never reports one;
- *  - the cashier Taobao hands to WeChat appears next to Taobao's cash desk;
+ *  - the cashier Taobao or Pinduoduo hands to WeChat appears next to the app's cash desk;
  *  - the payment-code result opens while the payment-code page is still the last WeChat screen.
  * The cashier does not always report its own class: its window may only ever send events of a
  * framework view. Such an unidentified window counts next to WalletBrandUI or the cash desk,

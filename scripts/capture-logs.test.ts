@@ -216,6 +216,37 @@ describe("capture-logs scan", () => {
     ]);
   });
 
+  it("flags Pinduoduo orders paid elsewhere or noticed as paid without a capture", () => {
+    const dir = createTempDir();
+    writeFileSync(
+      path.join(dir, "2026-11-29.log"),
+      [
+        // Paid in WeChat, whose cashier was never read: the pay screen and the paid notice.
+        "11-29 10:00:00.000 window-state pinduoduo window=9723 class=PayActivity",
+        "11-29 10:00:00.400 window-state wechat window=9726 class=WxaLiteAppTransparentLiteUI",
+        "11-29 10:00:14.000 page pinduoduo window=9727 kind=paid-notice lines=16 doneLine=true doneWord=1 method=none after=[]",
+        // The same, captured in WeChat.
+        "11-29 16:00:00.000 window-state pinduoduo window=9823 class=PayActivity",
+        "11-29 16:00:00.300 payment window wechat window=9826 joined by cash desk",
+        "11-29 16:00:06.000 captured wechat parser=wechat_payment_page_ocr_v1 merchant=false",
+        "11-29 16:00:10.000 page pinduoduo window=9827 kind=paid-notice lines=16 doneLine=true doneWord=1 method=none after=[]",
+        // A Pupu order paid in Alipay.
+        "11-29 18:00:00.000 captured alipay parser=alipay_payment_page_v1 merchant=true",
+        "11-29 18:00:03.000 page pupu window=9900 kind=paid-notice lines=47 buttons=0 doneLine=true doneWord=1",
+        // An ordinary Pinduoduo page.
+        "11-29 20:00:00.000 page pinduoduo window=9950 kind=other lines=40 doneLine=false doneWord=0 method=none after=[]",
+      ].join("\n") + "\n",
+    );
+
+    const { suspiciousFlows } = scanMirror({ dir });
+    expect(suspiciousFlows.map((flow) => flow.signals)).toEqual([
+      [
+        { id: "pinduoduo-pay", count: 1 },
+        { id: "paid-notice", count: 1 },
+      ],
+    ]);
+  });
+
   it("reads .log.gz in day/part order across parts and next day and detects service-down gaps", () => {
     const dir = createTempDir();
     writeFileSync(
