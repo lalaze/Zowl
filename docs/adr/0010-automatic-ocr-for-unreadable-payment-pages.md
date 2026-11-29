@@ -149,3 +149,17 @@ code 10 真机诊断显示微信几乎所有页面都读不到文字（节点路
 成功页与收银台不在同一窗口、成功页有多个金额、服务在两页之间重启时，仍按原规则判断。采集日志的 `cashier-text alipay` 行增加 `foreign=`（是否有外币字样）和 `paid=`（这一页是否确认了收银台金额）。
 
 未验证：以上只用日志序列做了 JVM 回归测试。外币字样是从这笔付款的账单推断的，日志没有原文；跨境收银台的人民币金额是否带符号、成功页上的收款方标签，要等下一笔跨境付款。
+
+## 2026-11-26：微信付款码结果页未上报 `window-state`
+
+真机（1.0.30）漏记一笔微信付款码付款：付款码页（`UIPageFragmentActivity` / `WalletOfflineEntranceUI`）出示约 9 秒后弹出处理弹窗（`k2`，非 Activity），系统日志显示约 1.7 秒后 `WxaLiteAppLiteUI` 正常打开并停留约 3 秒，但无障碍服务始终没有收到该窗口的 `TYPE_WINDOW_STATE_CHANGED`。随后一次 `look` 看到了这个新窗口，因类名未知（`class=unknown`）且无障碍树为空而跳过截图，最终触发付款码补记提醒。同期顺带发现非 Activity 弹窗（`k2`）也会在 `onWechatScreen` 中调用 `paymentCode.onLeftFlow()`，使补记提醒的 10 秒倒计时在弹窗出现时就提前启动。
+
+改为：
+
+- 付款码页（`plugin.offline.ui.*`）处于当前未中断的微信支付流程内时，在其上出现的非 Activity 弹窗（窗口 ID 大于付款码窗口）记录为待开结果页的弹窗；随后 15 秒内若出现一个窗口 ID 更大的未知类名空节点窗口（无论通过框架类的 `window-state` 还是 `look` 看到），暂按结果页放行（日志记 `joined by payment code dialog`），且每个弹窗最多带出一个窗口；若该窗口随后上报了微信其他 Activity 类名则立即取消放行。已正常上报 `WxaLite` 类名或切到其他 Activity 时随即清掉待开状态。
+- 待开结果页的这 15 秒窗口期内，无障碍服务也响应 `TYPE_WINDOWS_CHANGED`（新增/激活/焦点变化）调度一次常规 500 毫秒稳定检查，避免结果页既不上报 `TYPE_WINDOW_STATE_CHANGED` 也不上报 `TYPE_WINDOW_CONTENT_CHANGED` 时完全不触发读取；常规非支付 Activity 的 `window-state` 仍会在 500 毫秒内先到达并结束流程，不会误截聊天等界面。
+- `onWechatScreen` 仅在非支付流程的真实 Activity（`screen == true`）到达时调用 `paymentCode.onLeftFlow()`，不再被 `k2` 这类弹窗提前触发补记倒计时。
+
+代价：付款码页上若弹出其他非 Activity 弹窗、且随后 15 秒内打开了一个不上报类名的非支付微信新窗口，该窗口可能在本机被截图识别一次后丢弃；仅存内存、金额与独立成功标题规则不变。
+
+未验证：以上以本次故障的日志序列补了 JVM 回归测试，实际真机下一次微信付款码付款（尤其是结果页再次丢失 `window-state` 的场景）待验证。

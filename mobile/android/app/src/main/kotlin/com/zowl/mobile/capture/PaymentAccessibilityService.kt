@@ -62,6 +62,10 @@ class PaymentAccessibilityService : AccessibilityService() {
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        if (event?.eventType == AccessibilityEvent.TYPE_WINDOWS_CHANGED) {
+            onWindowsChanged(event)
+            return
+        }
         val eventPackage = event?.packageName?.toString() ?: return
         val sourcePackage = sourcePackage(eventPackage) ?: return
         val preferences = CapturePreferences(this)
@@ -85,6 +89,34 @@ class PaymentAccessibilityService : AccessibilityService() {
         // settle debounce the node parser relies on.
         val fast = Build.VERSION.SDK_INT >= 34 &&
             ocrRole(platform, event.windowId) != null
+        scheduleLook(sourcePackage, eventPackage, platform, owner, fast)
+    }
+
+    /**
+     * System window-list changes carry no package name. While WeChat's payment-code processing
+     * dialog has just run, a result window that skips TYPE_WINDOW_STATE_CHANGED (and even
+     * TYPE_WINDOW_CONTENT_CHANGED) still reports here, so schedule a settled look.
+     */
+    private fun onWindowsChanged(event: AccessibilityEvent) {
+        if (Build.VERSION.SDK_INT < 34 || !wechatLite.awaitsPaymentCodeResult() || pending != null) return
+        val changes = event.windowChanges
+        val relevant = AccessibilityEvent.WINDOWS_CHANGE_ADDED or
+            AccessibilityEvent.WINDOWS_CHANGE_ACTIVE or
+            AccessibilityEvent.WINDOWS_CHANGE_FOCUSED
+        if (changes != 0 && (changes and relevant) == 0) return
+        val preferences = CapturePreferences(this)
+        if (!eligible(preferences, "wechat")) return
+        val owner = preferences.queueOwnerUserId ?: return
+        scheduleLook(PaymentPageParser.WECHAT_PACKAGE, PaymentPageParser.WECHAT_PACKAGE, "wechat", owner, fast = false)
+    }
+
+    private fun scheduleLook(
+        sourcePackage: String,
+        eventPackage: String,
+        platform: String,
+        owner: String,
+        fast: Boolean,
+    ) {
         // A pending fast look reads whatever window is active, so nothing may delay or replace it.
         if (pendingFast && pending != null) return
         val now = SystemClock.elapsedRealtime()
@@ -202,6 +234,9 @@ class PaymentAccessibilityService : AccessibilityService() {
             // The app exposes no readable node at all, possibly on every screen including chats.
             // Only windows whose Activity belongs to the payment flow are read by on-device OCR.
             val windowClass = windowClasses[windowId]
+            if (platform == "wechat" && windowClass == null && !wechatLite.isPaymentWindow(windowId)) {
+                wechatLite.onUnidentified(windowId)
+            }
             val role = ocrRole(platform, windowId)
             val allowed = role != null
             if (reportedOcrWindows.add(windowId)) {
@@ -376,15 +411,16 @@ class PaymentAccessibilityService : AccessibilityService() {
         }
         // A payment window stays a payment window even if a later in-window view reports another class.
         if (ocrRole(platform, windowId) != null && !PaymentPageOcrGate.allows(platform, className)) return cashierClosed
+        var wechatScreen = true
         if (platform == "wechat") {
-            val screen = isActivity(event.packageName.toString(), className)
-            if (!screen) CaptureTrace.d { "window-state wechat window=$windowId is a dialog or popup" }
-            wechatLite.onWindowState(windowId, className, screen)
+            wechatScreen = isActivity(event.packageName.toString(), className)
+            if (!wechatScreen) CaptureTrace.d { "window-state wechat window=$windowId is a dialog or popup" }
+            wechatLite.onWindowState(windowId, className, wechatScreen)
         }
         windowClasses.remove(windowId)
         windowClasses[windowId] = className
         while (windowClasses.size > 32) windowClasses.remove(windowClasses.keys.first())
-        if (platform == "wechat") onWechatScreen(windowId, className)
+        if (platform == "wechat") onWechatScreen(windowId, className, wechatScreen)
         return cashierClosed
     }
 
@@ -412,7 +448,7 @@ class PaymentAccessibilityService : AccessibilityService() {
         return activity
     }
 
-    private fun onWechatScreen(windowId: Int, className: String) {
+    private fun onWechatScreen(windowId: Int, className: String, screen: Boolean) {
         when {
             PaymentPageOcrGate.isWechatPaymentCode(className) -> {
                 if (!paymentCode.pending()) CaptureTrace.d { "payment-code shown window=$windowId" }
@@ -420,7 +456,7 @@ class PaymentAccessibilityService : AccessibilityService() {
                 handler.removeCallbacks(paymentCodeCheck)
                 handler.postDelayed(paymentCodeCheck, PaymentCodeWatch.CHECK_INTERVAL)
             }
-            ocrRole("wechat", windowId) == null -> paymentCode.onLeftFlow()
+            screen && ocrRole("wechat", windowId) == null -> paymentCode.onLeftFlow()
         }
     }
 

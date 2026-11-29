@@ -364,8 +364,12 @@ object PaymentPageOcrGate {
  *  - the cashier Taobao hands to WeChat appears next to Taobao's cash desk;
  *  - the payment-code result opens while the payment-code page is still the last WeChat screen.
  * The cashier does not always report its own class: its window may only ever send events of a
- * framework view. Such an unidentified window counts next to
- * WalletBrandUI or the cash desk, until it turns out to be another WeChat screen.
+ * framework view. Such an unidentified window counts next to WalletBrandUI or the cash desk,
+ * until it turns out to be another WeChat screen. The payment-code result can also open without
+ * any window-state event at all (seen 2026-11-26: `WxaLiteAppLiteUI` stayed on screen for 3 s
+ * after the processing popup `k2`, seen only as an empty unidentified window); a single newer
+ * unidentified window shortly after a dialog over the payment code therefore counts provisionally
+ * as its result too.
  * Any other WeChat screen (a chat, a mini-program page) ends the flow. A dialog or popup shown
  * over a screen is not another screen: the payment code raises one just before its result opens
  * (seen 2026-11-18: an obfuscated `k2` window 1.5 s before the lite result), and neither is the
@@ -380,6 +384,11 @@ class WechatLiteWindows(
     private var lastUnidentified: Int? = null
     private var lastUnidentifiedAt = 0L
     private var paymentScreenAt: Long? = null
+    private var paymentCodeAt: Long? = null
+    private var paymentCodeWindow: Int? = null
+    // Null once the payment-code dialog has opened its one result window.
+    private var paymentCodeDialog: Int? = null
+    private var paymentCodeDialogAt: Long? = null
     private var taskProxyAt: Long? = null
     private var cashDesk: Int? = null
     // Null once the cash desk has opened its one cashier.
@@ -399,7 +408,10 @@ class WechatLiteWindows(
                 val paymentAt = paymentScreenAt
                 val proxyAt = taskProxyAt
                 when {
-                    paymentAt != null && time - paymentAt <= AFTER_PAYMENT_SCREEN -> link(windowId, "payment screen")
+                    paymentAt != null && time - paymentAt <= AFTER_PAYMENT_SCREEN -> {
+                        paymentCodeDialogAt = null
+                        link(windowId, "payment screen")
+                    }
                     PaymentPageOcrGate.isWechatTransparentLite(className) && proxyAt != null &&
                         time - proxyAt <= BEFORE_PAYMENT_SCREEN -> link(windowId, "task proxy")
                     openedByCashDesk(windowId, time) -> linkToCashDesk(windowId)
@@ -409,6 +421,12 @@ class WechatLiteWindows(
             }
             PaymentPageOcrGate.allows("wechat", className) -> {
                 paymentScreenAt = time
+                if (PaymentPageOcrGate.isWechatPaymentCode(className)) {
+                    paymentCodeAt = time
+                    paymentCodeWindow = windowId
+                    paymentCodeDialog = null
+                    paymentCodeDialogAt = null
+                }
                 taskProxyAt = null
                 val lite = lastLite
                 if (lite != null && time - lastLiteAt <= BEFORE_PAYMENT_SCREEN) link(lite, "payment screen")
@@ -419,9 +437,21 @@ class WechatLiteWindows(
                 }
             }
             PaymentPageOcrGate.isWechatTaskProxy(className) -> taskProxyAt = time
-            !screen -> Unit
+            !screen -> {
+                val codeAt = paymentCodeAt
+                val codeWindow = paymentCodeWindow
+                if (codeAt != null && codeWindow != null && windowId > codeWindow &&
+                    time - codeAt <= AFTER_PAYMENT_SCREEN) {
+                    paymentCodeDialog = windowId
+                    paymentCodeDialogAt = time
+                }
+            }
             else -> {
                 paymentScreenAt = null
+                paymentCodeAt = null
+                paymentCodeWindow = null
+                paymentCodeDialog = null
+                paymentCodeDialogAt = null
                 taskProxyAt = null
                 lastLite = null
                 lastUnidentified = null
@@ -429,12 +459,21 @@ class WechatLiteWindows(
         }
     }
 
-    /** A window-state event of WeChat with a framework class, for a window whose class is not known. */
+    /** A WeChat window seen with no known app class (framework window-state, or active in a look). */
     fun onUnidentified(windowId: Int) {
         val time = now()
-        if (openedByCashDesk(windowId, time)) linkToCashDesk(windowId, unidentified = true)
+        when {
+            openedByCashDesk(windowId, time) -> linkToCashDesk(windowId, unidentified = true)
+            openedByPaymentCodeDialog(windowId, time) -> linkToPaymentCodeDialog(windowId)
+        }
         lastUnidentified = windowId
         lastUnidentifiedAt = time
+    }
+
+    /** A processing dialog just ran over the payment code, so an unidentified result window may open next. */
+    fun awaitsPaymentCodeResult(): Boolean {
+        val at = paymentCodeDialogAt ?: return false
+        return now() - at <= AFTER_PAYMENT_CODE_DIALOG
     }
 
     /**
@@ -480,6 +519,17 @@ class WechatLiteWindows(
         link(windowId, "cash desk", unidentified)
     }
 
+    private fun openedByPaymentCodeDialog(windowId: Int, time: Long): Boolean {
+        val dialog = paymentCodeDialog ?: return false
+        val at = paymentCodeDialogAt ?: return false
+        return windowId > dialog && time - at <= AFTER_PAYMENT_CODE_DIALOG
+    }
+
+    private fun linkToPaymentCodeDialog(windowId: Int) {
+        paymentCodeDialogAt = null
+        link(windowId, "payment code dialog", unidentified = true)
+    }
+
     private fun link(windowId: Int, why: String, unidentified: Boolean = false) {
         if (!linked.remove(windowId)) {
             if (unidentified) provisional.add(windowId)
@@ -498,6 +548,8 @@ class WechatLiteWindows(
         const val BEFORE_PAYMENT_SCREEN = 2_000L
         /** A payment code can be on screen for a while before the cashier scans it. */
         const val AFTER_PAYMENT_SCREEN = 300_000L
+        /** Observed 1.4-2.4 s between the payment-code popup and its result; a slow network takes longer. */
+        const val AFTER_PAYMENT_CODE_DIALOG = 15_000L
         /** Observed within 0.2 s; WeChat may have to start first. */
         const val AFTER_CASH_DESK = 5_000L
         private const val MAX_WINDOWS = 8

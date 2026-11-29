@@ -189,6 +189,120 @@ class PaymentPageOcrTest {
         assertFalse(windows.isPaymentWindow(11873))
     }
 
+    @Test fun unidentifiedPaymentCodeResultJoinsAfterTheCodeDialog() {
+        // Device trace: payment code, a non-Activity processing popup 8.8 s later,
+        // then the result window 2.4 s later with no window-state event of its own.
+        var now = 0L
+        val joined = mutableListOf<Pair<Int, String>>()
+        val windows = WechatLiteWindows(onLinked = { id, why -> joined += id to why }) { now }
+        windows.onWindowState(600, "com.tencent.mm.plugin.mall.ui.MallIndexUIv2")
+        now += 46_000
+        windows.onWindowState(602, paymentCode)
+        now += 350
+        windows.onWindowState(601, offlineEntrance)
+        assertFalse(windows.awaitsPaymentCodeResult())
+        now += 8_800
+        windows.onWindowState(603, "com.tencent.mm.ui.widget.dialog.k2", screen = false)
+        assertTrue(windows.awaitsPaymentCodeResult())
+        assertFalse(windows.isPaymentWindow(603))
+        now += 2_400
+        windows.onUnidentified(604)
+        assertTrue(windows.isPaymentWindow(604))
+        assertFalse(windows.awaitsPaymentCodeResult())
+        assertEquals(listOf(604 to "payment code dialog"), joined)
+        // One dialog opens at most one unidentified result window.
+        windows.onUnidentified(605)
+        assertFalse(windows.isPaymentWindow(605))
+        // Leaving back to the service page ends the flow.
+        now += 2_600
+        windows.onWindowState(600, "com.tencent.mm.plugin.mall.ui.MallIndexUIv2")
+        windows.onUnidentified(606)
+        assertFalse(windows.isPaymentWindow(606))
+    }
+
+    @Test fun paymentCodeDialogLinksOnlyOneNewerUnidentifiedWindowShortlyAfter() {
+        var now = 0L
+        val windows = WechatLiteWindows { now }
+        // Reversed entrance/code order and a brief focus bounce back to the code page before the result.
+        windows.onWindowState(10, offlineEntrance)
+        windows.onWindowState(11, paymentCode)
+        now += 3_000
+        windows.onWindowState(12, "com.tencent.mm.ui.widget.dialog.k2", screen = false)
+        now += 1_500
+        windows.onWindowState(11, paymentCode)
+        assertTrue(windows.awaitsPaymentCodeResult())
+        // Older windows and the dialog itself are never the result.
+        windows.onUnidentified(9)
+        windows.onUnidentified(12)
+        assertFalse(windows.isPaymentWindow(9))
+        assertFalse(windows.isPaymentWindow(12))
+        now += 100
+        windows.onUnidentified(13)
+        assertTrue(windows.isPaymentWindow(13))
+        // Provisional: a chat class drops it immediately.
+        assertTrue(windows.onIdentified(13, "com.tencent.mm.ui.chatting.ChattingUI", screen = true))
+        assertFalse(windows.isPaymentWindow(13))
+
+        // A provisional payment-code result that later reports its lite class stays linked.
+        windows.onWindowState(20, offlineEntrance)
+        windows.onWindowState(21, paymentCode)
+        windows.onWindowState(22, "com.tencent.mm.ui.widget.dialog.k2", screen = false)
+        windows.onUnidentified(23)
+        assertTrue(windows.isPaymentWindow(23))
+        assertFalse(windows.onIdentified(23, liteResult, screen = true))
+        assertTrue(windows.isPaymentWindow(23))
+
+        // An identified lite result consumes the pending dialog so later unidentified windows stay out.
+        windows.onWindowState(30, offlineEntrance)
+        windows.onWindowState(31, paymentCode)
+        windows.onWindowState(32, "com.tencent.mm.ui.widget.dialog.k2", screen = false)
+        assertTrue(windows.awaitsPaymentCodeResult())
+        windows.onWindowState(33, liteResult)
+        assertTrue(windows.isPaymentWindow(33))
+        assertFalse(windows.awaitsPaymentCodeResult())
+        windows.onUnidentified(34)
+        assertFalse(windows.isPaymentWindow(34))
+
+        // Too long after the dialog: never linked.
+        windows.onWindowState(40, offlineEntrance)
+        windows.onWindowState(41, "com.tencent.mm.ui.widget.dialog.k2", screen = false)
+        now += WechatLiteWindows.AFTER_PAYMENT_CODE_DIALOG + 1
+        assertFalse(windows.awaitsPaymentCodeResult())
+        windows.onUnidentified(42)
+        assertFalse(windows.isPaymentWindow(42))
+
+        // Another WeChat Activity after the dialog ends the flow immediately.
+        windows.onWindowState(50, offlineEntrance)
+        windows.onWindowState(51, "com.tencent.mm.ui.widget.dialog.k2", screen = false)
+        windows.onWindowState(52, "com.tencent.mm.ui.chatting.ChattingUI")
+        assertFalse(windows.awaitsPaymentCodeResult())
+        windows.onUnidentified(53)
+        assertFalse(windows.isPaymentWindow(53))
+
+        // A stale dialog older than the payment code does not arm it.
+        windows.onWindowState(60, offlineEntrance)
+        windows.onWindowState(59, "com.tencent.mm.ui.widget.dialog.k2", screen = false)
+        assertFalse(windows.awaitsPaymentCodeResult())
+        windows.onUnidentified(61)
+        assertFalse(windows.isPaymentWindow(61))
+
+        // A dialog over a non-payment-code screen (e.g. a transfer) does not arm it.
+        windows.onWindowState(69, launcher)
+        windows.onWindowState(70, "com.tencent.mm.plugin.remittance.ui.RemittanceUI")
+        windows.onWindowState(71, "com.tencent.mm.ui.widget.dialog.k2", screen = false)
+        assertFalse(windows.awaitsPaymentCodeResult())
+        windows.onUnidentified(72)
+        assertFalse(windows.isPaymentWindow(72))
+
+        // A dialog after the payment code has been on screen too long does not arm it.
+        windows.onWindowState(80, offlineEntrance)
+        now += WechatLiteWindows.AFTER_PAYMENT_SCREEN + 1
+        windows.onWindowState(81, "com.tencent.mm.ui.widget.dialog.k2", screen = false)
+        assertFalse(windows.awaitsPaymentCodeResult())
+        windows.onUnidentified(82)
+        assertFalse(windows.isPaymentWindow(82))
+    }
+
     @Test fun liteWindowsOutsideThePaymentFlowAreNeverScreenshotted() {
         var now = 0L
         val windows = WechatLiteWindows { now }
