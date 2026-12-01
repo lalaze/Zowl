@@ -61,7 +61,8 @@ object PaymentOcrText {
     fun offerLines(text: String): Int = text.lines().count(offer::containsMatchIn)
 
     /** How many distinct amounts a page shows. */
-    fun amountCount(text: String): Int = amountValues(text, lines(text)).size
+    /** Every amount a page shows, in yuan with two decimals. */
+    fun amounts(text: String): Set<String> = amountValues(text, lines(text))
 
     /** The one amount a page shows, in yuan with two decimals; null when it shows none or several. */
     fun singleAmount(text: String): String? {

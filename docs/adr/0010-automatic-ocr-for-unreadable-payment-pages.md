@@ -186,3 +186,11 @@ code 10 真机诊断显示微信几乎所有页面都读不到文字（节点路
 - **记录拉起钱包收银台的来源应用（`CashierCaller`）。** 无障碍服务在过滤非采集来源之前，向内存状态机喂入全部 `TYPE_WINDOW_STATE_CHANGED` 的包名与平台。已知来源应用（首批登记 `com.mcdonalds.gma.cn` 麦当劳、`com.sankuai.meituan` 美团、`me.ele` 饿了么）紧接着切到支付宝或微信窗口时建立一次转交，同平台后续窗口保持该转交，自身包、`com.android.systemui` 与 `android` 窗口不改变状态，其他应用、桌面或切到另一钱包平台均清空。支付宝或微信入队前统一在 `settleOrderPaidElsewhere` 中取出并消耗该转交（一次转交最多命名一笔付款，且须在钱包窗口出现后 2 分钟内取用，过期不命名，以免分享后留在微信里的另一笔付款被记成来源应用），商户名优先级依次为朴朴待确认同额订单、页面自身识别到的商户名、来源应用商户名。由来源应用补全商户名时记一条采集日志 `merchant from caller app <platform> package=<package>`。
 
 已验证：1.0.33 安装后的真机付款中，登记的来源应用拉起的支付宝收银台记了 `merchant from caller app` 与 `confirmed on screen alipay`，节点读取路径的其他来源也记了 `confirmed on screen`。
+
+## 2026-12-01：境外收银台显示多个人民币金额时，由同窗口成功页确定实付金额
+
+真机（1.0.33）上，支付宝扫码付给境外商户的付款没有记账。日志序列：支付宝首页 → 扫一扫（`MainCaptureActivity`）→ 收银台 `MspContainerActivity`（`cashier-text alipay … amounts=2 … foreign=true frame=ambiguous`）→ 指纹验证 → 同一窗口的成功页（`amounts=1 success=true foreign=true paid=false`）→ `excluded_semantics`。2026-11-25 的规则只记住收银台上唯一的金额；这张收银台除实付金额外还显示了另一个人民币金额，被判为歧义，什么也没记住，成功页又因提到外币被排除。
+
+改为：收银台判为歧义时，记住它显示的每个金额及其是否带人民币符号（只在内存里）。之后同一窗口的成功页如果只显示一个金额，并且这个金额在这些金额之中，按 2026-11-25 的同一规则处理：两页至少一页带人民币符号，成功页的外币字样不再排除它，日元仍排除。单一金额的收银台行为不变；歧义收银台仍不会被淘宝式的「收银台连同遮罩关闭」或结果页确认。
+
+未验证：收银台原文未取得，JVM 回归测试按日志结构自拟了页面文字；下一笔境外扫码付款的 `cashier-text alipay … frame=settled … paid=true` 与 `captured alipay` 待真机确认。

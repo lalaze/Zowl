@@ -70,6 +70,41 @@ class AlipayCashierPaidTest {
         assertEquals("alipay_payment_page_v1", cashier.captured.single().parserId)
     }
 
+    @Test fun aCashierAbroadWithSeveralYuanAmountsIsPaidWhatItsSuccessPageRepeats() {
+        // Scanned at a merchant abroad: the cashier shows a second yuan amount beside the one it
+        // charges, so it is ambiguous until its own success page repeats one of them.
+        val busy = "向示例商店付款\n¥14.20\n汇率 1.00 USD = 7.10000000 CNY\n2.00 USD\n手续费\n¥0.00\n付款方式\n储蓄卡\n使用指纹支付"
+        val busyPaid = "支付成功\n¥14.20\n2.00 USD\n收款方\n示例商店\n完成"
+        val cashier = Cashier(PaymentPageSession().consume())
+        with(cashier) {
+            read(7, busy)
+            assertEquals(PaymentNotificationRejectionReason.EXCLUDED_SEMANTICS, lastReject)
+            judge(9, "请验证指纹\n使用密码\n取消")
+            read(7, busyPaid)
+            read(7, busyPaid)
+        }
+        assertEquals(listOf(1_420L), cashier.amounts)
+        assertEquals("示例商店", cashier.captured.single().merchantName)
+
+        // An amount the cashier never showed, or one shown in another window, confirms nothing.
+        listOf(7 to busyPaid.replace("14.20", "15.20"), 8 to busyPaid).forEach { (window, page) ->
+            val other = Cashier()
+            with(other) {
+                read(7, busy)
+                read(window, page)
+            }
+            assertTrue(other.captured.isEmpty())
+        }
+
+        // Neither page states it as yuan: still not taken from a page abroad.
+        val bare = Cashier()
+        with(bare) {
+            read(7, "向示例商店付款\n$\n2.00\n¥14.20\n付款方式")
+            read(7, "支付成功\n$\n2.00\n完成")
+        }
+        assertTrue(bare.captured.isEmpty())
+    }
+
     @Test fun theNextCashierIsANewPaymentThoughTheLastPageIsConsumed() {
         // Fingerprint cashiers never match the text of a checkout, so nothing else arms the session.
         val cashier = Cashier(PaymentPageSession().consume())

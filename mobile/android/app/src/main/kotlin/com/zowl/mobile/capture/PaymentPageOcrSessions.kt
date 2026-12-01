@@ -173,8 +173,10 @@ class ShoppingCashierFlow(private val confirmWindow: Long = CONFIRM_WINDOW, priv
     private var pendingSince = 0L
     private var replaced: Pending? = null
     private var settledWindow: Int? = null
-    // What the settled window showed before its success, and the same once its success page repeated it.
-    private var settling: Pending? = null
+    // The amounts an ambiguous frame showed: its own success page may still say which one it charged.
+    private var choices: List<Pending> = emptyList()
+    // What the settled window showed before its success, and the one its success page repeated.
+    private var settling: List<Pending> = emptyList()
     private var paid: Pending? = null
 
     /** A cashier frame showing exactly one amount and no outcome yet. */
@@ -188,13 +190,17 @@ class ShoppingCashierFlow(private val confirmWindow: Long = CONFIRM_WINDOW, priv
         replaced = shown?.takeIf { it.windowId == windowId }
         pendingSince = now()
         pending = Pending(windowId, amountMinor, now(), yuan)
+        choices = emptyList()
     }
 
     /**
      * A cashier frame showing several amounts: what it charges is no longer known, so an amount
-     * remembered from an earlier frame of the same window is not confirmed either.
+     * remembered from an earlier frame of the same window is not confirmed either. [shown] maps
+     * each amount to whether the frame stated it as yuan; only a success page in the same window
+     * that repeats one of them says it was charged ([paidInCashier]).
      */
-    fun onCashierAmbiguous(windowId: Int) {
+    fun onCashierAmbiguous(windowId: Int, shown: Map<Long, Boolean> = emptyMap()) {
+        if (windowId != settledWindow) choices = shown.map { (minor, yuan) -> Pending(windowId, minor, now(), yuan) }
         if (pending?.windowId != windowId) return
         pending = null
         replaced = null
@@ -206,14 +212,16 @@ class ShoppingCashierFlow(private val confirmWindow: Long = CONFIRM_WINDOW, priv
      */
     fun onCashierSettled(windowId: Int, shownMinor: Long? = null, yuan: Boolean = false) {
         if (windowId != settledWindow) {
-            settling = pending?.takeIf { it.windowId == windowId }
+            settling = pending?.takeIf { it.windowId == windowId }?.let(::listOf)
+                ?: choices.filter { it.windowId == windowId }
             paid = null
         }
         settledWindow = windowId
         pending = null
         replaced = null
-        val before = settling ?: return
-        if (shownMinor == before.amountMinor && (before.yuan || yuan)) paid = before
+        choices = emptyList()
+        val before = settling.firstOrNull { it.amountMinor == shownMinor } ?: return
+        if (before.yuan || yuan) paid = before
     }
 
     /**
@@ -239,7 +247,7 @@ class ShoppingCashierFlow(private val confirmWindow: Long = CONFIRM_WINDOW, priv
         replaced = null
         if (now() - shown.seenAt > maxAge) return null
         settledWindow = shown.windowId
-        settling = null
+        settling = emptyList()
         paid = null
         // A checkout may redraw as the payment completes (Pinduoduo's panel falls back to its
         // default payment method). What was paid is the amount that stood there when the order
@@ -261,7 +269,8 @@ class ShoppingCashierFlow(private val confirmWindow: Long = CONFIRM_WINDOW, priv
         pending = null
         replaced = null
         settledWindow = null
-        settling = null
+        choices = emptyList()
+        settling = emptyList()
         paid = null
     }
 
@@ -705,8 +714,10 @@ object AlipayCashierText {
             flow.onCashierAmount(windowId, amount, yuan)
             return Frame.AMOUNT
         }
-        if (PaymentOcrText.amountCount(text) > 1) {
-            flow.onCashierAmbiguous(windowId)
+        val shown = PaymentOcrText.amounts(text)
+        if (shown.size > 1) {
+            val minors = shown.mapNotNull(PaymentPageOcrFacts::minor)
+            flow.onCashierAmbiguous(windowId, minors.associateWith { PaymentPageParser.statesYuan(text.lines(), it) })
             return Frame.AMBIGUOUS
         }
         return Frame.NONE
