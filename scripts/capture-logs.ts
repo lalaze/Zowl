@@ -42,9 +42,11 @@ export interface PullPlan {
   keepLocal: string[];
 }
 
+const UNCAPTURED_CASHIER_SIGNAL_ID = "uncaptured-cashier";
+
 export interface PaymentSignal {
   id: string;
-  pattern: RegExp;
+  pattern?: RegExp;
   description: string;
   strong?: boolean;
 }
@@ -133,6 +135,10 @@ export const PAYMENT_SIGNALS: readonly PaymentSignal[] = [
     id: "ocr-attempt",
     pattern: /^(?:ocr|screenshot) \S+ window=\S+ role=/u,
     description: "OCR or screenshot attempt on payment window",
+  },
+  {
+    id: UNCAPTURED_CASHIER_SIGNAL_ID,
+    description: "Cashier window had no capture in a flow with another capture",
   },
 ];
 
@@ -418,11 +424,49 @@ const PLATFORM_PATTERNS: readonly RegExp[] = [
 ];
 
 const WINDOW_CLASS_PATTERN = /^window-state \S+ window=\S+ class=(\S+)/u;
+const CASHIER_TEXT_WINDOW_PATTERN = /^cashier-text (\S+) window=(\S+)/u;
+const CASHIER_AMOUNTS_PATTERN = /\bamounts=(\d+)/u;
 const CAPTURED_PATTERN = /^captured \S+/u;
 const PROCESS_START_VERSION_PATTERN =
   /^process start .*?\bversion=(\S+(?:\s+\(\d+\))?)/u;
 const PREVIOUS_PROCESS_EXIT_PATTERN =
   /^previous process .*?\breason=(\S+)(?:.*?\bdescription=(.*))?$/u;
+
+interface CashierWindowRecord {
+  platform: string;
+  windowId: string;
+  // Only a window that showed an amount was a payment; a cashier's intermediate
+  // authentication window never shows one.
+  showedAmount: boolean;
+  captured: boolean;
+}
+
+function collectCashierWindows(
+  flow: readonly LogEntry[],
+): CashierWindowRecord[] {
+  const windows = new Map<string, CashierWindowRecord>();
+  let active: CashierWindowRecord | null = null;
+
+  for (const entry of flow) {
+    const match = CASHIER_TEXT_WINDOW_PATTERN.exec(entry.message);
+    if (match) {
+      const [, platform, windowId] = match;
+      const key = `${platform}:${windowId}`;
+      let record = windows.get(key);
+      if (!record) {
+        record = { platform, windowId, showedAmount: false, captured: false };
+        windows.set(key, record);
+      }
+      const amounts = CASHIER_AMOUNTS_PATTERN.exec(entry.message);
+      if (amounts && Number(amounts[1]) > 0) record.showedAmount = true;
+      active = record;
+    } else if (CAPTURED_PATTERN.test(entry.message) && active) {
+      active.captured = true;
+    }
+  }
+
+  return [...windows.values()];
+}
 
 function extractPlatform(message: string): string | null {
   for (const pattern of PLATFORM_PATTERNS) {
@@ -561,7 +605,7 @@ export function analyzeEntries(
         hasCaptured = true;
       }
       for (const signal of PAYMENT_SIGNALS) {
-        if (signal.pattern.test(entry.message)) {
+        if (signal.pattern?.test(entry.message)) {
           signalCounts.set(signal.id, (signalCounts.get(signal.id) ?? 0) + 1);
         }
       }
@@ -577,7 +621,21 @@ export function analyzeEntries(
       }
     }
 
-    if (signalCounts.size === 0 || hasCaptured) continue;
+    const uncapturedCashierCount = hasCaptured
+      ? collectCashierWindows(flow).filter(
+          (window) => window.showedAmount && !window.captured,
+        ).length
+      : 0;
+    if (uncapturedCashierCount > 0) {
+      signalCounts.set(UNCAPTURED_CASHIER_SIGNAL_ID, uncapturedCashierCount);
+    }
+
+    if (
+      signalCounts.size === 0 ||
+      (hasCaptured && uncapturedCashierCount === 0)
+    ) {
+      continue;
+    }
 
     const signals: SignalCount[] = [];
     let strong = false;

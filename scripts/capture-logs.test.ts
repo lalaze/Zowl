@@ -348,4 +348,93 @@ describe("capture-logs scan", () => {
     });
     expect(explicitScan.filesScanned).toEqual(["2026-11-01.log", "2026-11-15.log"]);
   });
+
+  it("flags an uncaptured cashier window that follows a captured cashier window within one flow", () => {
+    const dir = createTempDir();
+    writeFileSync(
+      path.join(dir, "2026-11-20.log"),
+      [
+        "11-20 10:00:00.000 window-state alipay window=100 class=MspContainerActivity",
+        "11-20 10:00:01.000 cashier-text alipay window=100 lines=8 amounts=1 offers=0 frame=amount",
+        "11-20 10:00:02.000 cashier amount read alipay parser=alipay_payment_page_v1",
+        "11-20 10:00:04.000 cashier-text alipay window=100 lines=7 amounts=1 offers=0 frame=settled paid=true",
+        "11-20 10:00:04.010 captured alipay parser=alipay_payment_page_v1 merchant=false",
+        // Second cashier window within 180s with amount read and no capture.
+        "11-20 10:01:05.000 window-state alipay window=200 class=MspContainerActivity",
+        "11-20 10:01:05.100 cashier-text alipay window=200 lines=9 amounts=1 offers=0 frame=amount",
+        "11-20 10:01:05.110 cashier amount read alipay parser=alipay_payment_page_v1",
+      ].join("\n") + "\n",
+    );
+
+    const result = scanMirror({ dir, gapSeconds: 180 });
+    expect(result.days[0].capturedCount).toBe(1);
+    expect(result.days[0].suspiciousFlowCount).toBe(1);
+    expect(result.suspiciousFlows).toHaveLength(1);
+    expect(result.suspiciousFlows[0].signals).toContainEqual({
+      id: "uncaptured-cashier",
+      count: 1,
+    });
+    expect(formatScanReport(result)).toContain("uncaptured-cashier(1)");
+  });
+
+  it("ignores repeated cashier-text after capture, fingerprint returns, and cashier windows without an amount", () => {
+    const dir = createTempDir();
+    writeFileSync(
+      path.join(dir, "2026-11-20.log"),
+      [
+        // Flow 1: same cashier window repeats cashier-text after its capture.
+        "11-20 10:00:00.000 window-state alipay window=300 class=MspContainerActivity",
+        "11-20 10:00:01.000 cashier-text alipay window=300 lines=8 amounts=1 offers=0 frame=amount",
+        "11-20 10:00:03.000 cashier-text alipay window=300 lines=7 amounts=1 offers=0 frame=settled paid=true",
+        "11-20 10:00:03.010 captured alipay parser=alipay_payment_page_v1 merchant=false",
+        "11-20 10:00:03.100 cashier-text alipay window=300 lines=7 amounts=1 offers=0 frame=settled paid=false",
+        "11-20 10:00:03.500 cashier-text alipay window=300 lines=9 amounts=1 offers=0 frame=settled paid=false",
+        // Flow 2: cashier window leaves for fingerprint dialog and returns with the same id before capture.
+        "11-20 11:00:00.000 window-state alipay window=400 class=MspContainerActivity",
+        "11-20 11:00:01.000 cashier-text alipay window=400 lines=8 amounts=1 offers=0 frame=amount",
+        "11-20 11:00:02.000 window-state alipay window=401 class=FpFullViewCompatDialog",
+        "11-20 11:00:04.000 window-state alipay window=400 class=MspContainerActivity",
+        "11-20 11:00:04.100 cashier-text alipay window=400 lines=7 amounts=1 offers=0 frame=settled paid=true",
+        "11-20 11:00:04.110 captured alipay parser=alipay_payment_page_v1 merchant=false",
+        // Flow 3: an authentication window of the cashier shows no amount, then the cashier is captured.
+        "11-20 12:00:00.000 cashier-text alipay window=700 lines=21 amounts=1 offers=0 frame=amount",
+        "11-20 12:00:01.000 window-state alipay window=701 class=FpFullViewCompatDialog",
+        "11-20 12:00:04.000 cashier-text alipay window=702 lines=6 amounts=0 offers=0 frame=none",
+        "11-20 12:00:10.000 cashier-text alipay window=700 lines=10 amounts=1 offers=0 frame=settled paid=true",
+        "11-20 12:00:10.010 captured alipay parser=alipay_payment_page_v1 merchant=true",
+      ].join("\n") + "\n",
+    );
+
+    const result = scanMirror({ dir, gapSeconds: 180 });
+    expect(result.days[0].capturedCount).toBe(3);
+    expect(result.days[0].suspiciousFlowCount).toBe(0);
+    expect(result.suspiciousFlows).toHaveLength(0);
+  });
+
+  it("counts multiple uncaptured cashier windows in a captured flow and ignores flows where every window is captured", () => {
+    const dir = createTempDir();
+    writeFileSync(
+      path.join(dir, "2026-11-20.log"),
+      [
+        // Flow 1: two distinct cashier windows, both captured -> not suspicious.
+        "11-20 10:00:00.000 cashier-text taobao window=500 lines=8 amounts=1 offers=0",
+        "11-20 10:00:02.000 captured taobao parser=taobao_payment_page_v1 merchant=false",
+        "11-20 10:01:00.000 cashier-text taobao window=501 lines=8 amounts=1 offers=0",
+        "11-20 10:01:02.000 captured taobao parser=taobao_payment_page_v1 merchant=false",
+        // Flow 2: one captured window followed by two distinct uncaptured windows -> uncaptured-cashier(2).
+        "11-20 12:00:00.000 cashier-text alipay window=600 lines=8 amounts=1 offers=0 frame=amount",
+        "11-20 12:00:02.000 captured alipay parser=alipay_payment_page_v1 merchant=false",
+        "11-20 12:00:30.000 cashier-text alipay window=601 lines=8 amounts=1 offers=0 frame=amount",
+        "11-20 12:01:00.000 cashier-text alipay window=602 lines=8 amounts=1 offers=0 frame=amount",
+      ].join("\n") + "\n",
+    );
+
+    const result = scanMirror({ dir, gapSeconds: 180 });
+    expect(result.suspiciousFlows).toHaveLength(1);
+    expect(result.suspiciousFlows[0].signals).toContainEqual({
+      id: "uncaptured-cashier",
+      count: 2,
+    });
+    expect(formatScanReport(result)).toContain("uncaptured-cashier(2)");
+  });
 });

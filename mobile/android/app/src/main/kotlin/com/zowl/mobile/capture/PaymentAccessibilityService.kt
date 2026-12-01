@@ -55,6 +55,8 @@ class PaymentAccessibilityService : AccessibilityService() {
     // Taobao's last screen that was not its cashier: the one a cashier is opened from. Window id only.
     private var taobaoPage: Int? = null
     private var taobaoPageReadAt = 0L
+    // Known app that just opened Alipay's or WeChat's cashier. Package names only, in memory only.
+    private val cashierCaller by lazy { CashierCaller(packageName, SystemClock::elapsedRealtime) }
 
     override fun onServiceConnected() {
         connected = true
@@ -67,9 +69,13 @@ class PaymentAccessibilityService : AccessibilityService() {
             return
         }
         val eventPackage = event?.packageName?.toString() ?: return
-        val sourcePackage = sourcePackage(eventPackage) ?: return
+        val sourcePackage = sourcePackage(eventPackage)
+        val platform = sourcePackage?.let(PaymentPageParser::platform)
+        if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
+            cashierCaller.onWindowState(eventPackage, platform)
+        }
+        if (sourcePackage == null || platform == null) return
         val preferences = CapturePreferences(this)
-        val platform = PaymentPageParser.platform(sourcePackage) ?: return
         val cashierClosed = rememberWindowClass(event, platform)
         traceReadiness(preferences, platform)
         if (!eligible(preferences, platform)) return
@@ -355,8 +361,10 @@ class PaymentAccessibilityService : AccessibilityService() {
                 ))
                 return Look.DONE
             }
-            CaptureDiagnosticsStore(this).record(evaluation)
-            if (captured == null) return Look.DONE
+            if (captured == null) {
+                CaptureDiagnosticsStore(this).record(evaluation)
+                return Look.DONE
+            }
             if (platform == "wechat") paymentCode.onCaptured()
             // The cashier's own result page was the evidence; its closing must not record it again.
             if (platform == "alipay") {
@@ -364,14 +372,11 @@ class PaymentAccessibilityService : AccessibilityService() {
                 alipayDialogs.onCashierActive()
             }
             val payment = settleOrderPaidElsewhere(platform, captured.payment)
+            CaptureDiagnosticsStore(this).record(PaymentNotificationEvaluation.Captured(payment))
             val queued = EncryptedCaptureQueue(this).enqueue(payment, owner)
             // The same opaque identity also survives a crash between enqueue and consume.
             preferences.savePageSession(platform, owner, session.consume())
-            if (queued) {
-                preferences.lastCaptureAt = System.currentTimeMillis()
-                preferences.clearLastError()
-                NotificationCaptureWorker.enqueue(this)
-            }
+            if (queued) onCaptureQueued(preferences, platform, payment)
         }
         return Look.DONE
     }
@@ -550,22 +555,27 @@ class PaymentAccessibilityService : AccessibilityService() {
             val payment = if (context == null) settled else settled.copy(orderContext = context.context)
             CaptureDiagnosticsStore(this).record(PaymentNotificationEvaluation.Captured(payment))
             if (EncryptedCaptureQueue(this).enqueue(payment, owner)) {
-                preferences.lastCaptureAt = System.currentTimeMillis()
-                preferences.clearLastError()
-                NotificationCaptureWorker.enqueue(this)
-                // Immediate, on-device confirmation while the user is still on the result page.
-                val amount = CaptureNotificationPublisher.formatAmount(payment.amountMinor)
-                val text = NativeLanguage.localized(this).getString(R.string.payment_page_recognized_toast, amount)
-                Toast.makeText(this, text, Toast.LENGTH_SHORT).show()
+                onCaptureQueued(preferences, platform, payment)
             }
         }
+    }
+
+    private fun onCaptureQueued(preferences: CapturePreferences, platform: String, payment: CapturedPayment) {
+        preferences.lastCaptureAt = System.currentTimeMillis()
+        preferences.clearLastError()
+        NotificationCaptureWorker.enqueue(this)
+        // Immediate, on-device confirmation while the user is still on the result page.
+        val amount = CaptureNotificationPublisher.formatAmount(payment.amountMinor)
+        val text = NativeLanguage.localized(this).getString(R.string.payment_page_recognized_toast, amount)
+        Toast.makeText(this, text, Toast.LENGTH_SHORT).show()
+        CaptureTrace.d { "confirmed on screen $platform" }
     }
 
     /**
      * A Pupu or Pinduoduo order may be paid in Alipay or WeChat, where the payment is captured as
      * theirs. The shop's own completion page then confirms the same order and must not record it
      * again; for Pupu also the other way around when it came first. Returns the payment with Pupu
-     * as its merchant when it is one of its orders.
+     * or the app that opened the wallet cashier as its merchant when applicable.
      */
     private fun settleOrderPaidElsewhere(platform: String, payment: CapturedPayment): CapturedPayment {
         val orderWaits = PaymentPageOcr.awaits("pupu", payment.amountMinor)
@@ -588,7 +598,12 @@ class PaymentAccessibilityService : AccessibilityService() {
                 alipayDialogs.onCashierActive()
             }
         }
-        return payment.copy(merchantName = PaymentPageParser.merchantName(platform, payment.merchantName, orderWaits))
+        val caller = cashierCaller.takeHandoff(platform)
+        val merchant = PaymentPageParser.merchantName(platform, payment.merchantName, orderWaits, caller?.merchantName)
+        if (caller != null && payment.merchantName == null && !orderWaits && merchant == caller.merchantName) {
+            CaptureTrace.d { "merchant from caller app $platform package=${caller.packageName}" }
+        }
+        return payment.copy(merchantName = merchant)
     }
 
     private fun collect(node: AccessibilityNodeInfo, texts: MutableList<String>, depth: Int, budget: IntArray, maxDepth: Int) {
@@ -640,6 +655,7 @@ class PaymentAccessibilityService : AccessibilityService() {
         connected = false
         PaymentPageOcr.cancel()
         orderContext.clear()
+        cashierCaller.clear()
         pending?.let(handler::removeCallbacks)
         handler.removeCallbacks(paymentCodeCheck)
         return super.onUnbind(intent)
@@ -649,6 +665,7 @@ class PaymentAccessibilityService : AccessibilityService() {
         connected = false
         PaymentPageOcr.cancel()
         orderContext.clear()
+        cashierCaller.clear()
         handler.removeCallbacksAndMessages(null)
         super.onDestroy()
     }

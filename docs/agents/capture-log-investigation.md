@@ -85,6 +85,7 @@ logcat 环形缓冲区只保留很短时间，此方法仅适用于刚刚发生�
 - **收银台优惠行导致出现两个金额**：页面上同时出现原价/优惠立减和实付金额，需在金额解析前剔除优惠行（offer lines）。
 - **微信付款码与小程序结果页**：微信付款码页受系统截图保护（`code=6`），付款结果可能落在小程序窗口（`WxaLiteAppLiteUI`），由 `WechatLiteWindows` 关联；中间出现的非 Activity 弹窗不能提前结束该流程或提前触发补记倒计时，且结果页偶发不发 `window-state` 时由付款码弹窗后 15 秒内的新未知类名窗口暂行关联。
 - **购物 App 转交微信支付**：淘宝 `CashDeskActivity`、拼多多 `PayActivity` 拉起的微信 lite 收银台没有 `WalletBrandUI`，靠前置页关联（`joined by cash desk`）；拼多多面板选了外部支付时可能识别不到面板金额，只剩没有金额的 `kind=paid-notice`。
+- **已记账却像漏记**：日志有 `captured` 和 `upload results [.../AUTO_POSTED]`，但账本里没有商户名、分类为其他。先查服务端 `notification_captures` 与 `transactions`，再看手机 `dumpsys usagestats` 的 `NOTIFICATION_INTERRUPTION` / `NOTIFICATION_SEEN`（通知是否发出）。1.0.33 之前，节点读取路径入队后不弹「已识别」提示；从其他 App 拉起的支付宝/微信收银台不带商户名，1.0.33 起按来源应用登记表补全（`merchant from caller app`）。扫描器的 `uncaptured-cashier` 信号标出同一流程里已采集之外、显示过金额却没采集的收银台窗口。
 - **系统冻结或杀进程**：表现为日志时间空档及下次启动后的 `previous process … reason=`（如 `freezer`、`low_memory`），冻结期间无障碍回调完全不会执行。
 
 ## 6. 修复与验证流程
