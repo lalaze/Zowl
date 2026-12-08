@@ -9,6 +9,9 @@ export default defineConfig({
   },
   test: {
     environment: "node",
+    env: {
+      DATABASE_URL: ":memory:",
+    },
     exclude: [...configDefaults.exclude, "tests/e2e/**", ".next/**"],
     coverage: {
       provider: "v8",
