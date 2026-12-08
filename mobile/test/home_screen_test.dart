@@ -1,6 +1,8 @@
 import 'dart:async';
 
+import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:zowl_mobile/core/api.dart';
@@ -8,9 +10,49 @@ import 'package:zowl_mobile/core/l10n.dart';
 import 'package:zowl_mobile/core/models.dart';
 import 'package:zowl_mobile/features/common/sky.dart';
 import 'package:zowl_mobile/features/home/home_screen.dart';
+import 'package:zowl_mobile/main.dart';
 
 import 'support/fixtures.dart';
 import 'support/test_harness.dart';
+
+const _reviewingJob = RecognitionJob(
+  id: 'job-1',
+  status: 'reviewing',
+  createdAt: '2026-09-24T12:00:00Z',
+  totalCount: 3,
+  importedCount: 1,
+);
+
+Future<void> _pumpApp(WidgetTester tester, MobileTestHarness harness) async {
+  await tester.pumpWidget(
+    ProviderScope(
+      overrides: harness.overrides,
+      retry: (_, _) => null,
+      child: const ZowlApp(),
+    ),
+  );
+  await tester.pumpAndSettle();
+}
+
+/// Coming back to the foreground reloads the ledger.
+Future<void> _returnToForeground(WidgetTester tester) async {
+  tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+  tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+  await tester.pumpAndSettle();
+}
+
+Future<void> _openTab(WidgetTester tester, String label) async {
+  await tester.tap(find.text(label).last);
+  await tester.pumpAndSettle();
+}
+
+Future<void> _visitAddSheet(WidgetTester tester, Finder expected) async {
+  await tester.tap(find.byTooltip('Add to ledger'));
+  await tester.pumpAndSettle();
+  expect(expected, findsOneWidget);
+  await tester.tapAt(const Offset(20, 20));
+  await tester.pumpAndSettle();
+}
 
 void main() {
   testWidgets('home exposes loading, monthly facts, and recent transactions', (
@@ -217,5 +259,76 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Spent 25% over income'), findsOneWidget);
+  });
+
+  testWidgets('home recounts its inbox when shown again after a refresh', (
+    tester,
+  ) async {
+    final harness = await MobileTestHarness.create();
+    harness.repository.jobs = const [_reviewingJob];
+    await _pumpApp(tester, harness);
+    expect(find.text('3 to review'), findsOneWidget);
+
+    await _openTab(tester, 'Activity');
+    harness.repository.jobs = const [];
+    await _returnToForeground(tester);
+    await _openTab(tester, 'Home');
+
+    expect(find.text('1 to review'), findsOneWidget);
+  });
+
+  testWidgets('home rebuilt behind another tab after a refresh recounts', (
+    tester,
+  ) async {
+    final harness = await MobileTestHarness.create();
+    harness.repository.jobs = const [_reviewingJob];
+    await _pumpApp(tester, harness);
+    expect(find.text('3 to review'), findsOneWidget);
+
+    await _openTab(tester, 'Activity');
+    harness.repository.jobs = const [];
+    await _returnToForeground(tester);
+    // A new window size rebuilds Home while Activity covers it.
+    tester.view.physicalSize = tester.view.physicalSize * 1.1;
+    addTearDown(tester.view.resetPhysicalSize);
+    await tester.pumpAndSettle();
+    await _openTab(tester, 'Home');
+
+    expect(find.text('1 to review'), findsOneWidget);
+  });
+
+  testWidgets('home recounts its inbox after the job list is retried there', (
+    tester,
+  ) async {
+    final harness = await MobileTestHarness.create();
+    var jobLoads = 0;
+    harness.repository.jobsHandler = () async {
+      if (jobLoads++ == 0) {
+        throw const ApiException(
+          statusCode: 503,
+          code: 'UNAVAILABLE',
+          message: 'Screenshot jobs temporarily unavailable',
+        );
+      }
+      return const [_reviewingJob];
+    };
+    await _pumpApp(tester, harness);
+    expect(find.text('1 to review'), findsOneWidget);
+    await _visitAddSheet(tester, find.text('Review inbox'));
+
+    await tester.tap(find.byTooltip('Payments to review'));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.text('Retry'),
+      200,
+      scrollable: find.byType(Scrollable).last,
+    );
+    await tester.tap(find.text('Retry'));
+    await tester.pumpAndSettle();
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+
+    expect(find.text('3 to review'), findsOneWidget);
+    await _visitAddSheet(tester, find.text('3 waiting for your review'));
   });
 }
