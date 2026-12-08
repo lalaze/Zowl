@@ -26,7 +26,8 @@ class HomeScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final month = monthKey();
     final overview = ref.watch(statisticsProvider('$month|CNY'));
-    final screenshots = ref.watch(pendingScreenshotReviewProvider).value ?? 0;
+    final jobs = ref.watch(recognitionJobsProvider).value;
+    final screenshots = jobs == null ? 0 : pendingScreenshotReviews(jobs);
     final captures =
         ref.watch(notificationCapturePageProvider).value?.pendingCount ?? 0;
     final user = ref.watch(authControllerProvider).value;
