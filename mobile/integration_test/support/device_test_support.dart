@@ -112,7 +112,7 @@ Future<void> startApp(
 Future<void> signIn(WidgetTester tester) async {
   await tester.enterText(formField('Email'), integrationEmail);
   await tester.enterText(formField('Password'), integrationPassword);
-  await tester.tap(find.text('Open Zowl'));
+  await tapScrollable(tester, 'Open Zowl');
   await waitFor(
     tester,
     find.text('Balance this month'),
