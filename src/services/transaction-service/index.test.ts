@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createDatabase } from "@/db/client";
 import {
   categories,
+  notificationCaptures,
   transactions,
   users,
 } from "@/db/schema";
@@ -424,5 +425,267 @@ describe("transaction service", () => {
         transferMinor: 0,
       },
     ]);
+  });
+
+  function voidTransaction(id: string) {
+    database.db
+      .update(transactions)
+      .set({ voidedAt: "2026-07-16T00:00:00.000Z" })
+      .where(eq(transactions.id, id))
+      .run();
+  }
+
+  function idsOf(items: Array<{ id: string }>) {
+    return items.map((item) => item.id);
+  }
+
+  it("lists newest first and keeps the list limit between 1 and 100", () => {
+    const oldestFirst: string[] = [];
+    for (let minute = 0; minute < 101; minute += 1) {
+      oldestFirst.push(
+        createFor("user-a", {
+          transactionTime: `2026-07-15T0${Math.floor(minute / 60)}:${String(minute % 60).padStart(2, "0")}:00.000Z`,
+        }).id,
+      );
+    }
+    const newestFirst = [...oldestFirst].reverse();
+
+    expect(idsOf(service.list("user-a"))).toEqual(newestFirst.slice(0, 100));
+    expect(service.list("user-a", 500)).toHaveLength(100);
+    expect(idsOf(service.list("user-a", 2))).toEqual(newestFirst.slice(0, 2));
+    expect(idsOf(service.list("user-a", 0))).toEqual(newestFirst.slice(0, 1));
+    expect(service.list("user-a", -3)).toHaveLength(1);
+  });
+
+  it("leaves voided transactions out of the list, details, pages and totals", () => {
+    const kept = createFor("user-a", { amount: "4.00" });
+    const voided = createFor("user-a", { amount: "6.00" });
+    voidTransaction(voided.id);
+
+    expect(idsOf(service.list("user-a"))).toEqual([kept.id]);
+    expect(service.get("user-a", voided.id)).toBeNull();
+    const page = service.listPage("user-a", transactionListQuerySchema.parse({}));
+    expect(idsOf(page.items)).toEqual([kept.id]);
+    expect(page.pagination.total).toBe(1);
+    expect(page.totals).toEqual([
+      { currency: "CNY", expenseMinor: 400, refundMinor: 0, incomeMinor: 0, transferMinor: 0 },
+    ]);
+  });
+
+  it("returns decimal amounts and the user's own category details", () => {
+    database.db
+      .update(categories)
+      .set({ icon: "Utensils", color: "#f97316" })
+      .where(eq(categories.id, "food-a"))
+      .run();
+    const created = createFor("user-a", {
+      amount: "35.80",
+      merchantName: "Mountain Cafe",
+      categoryId: "food-a",
+    });
+
+    expect(service.get("user-a", created.id)).toMatchObject({
+      id: created.id,
+      amountMinor: 3580,
+      amount: "35.80",
+      currency: "CNY",
+      merchantName: "Mountain Cafe",
+      categoryId: "food-a",
+      categoryName: "Food",
+      categoryIcon: "Utensils",
+      categoryColor: "#f97316",
+      source: "manual",
+      voidedAt: null,
+      orderDetails: null,
+    });
+    expect(service.list("user-a")[0]).toMatchObject({ amount: "35.80", categoryName: "Food" });
+  });
+
+  it("never shows another user's category on a transaction", () => {
+    const created = createFor("user-a", { categoryId: "food-a" });
+    database.db
+      .update(transactions)
+      .set({ categoryId: "food-b" })
+      .where(eq(transactions.id, created.id))
+      .run();
+
+    expect(service.get("user-a", created.id)).toMatchObject({ categoryId: "food-b", categoryName: null });
+    expect(service.list("user-a")[0]?.categoryName).toBeNull();
+    expect(
+      service.listPage("user-a", transactionListQuerySchema.parse({})).items[0]?.categoryName,
+    ).toBeNull();
+  });
+
+  it("shows the goods of a captured shopping payment wherever the transaction appears", () => {
+    const shopping = createFor("user-a", { merchantName: "Pinduoduo" });
+    const emptyOrder = createFor("user-a", { merchantName: "Taobao" });
+    const plain = createFor("user-a", { merchantName: "Corner Bakery" });
+    const items = [{ name: "Paper towels", spec: "6 rolls", quantity: 2, priceMinor: 1290 }];
+    const capture = (id: string, transactionId: string, orderItems: typeof items) => ({
+      id,
+      userId: "user-a",
+      idempotencyKey: id.padEnd(64, "0"),
+      platform: "pinduoduo" as const,
+      sourcePackage: "com.example.shopping",
+      notificationPostedAt: "2026-07-15T04:30:00.000Z",
+      parserId: "pinduoduo-payment-page",
+      parserVersion: 1,
+      evidenceDigest: "e".repeat(64),
+      confidenceBasisPoints: 9000,
+      normalizedData: {},
+      validationErrors: [],
+      warnings: [],
+      status: "completed" as const,
+      resultTransactionId: transactionId,
+      orderDetails: {
+        shopName: "Household Goods Store",
+        items: orderItems,
+        extractedAt: "2026-07-15T04:31:00.000Z",
+        model: "test-model",
+        configurationFingerprint: "fingerprint",
+      },
+      createdAt: "2026-07-15T04:30:00.000Z",
+      updatedAt: "2026-07-15T04:31:00.000Z",
+    });
+    database.db
+      .insert(notificationCaptures)
+      .values([capture("capture-1", shopping.id, items), capture("capture-2", emptyOrder.id, [])])
+      .run();
+    const expected = { shopName: "Household Goods Store", items };
+
+    expect(service.get("user-a", shopping.id)?.orderDetails).toEqual(expected);
+    expect(service.get("user-a", emptyOrder.id)?.orderDetails).toBeNull();
+    expect(service.get("user-a", plain.id)?.orderDetails).toBeNull();
+    const byId = (list: Array<{ id: string; orderDetails: unknown }>) =>
+      Object.fromEntries(list.map((item) => [item.id, item.orderDetails]));
+    for (const list of [
+      service.list("user-a"),
+      service.listPage("user-a", transactionListQuerySchema.parse({})).items,
+    ]) {
+      expect(byId(list)).toEqual({
+        [shopping.id]: expected,
+        [emptyOrder.id]: null,
+        [plain.id]: null,
+      });
+    }
+  });
+
+  it("totals every transaction type per currency, sorted by currency code", () => {
+    for (const [type, amount, currency] of [
+      ["expense", "10.00", "USD"],
+      ["expense", "2.50", "USD"],
+      ["refund", "1.25", "USD"],
+      ["income", "100.00", "CNY"],
+      ["transfer", "30.00", "CNY"],
+      ["expense", "8.00", "CNY"],
+      ["refund", "3.00", "EUR"],
+    ] as const) {
+      createFor("user-a", { type, amount, currency, categoryId: null });
+    }
+
+    const page = service.listPage("user-a", transactionListQuerySchema.parse({ limit: 1 }));
+    expect(page.items).toHaveLength(1);
+    expect(page.pagination).toEqual({ page: 1, limit: 1, total: 7, totalPages: 7 });
+    expect(page.totals).toEqual([
+      { currency: "CNY", expenseMinor: 800, refundMinor: 0, incomeMinor: 10000, transferMinor: 3000 },
+      { currency: "EUR", expenseMinor: 0, refundMinor: 300, incomeMinor: 0, transferMinor: 0 },
+      { currency: "USD", expenseMinor: 1250, refundMinor: 125, incomeMinor: 0, transferMinor: 0 },
+    ]);
+  });
+
+  it("returns an empty first page when nothing matches", () => {
+    createFor("user-a", { merchantName: "Corner Bakery" });
+
+    expect(
+      service.listPage("user-a", transactionListQuerySchema.parse({ keyword: "Harbor", page: 3 })),
+    ).toEqual({
+      items: [],
+      pagination: { page: 1, limit: 20, total: 0, totalPages: 1 },
+      totals: [],
+    });
+  });
+
+  it("serves a middle page from its own offset", () => {
+    const oldestFirst = ["04:00", "04:01", "04:02", "04:03", "04:04"].map(
+      (time) => createFor("user-a", { transactionTime: `2026-07-15T${time}:00.000Z` }).id,
+    );
+
+    const page = service.listPage("user-a", transactionListQuerySchema.parse({ page: 2, limit: 2 }));
+    expect(idsOf(page.items)).toEqual([oldestFirst[2], oldestFirst[1]]);
+    expect(page.pagination).toEqual({ page: 2, limit: 2, total: 5, totalPages: 3 });
+  });
+
+  it("includes the whole last day of the month in an end date", () => {
+    const lastMinute = createFor("user-a", { transactionTime: "2026-07-31T15:59:59.999Z" });
+    createFor("user-a", { transactionTime: "2026-07-31T16:00:00.000Z" });
+
+    expect(
+      idsOf(service.listPage("user-a", transactionListQuerySchema.parse({ dateTo: "2026-07-31" })).items),
+    ).toEqual([lastMinute.id]);
+  });
+
+  it("finds the start of a local day on which daylight saving time ends", () => {
+    database.db
+      .update(users)
+      .set({ timezone: "Australia/Sydney" })
+      .where(eq(users.id, "user-a"))
+      .run();
+    // Sydney leaves daylight saving time at 03:00 on 5 April 2026, so that
+    // day starts at 00:00 +11:00 and ends at 24:00 +10:00.
+    createFor("user-a", { transactionTime: "2026-04-04T12:59:59.999Z" });
+    const firstMinute = createFor("user-a", { transactionTime: "2026-04-04T13:00:00.000Z" });
+    const lastMinute = createFor("user-a", { transactionTime: "2026-04-05T13:59:59.999Z" });
+    createFor("user-a", { transactionTime: "2026-04-05T14:00:00.000Z" });
+
+    expect(
+      idsOf(
+        service.listPage(
+          "user-a",
+          transactionListQuerySchema.parse({ dateFrom: "2026-04-05", dateTo: "2026-04-05" }),
+        ).items,
+      ),
+    ).toEqual([lastMinute.id, firstMinute.id]);
+  });
+
+  it("does not fail for an account without a stored profile", () => {
+    expect(
+      service.listPage(
+        "missing-user",
+        transactionListQuerySchema.parse({ dateFrom: "2026-07-15", dateTo: "2026-07-15" }),
+      ).pagination.total,
+    ).toBe(0);
+  });
+
+  it("treats a backslash in a keyword as a literal character", () => {
+    const withBackslash = createFor("user-a", { merchantName: "Shop\\Annex" });
+    createFor("user-a", { merchantName: "Shop%Annex" });
+    createFor("user-a", { merchantName: "ShopAnnex" });
+
+    expect(
+      idsOf(service.listPage("user-a", transactionListQuerySchema.parse({ keyword: "p\\A" })).items),
+    ).toEqual([withBackslash.id]);
+  });
+
+  it("lists the user's categories by sort order, then name", () => {
+    database.db
+      .insert(categories)
+      .values({
+        id: "books-a",
+        userId: "user-a",
+        name: "Books",
+        kind: "expense",
+        isSystem: false,
+        sortOrder: 1,
+        createdAt: "2026-07-15T00:00:00.000Z",
+        updatedAt: "2026-07-15T00:00:00.000Z",
+      })
+      .run();
+
+    expect(service.listCategories("user-a").map((category) => category.id)).toEqual([
+      "food-a",
+      "books-a",
+      "salary-a",
+    ]);
+    expect(service.listCategories("user-b").map((category) => category.id)).toEqual(["food-b"]);
   });
 });
