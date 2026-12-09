@@ -121,10 +121,12 @@ describe("Ledger command schemas", () => {
       ["a negative confidence", { confidenceBasisPoints: -1 }],
       ["a blank capture id", { captureId: "   " }],
       ["an unknown platform", { platform: "bank" }],
-    ])("rejects a capture with %s", (_, change) => {
-      expect(sourceProvenanceSchema.safeParse({ ...capture, ...change }).success).toBe(
-        false,
-      );
+    ])("rejects a notification or payment page capture with %s", (_, change) => {
+      for (const kind of ["notification_capture", "payment_page_capture"]) {
+        expect(
+          sourceProvenanceSchema.safeParse({ ...capture, kind, ...change }).success,
+        ).toBe(false);
+      }
     });
 
     it("accepts both ends of the confidence range", () => {
