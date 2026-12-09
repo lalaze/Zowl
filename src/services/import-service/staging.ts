@@ -216,7 +216,7 @@ export function createImportStagingWorkflow(
       )
       .run();
     for (const group of chunks(values, 100)) {
-      if (group.length) database.insert(importItems).values(group).run();
+      database.insert(importItems).values(group).run();
     }
     return refreshImportBatchCounts(database, userId, batchId);
   }
