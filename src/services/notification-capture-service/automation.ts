@@ -7,6 +7,7 @@ import { normalizeMerchantName } from "@/lib/merchant";
 import type { createNotificationCaptureConfirmation } from "@/services/notification-capture-service/confirmation";
 import { autoPostFieldForPlatform } from "@/services/notification-capture-service/platforms";
 import {
+  duplicateColumns,
   getCaptureRow,
   parseFacts,
   type DeduplicateCapture,
@@ -74,8 +75,8 @@ export function createNotificationCaptureAutomation(
     }
 
     const facts = parseFacts(capture.normalizedData);
-    const duplicateStatus = deduplicate(userId, capture.platform, facts).status;
-    if (duplicateStatus === "duplicate") {
+    const duplicate = deduplicate(userId, capture.platform, facts);
+    if (duplicate.status === "duplicate") {
       const confirmation = confirmParsedOn(database, userId, captureId, {
         decision: "post",
       });
@@ -100,7 +101,28 @@ export function createNotificationCaptureAutomation(
       return;
     }
 
-    if (duplicateStatus !== "unique") return;
+    if (duplicate.status === "possible_duplicate") {
+      const columns = duplicateColumns(duplicate);
+      if (columns.duplicateAssessmentDigest !== capture.duplicateAssessmentDigest) {
+        database
+          .update(notificationCaptures)
+          .set({
+            ...columns,
+            decision: "pending",
+            confirmationVersion: capture.confirmationVersion + 1,
+            updatedAt: new Date().toISOString(),
+          })
+          .where(
+            and(
+              eq(notificationCaptures.id, captureId),
+              eq(notificationCaptures.userId, userId),
+            ),
+          )
+          .run();
+      }
+      return;
+    }
+
     const cap = isTrustedMerchant(userId, facts.merchantName)
       ? settings.autoPostTrustedMaxAmountMinor
       : settings.autoPostMaxAmountMinor;

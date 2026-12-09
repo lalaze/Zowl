@@ -291,6 +291,35 @@ describe("automatic posting on receipt", () => {
     expect(postedCount()).toBe(1);
   });
 
+  it("records a possible duplicate that an earlier capture of the same upload created", async () => {
+    service.updateSettings("user-a", { autoPostAlipay: true });
+    const { items } = await service.ingest("user-a", {
+      events: [
+        event({ postedAt: "2026-07-01T09:00:00.000Z" }),
+        event({ postedAt: "2026-07-01T09:02:00.000Z" }),
+      ],
+    });
+    const [first, second] = items;
+    if (first?.status !== "accepted" || second?.status !== "accepted") {
+      throw new Error(`Not accepted: ${JSON.stringify(items)}`);
+    }
+    expect(first.resultCode).toBe("AUTO_POSTED");
+    expect(second).toMatchObject({ reviewStatus: "reviewing", resultCode: null });
+    const held = service.get("user-a", second.captureId);
+    expect(held).toMatchObject({
+      duplicateStatus: "possible_duplicate",
+      decision: "pending",
+      confirmationVersion: 2,
+    });
+    expect(held.duplicateAssessmentDigest).toMatch(/^[0-9a-f]{64}$/u);
+    expect(() =>
+      service.confirmMany("user-a", {
+        items: [{ id: held.id, version: held.confirmationVersion }],
+      }),
+    ).toThrow(expect.objectContaining({ code: "BATCH_REVIEW_REQUIRED" }));
+    expect(postedCount()).toBe(1);
+  });
+
   describe("while the upload waits on the model", () => {
     function serviceWithModel(duringCall: () => void) {
       return createNotificationCaptureService(database.db, {
