@@ -6,7 +6,10 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createDatabase } from "@/db/client";
 import { categories, merchantCategoryRules, users } from "@/db/schema";
 import { localizeServerMessage } from "@/lib/i18n/server-messages";
-import { LedgerTransactionError } from "@/services/ledger-transaction";
+import {
+  createLedgerTransactionService,
+  LedgerTransactionError,
+} from "@/services/ledger-transaction";
 import { createTransactionAmendmentAdapter } from "@/services/ledger-transaction/amendment-adapter";
 import { createManualPostingAdapter } from "@/services/ledger-transaction/manual-adapter";
 import type { TransactionAmendmentInput } from "@/services/transaction-service/schema";
@@ -186,6 +189,22 @@ describe("Transaction Amendment adapter", () => {
     ).toMatchObject({
       status: "completed",
       transaction: { amountMinor: 4200, duplicateStatus: "possible_duplicate" },
+    });
+  });
+
+  it("reports a retried amendment of a transaction voided since as not found", () => {
+    const adapter = createTransactionAmendmentAdapter(database.db);
+    const amended = adapter.amend("user-a", transactionId, form());
+    if (amended.status !== "completed") throw new Error("expected completed");
+    createLedgerTransactionService(database.db).voidTransaction("user-a", {
+      operationId: "void-1",
+      targets: [{ transactionId, expectedRevisionId: amended.revisionId }],
+    });
+
+    expect(rejectionOf(form())).toEqual({
+      code: "TRANSACTION_NOT_FOUND",
+      status: 404,
+      message: "交易不存在",
     });
   });
 

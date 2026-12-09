@@ -59,6 +59,19 @@ describe("Ledger Review Decision", () => {
     );
   });
 
+  it("keeps an invalid candidate pending whatever the assessment and choice", () => {
+    for (const choice of ["post", "skip"] as const) {
+      expect(
+        resolveReviewDecision({
+          valid: false,
+          assessment: { ...possibleDuplicate, status: "unique", reasonCode: null },
+          choice,
+          override: null,
+        }),
+      ).toBe("pending");
+    }
+  });
+
   it("links an exact Duplicate whatever the user chose", () => {
     const duplicate: DuplicateAssessment = {
       ...possibleDuplicate,

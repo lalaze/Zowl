@@ -6,7 +6,10 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createDatabase } from "@/db/client";
 import { categories, transactionRevisions, users } from "@/db/schema";
 import { localizeServerMessage } from "@/lib/i18n/server-messages";
-import { LedgerTransactionError } from "@/services/ledger-transaction";
+import {
+  createLedgerTransactionService,
+  LedgerTransactionError,
+} from "@/services/ledger-transaction";
 import {
   createManualPostingAdapter,
   type ManualPostingInput,
@@ -157,6 +160,25 @@ describe("manual Ledger Posting adapter", () => {
       outcome: { outcome: "posted" },
       transaction: { description: "Second latte" },
     });
+  });
+
+  it("reports the result missing when a retried confirmation's transaction was voided", () => {
+    const adapter = createManualPostingAdapter(database.db);
+    const posted = adapter.confirm("user-a", form("manual-form-1"));
+    if (posted.status !== "completed") throw new Error("expected completed");
+    createLedgerTransactionService(database.db).voidTransaction("user-a", {
+      operationId: "void-1",
+      targets: [
+        {
+          transactionId: posted.transaction.id,
+          expectedRevisionId: posted.outcome.revisionId!,
+        },
+      ],
+    });
+
+    expect(() => adapter.confirm("user-a", form("manual-form-1"))).toThrowError(
+      expect.objectContaining({ code: "CONFIRMATION_RESULT_MISSING", status: 500 }),
+    );
   });
 
   it.each<[string, string]>([
