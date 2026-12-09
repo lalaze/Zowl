@@ -154,10 +154,10 @@ describe("amendment, void and bulk void input", () => {
   });
 
   it("voids between 1 and 100 targets in one request", () => {
-    const target = (index: number) => ({ transactionId: ` tx-${index} `, expectedRevisionId: `rev-${index}` });
+    const target = (index: number) => ({ transactionId: ` tx-${index} `, expectedRevisionId: ` rev-${index} ` });
     const hundred = Array.from({ length: 100 }, (_, index) => target(index));
 
-    expect(bulkVoidSchema.parse({ operationId: "bulk-1", targets: [target(1)] })).toEqual({
+    expect(bulkVoidSchema.parse({ operationId: " bulk-1 ", targets: [target(1)] })).toEqual({
       operationId: "bulk-1",
       targets: [{ transactionId: "tx-1", expectedRevisionId: "rev-1" }],
     });

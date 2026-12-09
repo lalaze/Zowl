@@ -343,6 +343,12 @@ describe("deduplication service", () => {
       "30 秒内金额相同，但商户或支付渠道不同或缺失",
     ],
     [
+      "another capture channel's label ten seconds apart",
+      { ...base, source: "taobao", merchantName: "Order payment", platformTransactionId: null, transactionTime: "2026-07-15T04:30:10.000Z" },
+      "same_amount_uncertain_merchant_near_time",
+      "30 秒内金额相同，但商户或支付渠道不同或缺失",
+    ],
+    [
       "a bank debit three minutes after the charge",
       { ...base, source: "cmb", merchantName: "Card purchase", platformTransactionId: null, transactionTime: "2026-07-15T04:33:00.000Z" },
       "bank_payment_near_time",
