@@ -310,6 +310,17 @@ describe("import review", () => {
         status: 422,
         message: "所选分类不存在",
       });
+      expect(
+        refusal(() => service.updateItem(userId, batchId, itemId, edit({ categoryId: "salary" }))),
+      ).toEqual({
+        code: "CATEGORY_KIND_MISMATCH",
+        status: 422,
+        message: "所选分类不适用于该交易类型",
+      });
+      expect(
+        service.updateItem(userId, batchId, itemId, edit({ type: "income", categoryId: "salary" }))
+          .normalizedData,
+      ).toMatchObject({ type: "income", categoryId: "salary", categoryName: "Salary" });
 
       database.db
         .update(importItems)

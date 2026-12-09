@@ -693,6 +693,26 @@ describe("import AI category suggestions", () => {
       expect(posted).toEqual({ "ALI-STALE-1": "other", "ALI-KEYWORD": "food" });
     });
 
+    it("refuses to post when another writer changes the batch while stale suggestions are reset", async () => {
+      const batchId = await stage([row("ALI-RACED", "Lumora Shop", 9)]);
+      useProvider({ "Lumora Shop": { categoryId: "food", confidence: 0.95 } });
+      await service.classifyWithAi(userId, batchId);
+      useProvider({}, fingerprintB);
+      database.sqlite.exec(
+        "CREATE TRIGGER concurrent_confirm AFTER UPDATE ON import_items BEGIN UPDATE import_batches SET confirmation_version = confirmation_version + 1; END;",
+      );
+
+      expect(refusal(() => service.confirm(userId, batchId))).toEqual({
+        code: "BATCH_CHANGED",
+        status: 409,
+        message: "导入批次已变化，请重新核对",
+      });
+      expect(database.db.select().from(transactions).all()).toEqual([]);
+
+      database.sqlite.exec("DROP TRIGGER concurrent_confirm");
+      expect(service.confirm(userId, batchId).batch.status).toBe("completed");
+    });
+
     it("posts without an Other category when no suggestion is stale", async () => {
       database.db
         .update(categories)

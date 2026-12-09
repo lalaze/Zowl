@@ -561,6 +561,41 @@ describe("Alipay bill enrichment", () => {
       });
     });
 
+    it("only flags fields where both sides have a different value, and adopts only non-empty statement values", async () => {
+      insertCapture("capture-gaps", {
+        facts: {
+          merchantName: "My merchant",
+          description: "My own note",
+          paymentMethod: null,
+          categoryId: "other",
+        },
+        fieldOrigins: {
+          merchantName: "manual_edit",
+          description: "manual_edit",
+          paymentMethod: "manual_edit",
+          categoryId: "categorization_rule",
+        },
+      });
+
+      const { items } = await stage([
+        "ALI-GAPS,2026-07-15 12:30:00,Mountain Cafe,,35.80,Expense,Transaction successful,Alipay balance",
+      ]);
+
+      expect(items[0]!.enrichmentData).toMatchObject({
+        status: "conflict",
+        proposed: {
+          merchantName: "Mountain Cafe",
+          description: null,
+          paymentMethod: "Alipay balance",
+        },
+        conflicts: ["merchantName"],
+      });
+      expect(items[0]!.enrichmentData!.resolutions).toEqual({
+        paymentMethod: "use_bill",
+        categoryId: "use_bill",
+      });
+    });
+
     it("protects a value whose origin is the user", async () => {
       insertCapture("capture-user-note", {
         facts: { description: "My own note" },
@@ -820,6 +855,13 @@ describe("Alipay bill enrichment", () => {
       const { batchId, items } = await stage([cafeRow("ALI-RESOLVE")]);
       const itemId = items[0]!.id;
       expect(service.getReview(userId, batchId).issueCounts.unresolvedEnrichment).toBe(1);
+      expect(
+        refusal(() => service.setItemDecision(userId, batchId, itemId, "import")),
+      ).toEqual({
+        code: "UNRESOLVED_ENRICHMENT_CONFLICT",
+        status: 409,
+        message: "请先为每个字段选择保留当前值或采用账单值",
+      });
 
       const partial = service.setEnrichmentResolution(userId, batchId, itemId, {
         merchantName: "keep_current",

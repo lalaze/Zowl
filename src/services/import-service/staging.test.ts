@@ -381,6 +381,33 @@ describe("import staging", () => {
       ).toEqual([["DUPLICATE_MATCH", "与本批次前面的记录完全相同"]]);
     });
 
+    it("keeps the ledger match for a row the file repeats", async () => {
+      insertTransaction("existing-twice", {
+        source: "alipay",
+        type: "expense",
+        amountMinor: 1_800,
+        merchantName: "Cedar Coffee",
+        transactionTime: "2026-07-16T01:00:00.000Z",
+        platformTransactionId: "ALI-TWICE",
+      });
+      const row =
+        "ALI-TWICE,2026-07-16 09:00:00,Cedar Coffee,Latte,18.00,Expense,Transaction successful,Alipay balance";
+
+      const staged = await service.upload(userId, csvFile(alipayCsv([row, row])));
+      const items = service.getReview(userId, staged.batchId).items;
+
+      for (const item of items) {
+        expect(item).toMatchObject({
+          duplicateStatus: "duplicate",
+          duplicateTransactionId: "existing-twice",
+          decision: "skip",
+        });
+        expect(
+          item.warnings.map((warning) => localizeServerMessage(warning.message, "zh")),
+        ).toEqual(["平台交易号完全相同"]);
+      }
+    });
+
     it("does not count a closed row as an earlier record of the same transaction", async () => {
       const staged = await service.upload(
         userId,
