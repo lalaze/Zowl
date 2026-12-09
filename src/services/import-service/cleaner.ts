@@ -76,25 +76,18 @@ export function parseChinaTransactionTime(value: string | undefined) {
   const minute = Number(minuteValue);
   const second = Number(secondValue);
 
-  if (
-    month < 1 ||
-    month > 12 ||
-    day < 1 ||
-    day > 31 ||
-    hour > 23 ||
-    minute > 59 ||
-    second > 59
-  ) {
-    return null;
-  }
-
   const localAsUtc = Date.UTC(year, month - 1, day, hour, minute, second);
   const roundTrip = new Date(localAsUtc);
-  if (
-    roundTrip.getUTCFullYear() !== year ||
-    roundTrip.getUTCMonth() !== month - 1 ||
-    roundTrip.getUTCDate() !== day
-  ) {
+  const readBack = [
+    roundTrip.getUTCFullYear(),
+    roundTrip.getUTCMonth() + 1,
+    roundTrip.getUTCDate(),
+    roundTrip.getUTCHours(),
+    roundTrip.getUTCMinutes(),
+    roundTrip.getUTCSeconds(),
+  ];
+  // Date.UTC rolls an impossible date or time (Feb 30, 12:60) into a real one.
+  if (readBack.join() !== [year, month, day, hour, minute, second].join()) {
     return null;
   }
 
