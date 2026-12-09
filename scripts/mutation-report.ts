@@ -40,6 +40,11 @@ const { values } = parseArgs({
   },
 });
 
+const minimum = values.min === undefined ? undefined : Number(values.min);
+if (minimum !== undefined && !Number.isFinite(minimum)) {
+  throw new Error(`--min must be a number, got ${values.min}`);
+}
+
 const report = JSON.parse(readFileSync(values.report, "utf8")) as Report;
 const files = Object.entries(report.files).map(([path, file]) => ({
   path: path.replace(/^.*?(?=src\/)/, ""),
@@ -101,10 +106,10 @@ if (values.survivors) {
       [row.name, row.score.toFixed(2), row.detected, row.survived, row.noCoverage, row.excluded].join("\t"),
     );
   }
-  if (values.min) {
-    const failing = rows.filter((row) => row.name !== "all" && row.score < Number(values.min));
+  if (minimum !== undefined) {
+    const failing = rows.filter((row) => row.name !== "all" && row.score < minimum);
     if (failing.length > 0) {
-      console.error(`Below ${values.min}%: ${failing.map((row) => row.name).join(", ")}`);
+      console.error(`Below ${minimum}%: ${failing.map((row) => row.name).join(", ")}`);
       process.exitCode = 1;
     }
   }

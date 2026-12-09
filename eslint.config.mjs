@@ -13,6 +13,8 @@ export default defineConfig([
     "build/**",
     "mobile/build/**",
     "coverage/**",
+    "reports/**",
+    ".stryker-tmp/**",
     "next-env.d.ts",
   ]),
 ]);

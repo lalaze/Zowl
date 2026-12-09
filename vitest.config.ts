@@ -12,7 +12,7 @@ export default defineConfig({
     env: {
       DATABASE_URL: ":memory:",
     },
-    exclude: [...configDefaults.exclude, "tests/e2e/**", ".next/**"],
+    exclude: [...configDefaults.exclude, "tests/e2e/**", ".next/**", ".stryker-tmp/**"],
     coverage: {
       provider: "v8",
       reporter: ["text", "html"],
