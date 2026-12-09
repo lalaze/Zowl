@@ -351,8 +351,8 @@ void main() {
     expect(find.text('结余'), findsOneWidget);
     expect(
       find.text(
-        '本月支出最多的分类是「Food」，占 61.9%。\n'
-        '花得最多的一天：7月18日，在「Mountain Cafe」花了 ¥35.80。',
+        '支出最多的是「Food」，占 61.9%。\n'
+        '花得最多的一天：7月18日，在「Mountain Cafe」花了 ¥35.80。',
       ),
       findsOneWidget,
     );

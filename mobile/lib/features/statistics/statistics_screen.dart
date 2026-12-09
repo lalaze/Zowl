@@ -246,7 +246,10 @@ class _StatisticsScreenState extends ConsumerState<StatisticsScreen> {
       children: [
         if (data.dailyTrend.isNotEmpty) _DayAxis(days: data.dailyTrend.length),
         const SizedBox(height: 14),
-        _Highlight(message: _highlight(data, _currency)),
+        _Highlight(
+          message: _highlight(data, _currency),
+          tipAt: _MonthHills.owlShare(data),
+        ),
         const SizedBox(height: 18),
         Row(
           children: [
@@ -611,9 +614,12 @@ class _DayAxis extends StatelessWidget {
 
 /// What the owl on the hill above says, with an upward tail toward the owl.
 class _Highlight extends StatelessWidget {
-  const _Highlight({required this.message});
+  const _Highlight({required this.message, required this.tipAt});
 
   final String message;
+
+  /// The owl's place along the day axis, which spans the bubble's width.
+  final double tipAt;
 
   @override
   Widget build(BuildContext context) {
@@ -621,7 +627,7 @@ class _Highlight extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.only(top: 7),
       child: CustomPaint(
-        painter: _UpBubbleTail(t.well),
+        painter: _UpBubbleTail(t.well, tipAt),
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
           decoration: BoxDecoration(
@@ -644,13 +650,16 @@ class _Highlight extends StatelessWidget {
 }
 
 class _UpBubbleTail extends CustomPainter {
-  const _UpBubbleTail(this.color);
+  const _UpBubbleTail(this.color, this.tipAt);
 
   final Color color;
+  final double tipAt;
 
   @override
   void paint(Canvas canvas, Size size) {
-    final tipX = size.width * .78;
+    // Kept clear of the bubble's rounded corners.
+    final double edge = math.min(30, size.width / 2);
+    final tipX = (size.width * tipAt).clamp(edge, size.width - edge);
     canvas.drawPath(
       Path()
         ..moveTo(tipX - 9, 2)
@@ -662,7 +671,8 @@ class _UpBubbleTail extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_UpBubbleTail oldDelegate) => oldDelegate.color != color;
+  bool shouldRepaint(_UpBubbleTail oldDelegate) =>
+      oldDelegate.color != color || oldDelegate.tipAt != tipAt;
 }
 
 class _DailyBars extends StatelessWidget {
@@ -715,7 +725,7 @@ String _highlight(StatisticsOverview data, String currency) {
     if (top != null)
       tr(
         'Your top spending category this month is ${top.name ?? 'Uncategorized'}, accounting for ${top.sharePercent.toStringAsFixed(1)}%.',
-        '本月支出最多的分类是「${top.name ?? '未分类'}」，占 ${top.sharePercent.toStringAsFixed(1)}%。',
+        '支出最多的是「${top.name ?? '未分类'}」，占\u00a0${top.sharePercent.toStringAsFixed(1)}%。',
       ),
     if (peak != null) _peakSentence(peak, currency),
   ];
@@ -733,18 +743,18 @@ String _peakSentence(PeakSpendingDay peak, String currency) {
   final total = formatMoneyWithSymbol(peak.netExpenseMinor, currency);
   final merchant = peak.topExpense?.merchantName?.trim();
   if (merchant == null || merchant.isEmpty) {
-    return tr('Biggest day: $day, $total.', '花得最多的一天：$day，共 $total。');
+    return tr('Biggest day: $day, $total.', '花得最多的一天：$day，共\u00a0$total。');
   }
   if (peak.expenseCount < 2) {
     return tr(
       'Biggest day: $day, $total at $merchant.',
-      '花得最多的一天：$day，在「$merchant」花了 $total。',
+      '花得最多的一天：$day，在「$merchant」花了\u00a0$total。',
     );
   }
   final largest = formatMoneyWithSymbol(peak.topExpense!.amountMinor, currency);
   return tr(
     'Biggest day: $day, $total — largest at $merchant ($largest).',
-    '花得最多的一天：$day，共 $total，最大一笔在「$merchant」（$largest）。',
+    '花得最多的一天：$day，共\u00a0$total，最大一笔在「$merchant」（$largest）。',
   );
 }
 

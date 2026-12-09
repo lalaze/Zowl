@@ -17,7 +17,21 @@ class _MonthHills extends StatefulWidget {
   final String currency;
   final bool busy;
 
-  static const height = 240.0;
+  static const height = 260.0;
+
+  /// Where the owl stands along the day axis, from 0 on day 1 to 1 on the
+  /// last day: on today's total, or resting on the field before any spending.
+  static double owlShare(StatisticsOverview data) {
+    final days = data.dailyTrend.length;
+    final climb = _MonthHillsState._climb(
+      data,
+      _MonthHillsState._daysSoFar(data),
+    );
+    if (climb.isEmpty || climb.last <= 0) return _restingShare;
+    return days < 2 ? 0 : (climb.length - 1) / (days - 1);
+  }
+
+  static const _restingShare = .85;
 
   @override
   State<_MonthHills> createState() => _MonthHillsState();
@@ -87,7 +101,10 @@ class _MonthHillsState extends State<_MonthHills> {
             );
             final owl = spent
                 ? hills.owl
-                : Offset(size.width * 290 / 360, size.height - 40);
+                : Offset(
+                    hills.xAt(_MonthHills._restingShare),
+                    size.height - 40,
+                  );
             return GestureDetector(
               behavior: HitTestBehavior.opaque,
               onTapUp: spent
@@ -217,14 +234,19 @@ class _HillGeometry {
 
   static const owlSize = 98.0;
 
+  /// The sun behind the owl: its centre above the owl's feet, and its radius.
+  static const sunLift = 44.0;
+  static const sunRadius = 58.0;
+
   /// The page margin, so the first and last day line up with the axis.
   static const _margin = 24.0;
 
   /// The field + paper hill in front, where the spending hill rises from.
   static const _ground = 44.0;
 
-  /// Sky kept above the highest hill for the owl.
-  static const _headroom = owlSize * .86;
+  /// Sky kept above the highest hill for the owl and the whole sun, so
+  /// neither reaches the key above the hills.
+  static const _headroom = sunLift + sunRadius + 2;
 
   final Size size;
   final int days;
@@ -233,9 +255,10 @@ class _HillGeometry {
 
   late final int _max = [...climb, ...behind, 1].reduce(math.max);
 
-  double xOf(int day) =>
-      _margin +
-      (days < 2 ? 0 : (day - 1) / (days - 1)) * (size.width - 2 * _margin);
+  double xOf(int day) => xAt(days < 2 ? 0 : (day - 1) / (days - 1));
+
+  /// [share] of the way from day 1 to the last day.
+  double xAt(double share) => _margin + share * (size.width - 2 * _margin);
 
   int dayForX(double dx) {
     if (days < 2) return 1;
@@ -270,6 +293,24 @@ class _HillGeometry {
     return Offset(x, slope.yAt(math.min(x, end)));
   }();
 
+  /// Level ground past today for the owl's feet, then the far side down.
+  static const _ledge = 14.0;
+  static const _fall = 60.0;
+
+  /// Continues [path] from the top of today's hill over its far side, so
+  /// the owl stands on a hilltop instead of the edge of a cliff.
+  Path overTheTop(Path path) {
+    final top = slope.yAt(end);
+    final from = end + _ledge;
+    final mid = from + _fall / 2;
+    return path
+      ..lineTo(from, top)
+      ..cubicTo(mid, top, mid, _yOf(0), foot, _yOf(0));
+  }
+
+  /// Where the far side of today's hill meets the meadow.
+  double get foot => end + _ledge + _fall;
+
   /// A path under [line], closed along the bottom.
   Path area(_Slope line, double to) {
     final path = Path()..moveTo(0, size.height);
@@ -290,7 +331,7 @@ class _HillGeometry {
 }
 
 /// A smooth line through points that never overshoots them (Fritsch–Carlson
-/// monotone cubic).
+/// monotone cubic), levelling off at its last point.
 class _Slope {
   _Slope(this.points) : _tangents = _tangentsOf(points);
 
@@ -310,7 +351,7 @@ class _Slope {
         slopes[i - 1] * slopes[i] <= 0
             ? 0
             : 2 * slopes[i - 1] * slopes[i] / (slopes[i - 1] + slopes[i]),
-      slopes.last,
+      0,
     ];
   }
 
@@ -359,7 +400,12 @@ class _HillsPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final width = size.width;
-    SkyPainter.paintSun(canvas, owl.translate(0, -44), 58, palette);
+    SkyPainter.paintSun(
+      canvas,
+      owl.translate(0, -_HillGeometry.sunLift),
+      _HillGeometry.sunRadius,
+      palette,
+    );
     SkyPainter.paintCloud(canvas, const Offset(20, 24), .76, palette.cloud);
     SkyPainter.paintCloud(canvas, Offset(width * .46, 6), .52, palette.cloud);
     canvas.save();
@@ -387,14 +433,14 @@ class _HillsPainter extends CustomPainter {
     }
     final end = hills.end;
     final y = hills.slope.yAt(end);
-    final front = hills.area(hills.slope, end)
-      ..lineTo(end, size.height)
+    final front = hills.overTheTop(hills.area(hills.slope, end))
+      ..lineTo(hills.foot, size.height)
       ..close();
     canvas.drawPath(front, Paint()..color = palette.near);
 
     // Subtle bright rim along this month's climb so it reads crisply on dusk/night.
     canvas.drawPath(
-      hills.crest(hills.slope, end),
+      hills.overTheTop(hills.crest(hills.slope, end)),
       Paint()
         ..color = palette.furrow.withValues(alpha: .72)
         ..style = PaintingStyle.stroke
@@ -420,21 +466,13 @@ class _HillsPainter extends CustomPainter {
         ..color = palette.foreground.withValues(alpha: .36)
         ..strokeWidth = 1.6
         ..strokeCap = StrokeCap.round;
-      for (var dx = end + 6; dx < width - 4; dx += 9) {
+      for (var dx = end + _HillGeometry._ledge + 4; dx < width - 4; dx += 9) {
         canvas.drawLine(
           Offset(dx, y),
           Offset(math.min(dx + 4.5, width - 4), y),
           dashPaint,
         );
       }
-      // Subtle vertical "today" hairline down to the meadow.
-      canvas.drawLine(
-        Offset(end, y),
-        Offset(end, size.height - _HillGeometry._ground + 8),
-        Paint()
-          ..color = palette.foreground.withValues(alpha: .22)
-          ..strokeWidth = 1,
-      );
     }
 
     // Selected-day scrub indicator.
