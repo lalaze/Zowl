@@ -124,7 +124,11 @@ describe("Ledger posting confirmation", () => {
       run();
     } catch (error) {
       if (!(error instanceof LedgerTransactionError)) throw error;
-      return { code: error.code, status: error.status };
+      return {
+        code: error.code,
+        status: error.status,
+        message: localizeServerMessage(error.message, "zh"),
+      };
     }
     throw new Error("expected the confirmation to be rejected");
   }
@@ -536,6 +540,7 @@ describe("Ledger posting confirmation", () => {
       expect(rejectionOf(() => ledger.confirmPosting("user-a", retry))).toEqual({
         code: "IDEMPOTENCY_CONFLICT",
         status: 409,
+        message: "该确认操作的标识已用于其他候选或决定",
       });
       expect(ledgerCounts()).toEqual(before);
     });

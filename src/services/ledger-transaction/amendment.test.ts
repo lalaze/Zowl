@@ -553,7 +553,11 @@ describe("Transaction Amendment", () => {
           "user-a",
           amendment(posted, { ...latte, ...change }, { learnCategoryRule: true }),
         ),
-      ).toMatchObject({ code: "INVALID_CATEGORY_RULE", status: 422 });
+      ).toEqual({
+        code: "INVALID_CATEGORY_RULE",
+        status: 422,
+        message: "记住分类需要填写商户和分类",
+      });
       expect(rules()).toEqual([]);
       expect(revisionsOf(posted.transactionId)).toHaveLength(1);
       expect(transactionRow(posted.transactionId)).toMatchObject(latte);

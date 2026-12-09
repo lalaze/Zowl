@@ -188,9 +188,24 @@ describe("manual Ledger Posting adapter", () => {
       ],
     });
 
-    expect(() => adapter.confirm("user-a", form("manual-form-1"))).toThrowError(
-      expect.objectContaining({ code: "CONFIRMATION_RESULT_MISSING", status: 500 }),
-    );
+    let rejection: unknown;
+    try {
+      adapter.confirm("user-a", form("manual-form-1"));
+    } catch (error) {
+      rejection = error;
+    }
+
+    expect(rejection).toBeInstanceOf(LedgerTransactionError);
+    const error = rejection as LedgerTransactionError;
+    expect({
+      code: error.code,
+      status: error.status,
+      message: localizeServerMessage(error.message, "zh"),
+    }).toEqual({
+      code: "CONFIRMATION_RESULT_MISSING",
+      status: 500,
+      message: "已确认，但未找到对应的交易",
+    });
   });
 
   it.each<[string, string]>([
