@@ -63,11 +63,9 @@ export function createManualPostingAdapter(database: Database = db) {
 
     if (result.status === "needs_review") return result;
 
-    const outcome = result.items[0];
-    const transaction = outcome?.transactionId
-      ? transactionReader.get(userId, outcome.transactionId)
-      : null;
-    if (!outcome || !transaction) {
+    const outcome = result.items[0]!;
+    const transaction = transactionReader.get(userId, outcome.transactionId!);
+    if (!transaction) {
       throw new LedgerTransactionError(
         "CONFIRMATION_RESULT_MISSING",
         "Confirmation completed, but the transaction was not found",
