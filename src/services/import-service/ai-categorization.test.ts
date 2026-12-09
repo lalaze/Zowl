@@ -7,7 +7,7 @@ import { migrate } from "drizzle-orm/better-sqlite3/migrator";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { createDatabase } from "@/db/client";
-import { categories, transactions, users } from "@/db/schema";
+import { categories, merchantCategoryRules, transactions, users } from "@/db/schema";
 import { localizeServerMessage } from "@/lib/i18n/server-messages";
 import type {
   AiCategorizationProvider,
@@ -95,6 +95,7 @@ function row(id: string, merchant: string, hour: number, item = "Default item") 
 
 const fingerprintA = "a".repeat(64);
 const fingerprintB = "b".repeat(64);
+
 function localized(error: unknown) {
   expect(error).toBeInstanceOf(ImportServiceError);
   const { code, status, message } = error as ImportServiceError;
@@ -118,7 +119,6 @@ async function rejection(action: Promise<unknown>) {
     ),
   );
 }
-
 
 describe("import AI category suggestions", () => {
   let database: ReturnType<typeof createDatabase>;
@@ -471,6 +471,89 @@ describe("import AI category suggestions", () => {
       expect(staged(batchId, "Lumora Shop").data.categoryId).toBe("food");
     });
 
+    it("asks about rows that name only a merchant or only an item", async () => {
+      const batchId = await stage([
+        row("ALI-MERCHANT-ONLY", "Solo Shop", 9, ""),
+        "ALI-ITEM-ONLY,2026-07-15 10:00:00,,Mystery item,12.00,Expense,Transaction successful,Alipay balance",
+      ]);
+      const provider = useProvider({});
+
+      await service.classifyWithAi(userId, batchId);
+
+      expect(
+        provider.calls[0]!.items.map((item) => [item.merchantName, item.description]),
+      ).toEqual([
+        ["Solo Shop", null],
+        [null, "Mystery item"],
+      ]);
+    });
+
+    it("leaves rows the user categorized unless they chose Other over a merchant rule", async () => {
+      const now = "2026-07-15T00:00:00.000Z";
+      database.db
+        .insert(merchantCategoryRules)
+        .values({
+          id: "rule-ruled-shop",
+          userId,
+          categoryId: "food",
+          normalizedMerchantName: "ruled shop",
+          createdAt: now,
+          updatedAt: now,
+        })
+        .run();
+      const batchId = await stage([
+        row("ALI-CHOSEN", "Chosen Shop", 9),
+        row("ALI-RULED", "Ruled Shop", 10),
+      ]);
+      expect(staged(batchId, "Ruled Shop").data.categoryId).toBe("food");
+      const choose = (merchant: string, categoryId: string) => {
+        const { id, data } = staged(batchId, merchant);
+        service.updateItem(userId, batchId, id, {
+          type: "expense",
+          amount: data.amount,
+          currency: data.currency,
+          merchantName: data.merchantName,
+          description: data.description,
+          categoryId,
+          transactionTime: data.transactionTime!,
+          paymentMethod: data.paymentMethod,
+          platformTransactionId: data.platformTransactionId,
+          status: data.status,
+          decision: "import",
+        });
+      };
+      choose("Chosen Shop", "food");
+      choose("Ruled Shop", "other");
+      const provider = useProvider({});
+
+      await service.classifyWithAi(userId, batchId);
+
+      expect(
+        provider.calls.flatMap((call) => call.items.map((item) => item.merchantName)),
+      ).toEqual(["Ruled Shop"]);
+    });
+
+    it("keeps the suggestion a concurrent request stored first", async () => {
+      const batchId = await stage([row("ALI-RACE", "Lumora Shop", 9)]);
+      const outer = useProvider({ "Lumora Shop": { categoryId: "food", confidence: 0.95 } });
+      outer.whileAnswering = async () => {
+        outer.whileAnswering = undefined;
+        currentRuntime = runtime(
+          new ScriptedProvider({ "Lumora Shop": { categoryId: "food", confidence: 0.5 } }),
+          fingerprintA,
+        );
+        await service.classifyWithAi(userId, batchId);
+      };
+
+      expect(await service.classifyWithAi(userId, batchId)).toMatchObject({
+        autoApplied: 0,
+      });
+      expect(staged(batchId, "Lumora Shop").data).toMatchObject({
+        categoryId: "other",
+        categorySuggestion: { status: "needs_review", confidence: 0.5 },
+      });
+    });
+
     it("refuses unknown and finished batches", async () => {
       const batchId = await stage([row("ALI-DONE", "Lumora Shop", 9)]);
 
@@ -608,6 +691,25 @@ describe("import AI category suggestions", () => {
           .map((transaction) => [transaction.id, transaction.categoryId]),
       );
       expect(posted).toEqual({ "ALI-STALE-1": "other", "ALI-KEYWORD": "food" });
+    });
+
+    it("posts without an Other category when no suggestion is stale", async () => {
+      database.db
+        .update(categories)
+        .set({ name: "Miscellaneous" })
+        .where(eq(categories.id, "other"))
+        .run();
+      const batchId = await stage([row("ALI-NO-STALE", "Lumora Shop", 9)]);
+      useProvider({ "Lumora Shop": { categoryId: "food", confidence: 0.95 } });
+      await service.classifyWithAi(userId, batchId);
+
+      expect(service.confirm(userId, batchId).batch.status).toBe("completed");
+      expect(
+        database.db
+          .select({ categoryId: transactions.categoryId })
+          .from(transactions)
+          .all(),
+      ).toEqual([{ categoryId: "food" }]);
     });
 
     it("leaves a confirmed batch as it was posted after the configuration changes", async () => {

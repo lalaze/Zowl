@@ -14,6 +14,7 @@ import {
   importItems,
   merchantCategoryRules,
   notificationCaptures,
+  postingConfirmations,
   transactionRevisions,
   transactionSupplementalEvidence,
   transactions,
@@ -227,7 +228,14 @@ describe("Alipay bill enrichment", () => {
 
   function amend(
     transactionId: string,
-    facts: Partial<{ merchantName: string | null; description: string | null; amountMinor: number }>,
+    facts: Partial<{
+      type: "expense" | "income";
+      amountMinor: number;
+      currency: string;
+      merchantName: string | null;
+      description: string | null;
+      categoryId: string | null;
+    }>,
   ) {
     const current = database.db
       .select()
@@ -237,7 +245,7 @@ describe("Alipay bill enrichment", () => {
     const outcome = createLedgerTransactionService(database.db).amendTransaction(userId, {
       transactionId,
       expectedRevisionId: current.currentRevisionId!,
-      operationId: `test-amend-${current.revisionNumber}`,
+      operationId: `test-amend-${transactionId}-${current.revisionNumber}`,
       facts: {
         type: current.type,
         amountMinor: current.amountMinor,
@@ -443,7 +451,7 @@ describe("Alipay bill enrichment", () => {
       expect(skipped.items[0]!.enrichmentData).toBeNull();
     });
 
-    it("ignores posted targets that were voided or amended away from the statement amount", async () => {
+    it("ignores posted targets that were voided or amended away from the statement type, amount or currency", async () => {
       const voided = await postedCaptureTransaction("voided-target");
       expect(
         createLedgerTransactionService(database.db).voidTransaction(userId, {
@@ -463,6 +471,19 @@ describe("Alipay bill enrichment", () => {
       amend(amended.transactionId, { amountMinor: 3_590 });
       const amendedStage = await stage([cafeRow("ALI-AMENDED")]);
       expect(amendedStage.items[0]!.enrichmentData).toBeNull();
+
+      const otherCurrency = await postedCaptureTransaction("currency-target");
+      amend(otherCurrency.transactionId, { currency: "USD" });
+      expect((await stage([cafeRow("ALI-USD")])).items[0]!.enrichmentData).toBeNull();
+
+      const income = await postedCaptureTransaction("income-target");
+      amend(income.transactionId, { type: "income", categoryId: null });
+      expect((await stage([cafeRow("ALI-INCOME")])).items[0]!.enrichmentData).toBeNull();
+
+      const kept = await postedCaptureTransaction("kept-target");
+      expect((await stage([cafeRow("ALI-KEPT")])).items[0]!.enrichmentData).toMatchObject({
+        targetId: kept.transactionId,
+      });
     });
 
     it("treats user-authored values as conflicts and leaves empty or matching values alone", async () => {
@@ -537,6 +558,25 @@ describe("Alipay bill enrichment", () => {
         status: "conflict",
         conflicts: ["merchantName", "description", "paymentMethod", "categoryId"],
         resolutions: {},
+      });
+    });
+
+    it("protects a value whose origin is the user", async () => {
+      insertCapture("capture-user-note", {
+        facts: { description: "My own note" },
+        fieldOrigins: {
+          merchantName: "parser",
+          description: "user",
+          paymentMethod: "system_default",
+          categoryId: "categorization_rule",
+        },
+      });
+
+      const { items } = await stage([cafeRow("ALI-USER-NOTE")]);
+
+      expect(items[0]!.enrichmentData).toMatchObject({
+        status: "conflict",
+        conflicts: ["description"],
       });
     });
 
@@ -716,6 +756,14 @@ describe("Alipay bill enrichment", () => {
         service.updateItem(userId, batchId, itemId, edit({ decision: "skip" })).decision,
       ).toBe("skip");
 
+      expect(
+        service.updateItem(
+          userId,
+          batchId,
+          itemId,
+          edit({ transactionTime: "2026-07-15T08:01:00.000Z", decision: "import_anyway" }),
+        ).decision,
+      ).toBe("pending");
       const ambiguous = service.updateItem(
         userId,
         batchId,
@@ -930,6 +978,51 @@ describe("Alipay bill enrichment", () => {
           .where(eq(transactions.id, capture.resultTransactionId!))
           .get(),
       ).toEqual({ paymentMethod: "Alipay" });
+    });
+
+    it("posts the other rows once an unresolved conflict row is skipped", async () => {
+      insertCapture("capture-skip-conflict", {
+        facts: { merchantName: "My merchant" },
+        fieldOrigins: {
+          merchantName: "manual_edit",
+          description: "system_default",
+          paymentMethod: "system_default",
+          categoryId: "categorization_rule",
+        },
+      });
+      const { batchId, items } = await stage([
+        cafeRow("ALI-SKIP-CONFLICT"),
+        cafeRow("ALI-PLAIN-POST", { time: "2026-07-15 18:00:00", amount: "9.00" }),
+      ]);
+      expect(items[0]!.enrichmentData?.status).toBe("conflict");
+      expect(items[1]!.enrichmentData).toBeNull();
+
+      expect(confirmError(batchId).status).toBe(409);
+      expect(database.db.select().from(postingConfirmations).all()).toEqual([]);
+
+      service.setItemDecision(userId, batchId, items[0]!.id, "skip");
+      const review = service.confirm(userId, batchId);
+
+      expect(review.items.map((item) => item.resultCode)).toEqual([
+        "SKIPPED_BY_USER",
+        "IMPORTED",
+      ]);
+      expect(database.db.select().from(postingConfirmations).all()).toEqual([
+        expect.objectContaining({ postedCount: 1, skippedCount: 0 }),
+      ]);
+      expect(
+        database.db
+          .select({
+            status: notificationCaptures.status,
+            merchantName: notificationCaptures.normalizedData,
+          })
+          .from(notificationCaptures)
+          .where(eq(notificationCaptures.id, "capture-skip-conflict"))
+          .get(),
+      ).toMatchObject({
+        status: "reviewing",
+        merchantName: { merchantName: "My merchant" },
+      });
     });
 
     it("skips an enrichment row without touching the capture", async () => {

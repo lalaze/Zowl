@@ -214,6 +214,18 @@ describe("import staging", () => {
       );
     });
 
+    it("accepts a statement with exactly 10,000 rows", async () => {
+      const rows = Array.from(
+        { length: 10_000 },
+        (_, index) =>
+          `ALI-MAX-${index},2026-07-15 12:30:00,Shop,Item,1.00,Unknown,Transaction successful,Alipay balance`,
+      );
+
+      const staged = await service.upload(userId, csvFile(alipayCsv(rows)));
+
+      expect(staged).toMatchObject({ totalCount: 10_000, failedCount: 10_000 });
+    }, 30_000);
+
     it("rejects a statement with more than 10,000 rows", async () => {
       const rows = Array.from(
         { length: 10_001 },
@@ -227,6 +239,24 @@ describe("import staging", () => {
         "单次最多导入 10,000 行",
       );
     }, 30_000);
+
+    it("removes the batch and the stored file when staging fails, and keeps the failure as it is", async () => {
+      database.sqlite.exec(
+        "CREATE TRIGGER fail_item_insert BEFORE INSERT ON import_items BEGIN SELECT RAISE(ABORT, 'disk is full'); END;",
+      );
+      const file = csvFile(
+        alipayCsv([
+          "ALI-FAIL,2026-07-16 09:00:00,Cedar Coffee,Latte,18.00,Expense,Transaction successful,Alipay balance",
+        ]),
+      );
+
+      const error = await service.upload(userId, file).catch((caught: unknown) => caught);
+
+      expect(error).not.toBeInstanceOf(ImportServiceError);
+      expect(error).toMatchObject({ message: "disk is full" });
+      expect(batchRows()).toEqual([]);
+      expect(liveFiles()).toEqual([]);
+    });
 
     it("reports undecodable bytes, malformed CSV and missing headers as 422 import errors", async () => {
       await expectUploadRejected(
@@ -349,6 +379,26 @@ describe("import staging", () => {
           localizeServerMessage(warning.message, "zh"),
         ]),
       ).toEqual([["DUPLICATE_MATCH", "与本批次前面的记录完全相同"]]);
+    });
+
+    it("does not count a closed row as an earlier record of the same transaction", async () => {
+      const staged = await service.upload(
+        userId,
+        csvFile(
+          alipayCsv([
+            "ALI-REOPENED,2026-07-16 09:00:00,Cedar Coffee,Latte,18.00,Expense,Transaction closed,Alipay balance",
+            "ALI-REOPENED,2026-07-16 09:00:00,Cedar Coffee,Latte,18.00,Expense,Transaction successful,Alipay balance",
+          ]),
+        ),
+      );
+      const items = service.getReview(userId, staged.batchId).items;
+
+      expect(
+        items.map((item) => [item.duplicateStatus, item.decision]),
+      ).toEqual([
+        ["unique", "skip"],
+        ["unique", "import"],
+      ]);
     });
 
     it("marks an identical row without a platform transaction ID in the same file as a duplicate", async () => {
@@ -551,6 +601,25 @@ describe("import staging", () => {
           )
           .get(),
       ).toEqual({ status: "completed" });
+    });
+
+    it("reopens the batch when restaging fails and keeps the failure as it is", async () => {
+      const staged = await service.upload(userId, csvFile(genericCsv, "generic.csv"));
+      database.sqlite.exec(
+        "CREATE TRIGGER fail_item_insert BEFORE INSERT ON import_items BEGIN SELECT RAISE(ABORT, 'disk is full'); END;",
+      );
+
+      await expect(
+        service.updateMapping(userId, staged.batchId, mapping),
+      ).rejects.toThrow("disk is full");
+      expect(batchRows()).toEqual([
+        expect.objectContaining({ id: staged.batchId, status: "reviewing" }),
+      ]);
+
+      database.sqlite.exec("DROP TRIGGER fail_item_insert");
+      expect(await service.updateMapping(userId, staged.batchId, mapping)).toMatchObject({
+        totalCount: 1,
+      });
     });
 
     it("accepts mapped headers of 1 to 160 characters after trimming", () => {

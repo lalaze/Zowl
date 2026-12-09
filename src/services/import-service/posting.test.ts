@@ -397,6 +397,7 @@ describe("import posting confirmation", () => {
     it("refuses rows whose enrichment conflict or staged facts were never resolved", async () => {
       const { batchId, items } = await stage([
         validRow("ALI-GUARD", "2026-07-16 09:00:00", "Cedar Coffee", "18.00"),
+        validRow("ALI-GUARD-OK", "2026-07-16 11:00:00", "Maple Bookshop", "25.00"),
       ]);
       const itemId = items[0]!.id;
 
@@ -444,6 +445,17 @@ describe("import posting confirmation", () => {
         status: 422,
         message: "仍有无效记录需要修正",
       });
+
+      database.db
+        .update(importItems)
+        .set({ normalizedData: { amount: "18.00" } })
+        .where(eq(importItems.id, itemId))
+        .run();
+      expect(confirmError(batchId)).toEqual({
+        code: "ITEM_HAS_ERRORS",
+        status: 422,
+        message: "仍有无效记录需要修正",
+      });
       expect(importedTransactions()).toEqual([]);
       expect(batchRow(batchId).status).toBe("reviewing");
     });
@@ -479,6 +491,33 @@ describe("import posting confirmation", () => {
       expect(importedTransactions()).toEqual([
         expect.objectContaining({ amountMinor: 1_800, currency: "CNY" }),
       ]);
+    });
+
+    it("refuses while any possible duplicate still waits for a decision", async () => {
+      insertTransaction("existing-pending", {
+        source: "manual",
+        amountMinor: 2_500,
+        merchantName: "Maple Bookshop",
+        transactionTime: "2026-07-16T02:02:00.000Z",
+      });
+      const { batchId, items } = await stage([
+        validRow("ALI-READY", "2026-07-16 09:00:00", "Cedar Coffee", "18.00"),
+        validRow("ALI-PENDING", "2026-07-16 10:00:00", "Maple Bookshop", "25.00"),
+      ]);
+      expect(items.map((item) => item.decision)).toEqual(["import", "pending"]);
+
+      expect(confirmError(batchId)).toEqual({
+        code: "UNRESOLVED_DUPLICATES",
+        status: 409,
+        message: "仍有疑似重复的记录需要处理",
+      });
+      expect(importedTransactions()).toEqual([]);
+
+      service.setItemDecision(userId, batchId, items[1]!.id, "skip");
+      expect(service.confirm(userId, batchId).batch).toMatchObject({
+        status: "completed",
+        createdCount: 1,
+      });
     });
 
     it("posts a staged time written with a UTC offset as the same instant", async () => {
@@ -645,6 +684,47 @@ describe("import posting confirmation", () => {
           localizeServerMessage(warning.message, "zh"),
         ),
       ).toEqual(["平台交易号相同，但来自不同的导入来源"]);
+    });
+
+    it("replaces the staged duplicate warning when the final review finds another match", async () => {
+      insertTransaction("first-near", {
+        source: "manual",
+        amountMinor: 2_500,
+        merchantName: "Maple Bookshop",
+        transactionTime: "2026-07-16T02:03:00.000Z",
+      });
+      const { batchId, items } = await stage([
+        validRow("ALI-REMATCH", "2026-07-16 10:00:00", "Maple Bookshop", "25.00"),
+      ]);
+      expect(items[0]).toMatchObject({
+        duplicateStatus: "possible_duplicate",
+        duplicateTransactionId: "first-near",
+      });
+      service.setItemDecision(userId, batchId, items[0]!.id, "import_anyway");
+      database.db
+        .update(transactions)
+        .set({ voidedAt: "2026-07-16T05:00:00.000Z" })
+        .where(eq(transactions.id, "first-near"))
+        .run();
+      insertTransaction("second-near", {
+        source: "manual",
+        amountMinor: 2_500,
+        merchantName: "Maple Bookshop",
+        transactionTime: "2026-07-16T01:58:00.000Z",
+      });
+
+      expect(confirmError(batchId).code).toBe("UNRESOLVED_DUPLICATES");
+      const [item] = service.getReview(userId, batchId).items;
+      expect(item).toMatchObject({
+        decision: "pending",
+        duplicateTransactionId: "second-near",
+      });
+      expect(
+        item!.warnings.map((warning) => [
+          warning.code,
+          localizeServerMessage(warning.message, "zh"),
+        ]),
+      ).toEqual([["DUPLICATE_MATCH", "金额和商户相同，交易时间相差不超过 5 分钟"]]);
     });
 
     it("keeps a row's own warnings and falls back to a generic reason", async () => {
