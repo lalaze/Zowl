@@ -2,7 +2,8 @@
 // Not part of the automated suite. From mobile/:
 //   ZOWL_PREVIEW_OUT=/tmp/zowl flutter test tool/preview_screens_test.dart
 // ZOWL_PREVIEW_FONTS may name a directory of Nunito-*.ttf files that also
-// carry CJK glyphs; without it Chinese renders as blocks.
+// carry CJK glyphs; without it Chinese renders as blocks. ZOWL_PREVIEW_HOUR
+// sets the sky's hour (default 10), ZOWL_PREVIEW_LANG=en renders English.
 import 'dart:io';
 import 'dart:ui' as ui;
 
@@ -68,7 +69,8 @@ void main() {
   testWidgets('render the main screens', (tester) async {
     await _loadFonts();
     await initializeDateFormatting();
-    applyLanguage(AppLanguage.zh);
+    final english = Platform.environment['ZOWL_PREVIEW_LANG'] == 'en';
+    applyLanguage(english ? AppLanguage.en : AppLanguage.zh);
     const size = Size(360, 800);
     final hour = int.parse(Platform.environment['ZOWL_PREVIEW_HOUR'] ?? '10');
     final now = DateTime.now();
@@ -84,7 +86,10 @@ void main() {
     addTearDown(tester.view.reset);
 
     final harness = await MobileTestHarness.create();
-    await harness.preferences.setString('zowl-language', 'zh');
+    await harness.preferences.setString(
+      'zowl-language',
+      english ? 'en' : 'zh',
+    );
     final today = DateTime(now.year, now.month, now.day);
     TransactionItem tx(
       String id,
@@ -147,6 +152,10 @@ void main() {
       4280, 0, 6100, 2300, 8800, 3100, 1900, 15200, 4100, 18240, 3800, //
     ];
     final month = monthKey0(now);
+    final peakDay = [for (var day = 1; day <= now.day; day++) day].reduce(
+      (a, b) =>
+          daily[(b - 1) % daily.length] > daily[(a - 1) % daily.length] ? b : a,
+    );
     harness.repository.statisticsValue = StatisticsOverview(
       month: month,
       currency: 'CNY',
@@ -199,11 +208,36 @@ void main() {
           ),
       ],
       peakSpendingDay: PeakSpendingDay(
-        date: '$month-22',
-        netExpenseMinor: 182400,
+        date: '$month-${peakDay.toString().padLeft(2, '0')}',
+        netExpenseMinor: daily[(peakDay - 1) % daily.length] * 10,
         expenseCount: 3,
       ),
     );
+    // Last month spent steadily to its end, so its ridge rises behind
+    // this month's hill instead of copying it.
+    final lastMonth = DateTime(now.year, now.month - 1);
+    final thisMonth = harness.repository.statisticsValue;
+    harness.repository.statisticsHandler = (key, _) async => key == month
+        ? thisMonth
+        : StatisticsOverview(
+            month: key,
+            currency: 'CNY',
+            summary: thisMonth.summary,
+            recentTransactions: const [],
+            dailyTrend: [
+              for (
+                var day = 1;
+                day <= DateTime(lastMonth.year, lastMonth.month + 1, 0).day;
+                day++
+              )
+                TrendPoint(
+                  label: '$day',
+                  date: '$key-${day.toString().padLeft(2, '0')}',
+                  netExpenseMinor: daily[(day - 1) % daily.length] * 4,
+                  incomeMinor: 0,
+                ),
+            ],
+          );
     NotificationCaptureItem capture(
       String id,
       String platform,
@@ -305,11 +339,36 @@ void main() {
           );
           await tester.pumpAndSettle();
           await capture2('${name}2_$mode');
+          await tester.drag(
+            find.byType(Scrollable).last,
+            const Offset(0, 2000),
+            warnIfMissed: false,
+          );
+          await tester.pumpAndSettle();
+          if (name == 'insights') {
+            // Hold a day on the hill to show its readout.
+            final hill = find.bySemanticsLabel(
+              RegExp(english ? r'^Spending by day ' : r'^到 \d+ 日累计支出'),
+            );
+            await tester.tapAt(tester.getCenter(hill).translate(-60, 0));
+            await capture2('insights3_$mode');
+            await tester.tapAt(tester.getCenter(hill).translate(-60, 0));
+            await tester.pumpAndSettle();
+            // Last month, where the owl stands at the month's end.
+            await tester.tap(
+              find.byTooltip(english ? 'Previous month' : '上个月'),
+            );
+            await capture2('insights4_$mode');
+            await tester.tap(find.byTooltip(english ? 'Next month' : '下个月'));
+            await tester.pumpAndSettle();
+          }
         }
       }
       router.go('/');
       await tester.pumpAndSettle();
-      await tester.tap(find.bySemanticsLabel('记一笔').first);
+      await tester.tap(
+        find.bySemanticsLabel(english ? 'Add to ledger' : '记一笔').first,
+      );
       await tester.pumpAndSettle();
       await capture2('add_$mode');
       router.pop();
@@ -319,6 +378,9 @@ void main() {
         ('form', '/transactions/new'),
         ('inbox', '/imports/notifications'),
         ('imports', '/imports'),
+        ('edit', '/transactions/1/edit'),
+        ('review', '/imports/screenshots/job-1'),
+        ('capture', '/settings/payment-capture'),
       ]) {
         router.push(route);
         await tester.pumpAndSettle();
