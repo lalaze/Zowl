@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import path from "node:path";
 
 import { eq } from "drizzle-orm";
@@ -239,6 +240,21 @@ describe("Transaction Voiding", () => {
     expect(ledger.voidTransaction("user-a", command)).toEqual(outcome);
     expect(revisionsOf(first.transactionId)).toHaveLength(2);
     expect(revisionsOf(second.transactionId)).toHaveLength(2);
+  });
+
+  it("records the SHA-256 of the canonical command so a retry after a release still replays", () => {
+    const first = post(latte);
+    const second = post(books);
+    const target = (posted: Posted) =>
+      `{"expectedRevisionId":"${posted.expectedRevisionId}","transactionId":"${posted.transactionId}"}`;
+
+    voidCompleted("user-a", { operationId: "void-batch", targets: [first, second] });
+
+    expect(revisionsOf(first.transactionId)[1]?.commandDigest).toBe(
+      createHash("sha256")
+        .update(`{"operationId":"void-batch","targets":[${target(first)},${target(second)}]}`)
+        .digest("hex"),
+    );
   });
 
   it("reports an incomplete record when a replayed batch has lost a target's revision", () => {
