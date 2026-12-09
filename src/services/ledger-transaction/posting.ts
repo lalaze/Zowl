@@ -28,15 +28,14 @@ import type {
   NeedsReviewItem,
 } from "@/services/ledger-transaction/types";
 import {
-  assertLedgerCategory,
+  ledgerCategoryIssue,
   platformTransactionId,
   transactionSource,
 } from "@/services/ledger-transaction/validation";
 
 class NeedsReviewSignal extends Error {
   constructor(readonly items: NeedsReviewItem[]) {
-    super("Posting Confirmation needs review");
-    this.name = "NeedsReviewSignal";
+    super();
   }
 }
 
@@ -135,34 +134,25 @@ export function createPostingCommand(database: Database) {
 
       const deduplication = createDeduplicationService(transactionalDatabase);
       const outcomes: ConfirmationOutcomeItem[] = [];
-      const cohortSourceByTransactionId = new Map<string, string>();
+      const cohortSourceByTransactionId = new Map<string | null, string>();
       for (const [index, item] of command.items.entries()) {
         assertSourceReference(transactionalDatabase, userId, item);
         const { facts, provenance } = item.candidate;
-        try {
-          assertLedgerCategory(
-            transactionalDatabase,
-            userId,
-            facts.categoryId,
-            facts.type,
-          );
-        } catch (error) {
-          if (
-            error instanceof LedgerTransactionError &&
-            error.code === "INVALID_CATEGORY"
-          ) {
-            throw new NeedsReviewSignal([
-              {
-                sourceItemRef: item.sourceItemRef,
-                assessment: null,
-                assessmentDigest: null,
-                validationIssues: [
-                  { code: "invalid_category", message: error.message },
-                ],
-              },
-            ]);
-          }
-          throw error;
+        const categoryIssue = ledgerCategoryIssue(
+          transactionalDatabase,
+          userId,
+          facts.categoryId,
+          facts.type,
+        );
+        if (categoryIssue) {
+          throw new NeedsReviewSignal([
+            {
+              sourceItemRef: item.sourceItemRef,
+              assessment: null,
+              assessmentDigest: null,
+              validationIssues: [categoryIssue],
+            },
+          ]);
         }
         const source = transactionSource(provenance);
         const assessment = deduplication.check(userId, {
@@ -175,9 +165,8 @@ export function createPostingCommand(database: Database) {
           source,
           platformTransactionId: platformTransactionId(provenance),
         });
-        const matchedCandidateRef = assessment.transactionId
-          ? (cohortSourceByTransactionId.get(assessment.transactionId) ?? null)
-          : null;
+        const matchedCandidateRef =
+          cohortSourceByTransactionId.get(assessment.transactionId) ?? null;
         const assessmentSnapshot = {
           ...toDuplicateAssessment(assessment),
           // A cohort transaction only exists inside this transaction until the
