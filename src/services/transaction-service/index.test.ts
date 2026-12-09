@@ -439,6 +439,28 @@ describe("transaction service", () => {
     return items.map((item) => item.id);
   }
 
+  it("applies the category, source and type filters each on its own", () => {
+    const food = createFor("user-a", { merchantName: "Payee one", categoryId: "food-a" });
+    const salary = createFor("user-a", {
+      type: "income",
+      merchantName: "Payee two",
+      categoryId: "salary-a",
+    });
+    const fromAlipay = createFor("user-a", { merchantName: "Payee three", categoryId: null });
+    database.db
+      .update(transactions)
+      .set({ source: "alipay" })
+      .where(eq(transactions.id, fromAlipay.id))
+      .run();
+    const filtered = (query: Record<string, string>) =>
+      idsOf(service.listPage("user-a", transactionListQuerySchema.parse(query)).items);
+
+    expect(filtered({ categoryId: "food-a" })).toEqual([food.id]);
+    expect(filtered({ source: "alipay" })).toEqual([fromAlipay.id]);
+    expect(filtered({ type: "income" })).toEqual([salary.id]);
+    expect(filtered({ uncategorized: "true" })).toEqual([fromAlipay.id]);
+  });
+
   it("lists newest first and keeps the list limit between 1 and 100", () => {
     const oldestFirst: string[] = [];
     for (let minute = 0; minute < 101; minute += 1) {

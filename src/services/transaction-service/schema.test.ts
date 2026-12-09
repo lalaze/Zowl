@@ -68,9 +68,11 @@ describe("transaction input", () => {
   });
 
   it("rejects currencies that are not three letters or lack two decimal places", () => {
-    expect(zhFieldErrors(transactionInputSchema, { ...input, currency: "US" }).currency).toContain(
-      "币种必须是三位字母代码",
-    );
+    for (const currency of ["US", "EURO", "XEUR"]) {
+      expect(zhFieldErrors(transactionInputSchema, { ...input, currency }).currency).toContain(
+        "币种必须是三位字母代码",
+      );
+    }
     expect(zhFieldErrors(transactionInputSchema, { ...input, currency: "JPY" })).toEqual({
       currency: ["仅支持两位小数的币种"],
     });
@@ -217,7 +219,7 @@ describe("transaction list query", () => {
         dateTo: "2026-07-31",
         categoryId: " food-a ",
         uncategorized: "false",
-        currency: "usd",
+        currency: " usd ",
         source: "alipay",
         type: "refund",
         keyword: " cafe ",
@@ -260,6 +262,12 @@ describe("transaction list query", () => {
     ["categoryId", "c".repeat(81)],
   ])("rejects %s %s", (field, value) => {
     expect(Object.keys(zhFieldErrors(transactionListQuerySchema, { [field]: value }))).toEqual([field]);
+  });
+
+  it.each(["US", "USDX", "XUSD"])("rejects the currency filter %s, which is not a three-letter code", (currency) => {
+    expect(zhFieldErrors(transactionListQuerySchema, { currency })).toEqual({
+      currency: ["币种必须是三位字母代码"],
+    });
   });
 
   it("accepts a one-day or open-ended date range", () => {
