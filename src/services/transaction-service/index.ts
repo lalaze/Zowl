@@ -78,9 +78,7 @@ function timezoneOffsetMilliseconds(timezone: string, instant: Date) {
     hourCycle: "h23",
   }).formatToParts(instant);
   const values = Object.fromEntries(
-    parts
-      .filter((part) => part.type !== "literal")
-      .map((part) => [part.type, Number(part.value)]),
+    parts.map((part) => [part.type, Number(part.value)]),
   );
 
   return (
@@ -98,15 +96,15 @@ function timezoneOffsetMilliseconds(timezone: string, instant: Date) {
 function localDateStartUtc(date: string, timezone: string) {
   const [year, month, day] = date.split("-").map(Number);
   const localAsUtc = Date.UTC(year, month - 1, day);
-  let instant = new Date(localAsUtc);
+  // UTC midnight and local midnight can straddle a daylight-saving change, so
+  // correct the first guess once with the offset in force at the guess.
+  const guess = new Date(
+    localAsUtc - timezoneOffsetMilliseconds(timezone, new Date(localAsUtc)),
+  );
 
-  for (let attempt = 0; attempt < 2; attempt += 1) {
-    instant = new Date(
-      localAsUtc - timezoneOffsetMilliseconds(timezone, instant),
-    );
-  }
-
-  return instant.toISOString();
+  return new Date(
+    localAsUtc - timezoneOffsetMilliseconds(timezone, guess),
+  ).toISOString();
 }
 
 function escapeLikePattern(value: string) {
@@ -249,6 +247,7 @@ export function createTransactionService(database: Database = db) {
       .from(transactions)
       .where(where)
       .groupBy(transactions.currency, transactions.type)
+      .orderBy(transactions.currency)
       .all();
     const totalsByCurrency = new Map<
       string,
@@ -272,12 +271,10 @@ export function createTransactionService(database: Database = db) {
       if (row.type === "expense") entry.expenseMinor += amount;
       else if (row.type === "refund") entry.refundMinor += amount;
       else if (row.type === "income") entry.incomeMinor += amount;
-      else if (row.type === "transfer") entry.transferMinor += amount;
+      else entry.transferMinor += amount;
       totalsByCurrency.set(row.currency, entry);
     }
-    const totals = [...totalsByCurrency.values()].sort((a, b) =>
-      a.currency.localeCompare(b.currency),
-    );
+    const totals = [...totalsByCurrency.values()];
     const rows = database
       .select(transactionSelection)
       .from(transactions)
