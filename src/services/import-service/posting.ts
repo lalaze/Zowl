@@ -431,13 +431,6 @@ export function createImportPostingWorkflow(
         if (confirmation.status === "needs_review") {
           throw new ImportNeedsReviewSignal(confirmation.items);
         }
-        transactionalDatabase
-          .update(importBatches)
-          .set({ status: "committing", updatedAt: now })
-          .where(
-            and(eq(importBatches.id, batchId), eq(importBatches.userId, userId)),
-          )
-          .run();
         const outcomes = new Map(
           confirmation.items.map((item) => [item.sourceItemRef, item]),
         );
