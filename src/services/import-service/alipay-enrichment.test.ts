@@ -1,0 +1,1133 @@
+import { createHash } from "node:crypto";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+
+import { eq } from "drizzle-orm";
+import { migrate } from "drizzle-orm/better-sqlite3/migrator";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+
+import { createDatabase } from "@/db/client";
+import {
+  categories,
+  importBatches,
+  importItems,
+  merchantCategoryRules,
+  notificationCaptures,
+  transactionRevisions,
+  transactionSupplementalEvidence,
+  transactions,
+  users,
+} from "@/db/schema";
+import { createTransactionFingerprint } from "@/lib/fingerprint";
+import { localizeServerMessage } from "@/lib/i18n/server-messages";
+import type { ImportItemEditInput } from "@/services/import-service/cleaner";
+import { createLocalFileStorage } from "@/services/file-storage-service";
+import {
+  createImportService,
+  ImportServiceError,
+} from "@/services/import-service";
+import { createLedgerTransactionService } from "@/services/ledger-transaction";
+import { createNotificationCaptureService } from "@/services/notification-capture-service";
+
+const userId = "enrich-user";
+const otherUserId = "other-enrich-user";
+
+type FieldOrigin = (typeof notificationCaptures.$inferInsert)["fieldOrigins"];
+
+function alipayCsv(rows: string[]) {
+  return [
+    "Alipay transaction details",
+    "Alipay transaction ID,Transaction creation time,Counterparty,Item name,Amount (CNY),Income/Expense,Transaction status,Payment method",
+    ...rows,
+  ].join("\n");
+}
+
+/** A 35.80 CNY Alipay expense at 2026-07-15T04:30:00Z (12:30 in China). */
+function cafeRow(id: string, overrides: { time?: string; amount?: string; type?: string; status?: string; payment?: string } = {}) {
+  return [
+    id,
+    overrides.time ?? "2026-07-15 12:30:00",
+    "Mountain Cafe",
+    "Latte coffee",
+    overrides.amount ?? "35.80",
+    overrides.type ?? "Expense",
+    overrides.status ?? "Transaction successful",
+    overrides.payment ?? "Alipay balance",
+  ].join(",");
+}
+
+function digest(value: string) {
+  return createHash("sha256").update(value).digest("hex");
+}
+
+describe("Alipay bill enrichment", () => {
+  let database: ReturnType<typeof createDatabase>;
+  let storageRoot: string;
+  let service: ReturnType<typeof createImportService>;
+  let captureService: ReturnType<typeof createNotificationCaptureService>;
+
+  beforeEach(async () => {
+    database = createDatabase(":memory:");
+    migrate(database.db, {
+      migrationsFolder: path.resolve(process.cwd(), "drizzle"),
+    });
+    const now = "2026-07-15T00:00:00.000Z";
+    database.db
+      .insert(users)
+      .values(
+        [userId, otherUserId].map((id) => ({
+          id,
+          email: `${id}@example.com`,
+          passwordHash: "test",
+          displayName: id,
+          timezone: "Asia/Shanghai",
+          createdAt: now,
+          updatedAt: now,
+        })),
+      )
+      .run();
+    database.db
+      .insert(categories)
+      .values([
+        { id: "food", userId, name: "Food", kind: "expense", isSystem: true, sortOrder: 0, createdAt: now, updatedAt: now },
+        { id: "other", userId, name: "Other", kind: "both", isSystem: true, sortOrder: 1, createdAt: now, updatedAt: now },
+      ])
+      .run();
+    storageRoot = await mkdtemp(path.join(tmpdir(), "zowl-enrich-"));
+    process.env.FILE_STORAGE_ROOT = storageRoot;
+    service = createImportService(
+      database.db,
+      createLocalFileStorage(database.db),
+    );
+    captureService = createNotificationCaptureService(database.db);
+  });
+
+  afterEach(async () => {
+    database.sqlite.close();
+    await rm(storageRoot, { recursive: true, force: true });
+    delete process.env.FILE_STORAGE_ROOT;
+  });
+
+  async function stage(rows: string[]) {
+    const staged = await service.upload(
+      userId,
+      new File([alipayCsv(rows)], "statement.csv", { type: "text/csv" }),
+    );
+    const items = service.getReview(userId, staged.batchId).items;
+    return { batchId: staged.batchId, items };
+  }
+
+  /** A notification capture written as an older build would have left it. */
+  function insertCapture(
+    id: string,
+    options: {
+      owner?: string;
+      platform?: "alipay" | "wechat";
+      postedAt?: string;
+      facts?: Record<string, unknown>;
+      fieldOrigins?: FieldOrigin;
+      status?: "reviewing" | "completed";
+      resultTransactionId?: string | null;
+    } = {},
+  ) {
+    const postedAt = options.postedAt ?? "2026-07-15T04:30:00.000Z";
+    database.db
+      .insert(notificationCaptures)
+      .values({
+        id,
+        userId: options.owner ?? userId,
+        idempotencyKey: digest(id),
+        platform: options.platform ?? "alipay",
+        sourcePackage: "com.eg.android.AlipayGphone",
+        notificationPostedAt: postedAt,
+        parserId: "alipay-payment-success",
+        parserVersion: 1,
+        evidenceDigest: digest(`evidence-${id}`),
+        confidenceBasisPoints: 9_000,
+        normalizedData: {
+          type: "expense",
+          amountMinor: 3_580,
+          currency: "CNY",
+          merchantName: null,
+          description: "Alipay payment notification",
+          categoryId: null,
+          transactionTime: postedAt,
+          paymentMethod: "Alipay",
+          ...options.facts,
+        },
+        fieldOrigins:
+          options.fieldOrigins === undefined
+            ? {
+                merchantName: "parser",
+                description: "system_default",
+                paymentMethod: "system_default",
+                categoryId: "categorization_rule",
+              }
+            : options.fieldOrigins,
+        validationErrors: [],
+        warnings: [],
+        status: options.status ?? "reviewing",
+        resultTransactionId: options.resultTransactionId ?? null,
+        createdAt: postedAt,
+        updatedAt: postedAt,
+      })
+      .run();
+  }
+
+  async function ingestCapture(key: string, postedAt = "2026-07-15T04:30:00.000Z") {
+    const result = await captureService.ingest(userId, {
+      events: [
+        {
+          idempotencyKey: digest(key),
+          platform: "alipay",
+          sourcePackage: "com.eg.android.AlipayGphone",
+          postedAt,
+          parserId: "alipay-payment-success",
+          parserVersion: 1,
+          evidenceDigest: digest(`evidence-${key}`),
+          confidenceBasisPoints: 9_000,
+          facts: { amountMinor: 3_580, merchantName: null },
+        },
+      ],
+    });
+    return (result.items[0] as { captureId: string }).captureId;
+  }
+
+  async function postedCaptureTransaction(key: string) {
+    const captureId = await ingestCapture(key);
+    const posted = captureService.confirm(userId, captureId, { decision: "post" });
+    if (posted.status !== "completed" || !posted.outcome?.transactionId) {
+      throw new Error("expected the capture to post");
+    }
+    const transactionId = posted.outcome.transactionId;
+    const transaction = database.db
+      .select()
+      .from(transactions)
+      .where(eq(transactions.id, transactionId))
+      .get()!;
+    return { captureId, transactionId, transaction };
+  }
+
+  function amend(
+    transactionId: string,
+    facts: Partial<{ merchantName: string | null; description: string | null; amountMinor: number }>,
+  ) {
+    const current = database.db
+      .select()
+      .from(transactions)
+      .where(eq(transactions.id, transactionId))
+      .get()!;
+    const outcome = createLedgerTransactionService(database.db).amendTransaction(userId, {
+      transactionId,
+      expectedRevisionId: current.currentRevisionId!,
+      operationId: `test-amend-${current.revisionNumber}`,
+      facts: {
+        type: current.type,
+        amountMinor: current.amountMinor,
+        currency: current.currency,
+        merchantName: current.merchantName,
+        description: current.description,
+        categoryId: current.categoryId,
+        transactionTime: current.transactionTime,
+        paymentMethod: current.paymentMethod,
+        ...facts,
+      },
+      learnCategoryRule: false,
+    });
+    expect(outcome.status).toBe("completed");
+  }
+
+  function confirmError(batchId: string) {
+    try {
+      service.confirm(userId, batchId);
+    } catch (error) {
+      expect(error).toBeInstanceOf(ImportServiceError);
+      return error as ImportServiceError;
+    }
+    throw new Error("expected confirm to fail");
+  }
+
+  function evidenceRows() {
+    return database.db.select().from(transactionSupplementalEvidence).all();
+  }
+
+  describe("matching", () => {
+    it("proposes statement values for a pending capture and records the immutable facts", async () => {
+      insertCapture("capture-ready");
+
+      const { items } = await stage([cafeRow("ALI-READY")]);
+
+      expect(items[0]).toMatchObject({
+        decision: "import",
+        duplicateStatus: "unique",
+        duplicateTransactionId: null,
+        warnings: [],
+      });
+      expect(items[0]!.enrichmentData).toEqual({
+        status: "ready",
+        targetKind: "notification_capture",
+        targetId: "capture-ready",
+        captureId: "capture-ready",
+        targetVersion: "1",
+        immutable: {
+          amountMinor: 3_580,
+          currency: "CNY",
+          transactionTime: "2026-07-15T04:30:00.000Z",
+        },
+        current: {
+          merchantName: null,
+          description: "Alipay payment notification",
+          paymentMethod: "Alipay",
+          categoryId: null,
+        },
+        proposed: {
+          merchantName: "Mountain Cafe",
+          description: "Latte coffee",
+          paymentMethod: "Alipay balance",
+          categoryId: "food",
+        },
+        conflicts: [],
+        resolutions: {
+          merchantName: "use_bill",
+          description: "use_bill",
+          paymentMethod: "use_bill",
+          categoryId: "use_bill",
+        },
+      });
+    });
+
+    it("only considers Alipay expense rows against the same user's Alipay captures", async () => {
+      insertCapture("capture-wechat", { platform: "wechat" });
+      insertCapture("capture-foreign", { owner: otherUserId });
+
+      const { items } = await stage([cafeRow("ALI-NO-TARGET")]);
+      expect(items[0]!.enrichmentData).toBeNull();
+
+      insertCapture("capture-mine");
+      const income = await stage([cafeRow("ALI-INCOME", { type: "Income" })]);
+      expect(income.items[0]!.enrichmentData).toBeNull();
+
+      const wechat = await service.upload(
+        userId,
+        new File(
+          [
+            [
+              "WeChat Pay statement details",
+              "Transaction time,Transaction type,Counterparty,Item,Income/Expense,Amount(CNY),Payment method,Current status,Transaction number,Notes",
+              "2026-07-15 12:30:00,Merchant purchase,Mountain Cafe,Latte coffee,Expense,¥35.80,WeChat balance,Payment successful,WX-ENRICH,",
+            ].join("\n"),
+          ],
+          "wechat.csv",
+          { type: "text/csv" },
+        ),
+      );
+      expect(wechat.source).toBe("wechat");
+      expect(
+        service.getReview(userId, wechat.batchId).items[0]!.enrichmentData,
+      ).toBeNull();
+
+      const alipay = await stage([cafeRow("ALI-MINE")]);
+      expect(alipay.items[0]!.enrichmentData).toMatchObject({
+        targetId: "capture-mine",
+      });
+    });
+
+    it("requires the capture's own amount, currency, type and time to match", async () => {
+      insertCapture("capture-amount", { facts: { amountMinor: 3_581 } });
+      insertCapture("capture-currency", { facts: { currency: "USD" } });
+      insertCapture("capture-income", { facts: { type: "income" } });
+      insertCapture("capture-time", {
+        facts: { transactionTime: "2026-07-15T04:35:01.000Z" },
+      });
+      insertCapture("capture-corrupt", { facts: { amountMinor: "35.80" } });
+
+      const { items } = await stage([cafeRow("ALI-NONE")]);
+
+      expect(items[0]!.enrichmentData).toBeNull();
+    });
+
+    it("matches captures up to five minutes before or after the statement time", async () => {
+      insertCapture("capture-before", { postedAt: "2026-07-15T04:25:00.000Z" });
+      insertCapture("capture-after", {
+        postedAt: "2026-07-15T05:05:00.000Z",
+        facts: { amountMinor: 1_200 },
+      });
+      insertCapture("capture-too-late", {
+        postedAt: "2026-07-15T06:05:01.000Z",
+        facts: { amountMinor: 2_200 },
+      });
+
+      const { items } = await stage([
+        cafeRow("ALI-BEFORE"),
+        cafeRow("ALI-AFTER", { time: "2026-07-15 13:00:00", amount: "12.00" }),
+        cafeRow("ALI-LATE", { time: "2026-07-15 14:00:00", amount: "22.00" }),
+      ]);
+
+      expect(items.map((item) => item.enrichmentData?.targetId ?? null)).toEqual([
+        "capture-before",
+        "capture-after",
+        null,
+      ]);
+    });
+
+    it("never proposes a target whose statement row is already linked as evidence", async () => {
+      const { transactionId } = await postedCaptureTransaction("evidence-linked");
+      const first = await stage([cafeRow("ALI-LINKED")]);
+      service.confirm(userId, first.batchId);
+      expect(evidenceRows()).toEqual([
+        expect.objectContaining({ transactionId, platformTransactionId: "ALI-LINKED" }),
+      ]);
+
+      const { items } = await stage([
+        cafeRow("ALI-LINKED"),
+        cafeRow("ALI-FRESH"),
+      ]);
+
+      expect(items[0]).toMatchObject({
+        enrichmentData: null,
+        duplicateStatus: "duplicate",
+        duplicateTransactionId: transactionId,
+        decision: "skip",
+      });
+      expect(items[1]!.enrichmentData).toMatchObject({
+        status: "ready",
+        targetKind: "transaction",
+        targetId: transactionId,
+      });
+    });
+
+    it("follows a posted capture to its active transaction and its current revision", async () => {
+      const { captureId, transactionId, transaction } =
+        await postedCaptureTransaction("posted-target");
+
+      const { items } = await stage([cafeRow("ALI-POSTED")]);
+
+      expect(items[0]!.enrichmentData).toMatchObject({
+        status: "ready",
+        targetKind: "transaction",
+        targetId: transactionId,
+        captureId,
+        targetVersion: transaction.currentRevisionId,
+        immutable: {
+          amountMinor: 3_580,
+          currency: "CNY",
+          transactionTime: "2026-07-15T04:30:00.000Z",
+        },
+      });
+
+      insertCapture("capture-skipped", {
+        status: "completed",
+        resultTransactionId: null,
+        postedAt: "2026-07-15T06:00:00.000Z",
+        facts: { amountMinor: 1_200 },
+      });
+      const skipped = await stage([
+        cafeRow("ALI-SKIPPED", { time: "2026-07-15 14:00:00", amount: "12.00" }),
+      ]);
+      expect(skipped.items[0]!.enrichmentData).toBeNull();
+    });
+
+    it("ignores posted targets that were voided or amended away from the statement amount", async () => {
+      const voided = await postedCaptureTransaction("voided-target");
+      expect(
+        createLedgerTransactionService(database.db).voidTransaction(userId, {
+          operationId: "void-target",
+          targets: [
+            {
+              transactionId: voided.transactionId,
+              expectedRevisionId: voided.transaction.currentRevisionId!,
+            },
+          ],
+        }).status,
+      ).toBe("completed");
+      const voidedStage = await stage([cafeRow("ALI-VOIDED")]);
+      expect(voidedStage.items[0]!.enrichmentData).toBeNull();
+
+      const amended = await postedCaptureTransaction("amended-target");
+      amend(amended.transactionId, { amountMinor: 3_590 });
+      const amendedStage = await stage([cafeRow("ALI-AMENDED")]);
+      expect(amendedStage.items[0]!.enrichmentData).toBeNull();
+    });
+
+    it("treats user-authored values as conflicts and leaves empty or matching values alone", async () => {
+      insertCapture("capture-conflict", {
+        facts: {
+          merchantName: "My merchant",
+          description: "Latte coffee",
+          paymentMethod: null,
+          categoryId: "other",
+        },
+        fieldOrigins: {
+          merchantName: "quick_input",
+          description: "manual_edit",
+          paymentMethod: "user",
+          categoryId: "manual_edit",
+        },
+      });
+
+      const { items } = await stage([cafeRow("ALI-CONFLICT", { payment: "" })]);
+
+      expect(items[0]).toMatchObject({ decision: "pending", duplicateStatus: "unique" });
+      expect(items[0]!.enrichmentData).toMatchObject({
+        status: "conflict",
+        proposed: {
+          merchantName: "Mountain Cafe",
+          description: "Latte coffee",
+          paymentMethod: null,
+          categoryId: "food",
+        },
+        conflicts: ["merchantName", "categoryId"],
+        resolutions: { description: "use_bill" },
+      });
+    });
+
+    it("lets statement values replace parser, default and AI values, and protects values of unknown origin", async () => {
+      insertCapture("capture-machine", {
+        facts: {
+          merchantName: "Parsed merchant",
+          description: "Default description",
+          paymentMethod: "Alipay",
+          categoryId: "other",
+        },
+        fieldOrigins: {
+          merchantName: "parser",
+          description: "system_default",
+          paymentMethod: "bill_enrichment",
+          categoryId: "ai_suggestion",
+        },
+      });
+      insertCapture("capture-legacy", {
+        postedAt: "2026-07-15T06:00:00.000Z",
+        facts: {
+          amountMinor: 1_200,
+          merchantName: "Legacy merchant",
+          description: "Legacy description",
+          paymentMethod: "Alipay",
+          categoryId: "other",
+        },
+        fieldOrigins: null,
+      });
+
+      const { items } = await stage([
+        cafeRow("ALI-MACHINE"),
+        cafeRow("ALI-LEGACY", { time: "2026-07-15 14:00:00", amount: "12.00" }),
+      ]);
+
+      expect(items[0]!.enrichmentData).toMatchObject({
+        status: "ready",
+        conflicts: [],
+      });
+      expect(items[1]!.enrichmentData).toMatchObject({
+        status: "conflict",
+        conflicts: ["merchantName", "description", "paymentMethod", "categoryId"],
+        resolutions: {},
+      });
+    });
+
+    it("protects fields a user amended on the posted transaction", async () => {
+      const { transactionId } = await postedCaptureTransaction("amended-merchant");
+      amend(transactionId, { merchantName: "My corrected merchant" });
+
+      const { items } = await stage([cafeRow("ALI-AMENDED-MERCHANT")]);
+
+      expect(items[0]!.enrichmentData).toMatchObject({
+        status: "conflict",
+        targetKind: "transaction",
+        current: {
+          merchantName: "My corrected merchant",
+          description: "Alipay payment notification",
+        },
+        conflicts: ["merchantName"],
+        resolutions: {
+          description: "use_bill",
+          paymentMethod: "use_bill",
+          categoryId: "use_bill",
+        },
+      });
+    });
+  });
+
+  describe("ambiguous targets", () => {
+    it("holds a row with several candidate targets for review and lists them", async () => {
+      insertCapture("capture-a", { postedAt: "2026-07-15T04:27:00.000Z" });
+      insertCapture("capture-b", { postedAt: "2026-07-15T04:33:00.000Z" });
+
+      const { items } = await stage([cafeRow("ALI-AMBIGUOUS")]);
+
+      expect(items[0]).toMatchObject({
+        decision: "pending",
+        duplicateStatus: "possible_duplicate",
+        duplicateTransactionId: null,
+        duplicateAssessmentDigest: null,
+      });
+      expect(items[0]!.enrichmentData).toEqual({
+        status: "ambiguous",
+        targetKind: null,
+        targetId: null,
+        captureId: null,
+        targetVersion: null,
+        current: null,
+        proposed: {
+          merchantName: "Mountain Cafe",
+          description: "Latte coffee",
+          paymentMethod: "Alipay balance",
+          categoryId: "food",
+        },
+        conflicts: [],
+        resolutions: {},
+        candidateTargetIds: expect.arrayContaining(["capture-a", "capture-b"]),
+      });
+      expect(
+        items[0]!.warnings.map((warning) =>
+          localizeServerMessage(warning.message, "zh"),
+        ),
+      ).toEqual(["同一金额和时间段内有多条通知记录，无法自动补全"]);
+    });
+
+    it("holds every row that claims the same target and leaves other rows alone", async () => {
+      insertCapture("capture-shared");
+      insertCapture("capture-single", {
+        postedAt: "2026-07-15T06:00:00.000Z",
+        facts: { amountMinor: 1_200 },
+      });
+
+      const { items } = await stage([
+        cafeRow("ALI-SHARED-1"),
+        cafeRow("ALI-SHARED-2", { time: "2026-07-15 12:32:00" }),
+        cafeRow("ALI-SINGLE", { time: "2026-07-15 14:00:00", amount: "12.00" }),
+      ]);
+
+      for (const item of items.slice(0, 2)) {
+        expect(item).toMatchObject({
+          decision: "pending",
+          duplicateStatus: "possible_duplicate",
+          duplicateTransactionId: null,
+          duplicateAssessmentDigest: null,
+          enrichmentData: {
+            status: "ambiguous",
+            targetId: null,
+            resolutions: {},
+            candidateTargetIds: ["capture-shared"],
+            proposed: { merchantName: "Mountain Cafe" },
+          },
+        });
+        expect(
+          item.warnings.map((warning) => [
+            warning.code,
+            localizeServerMessage(warning.message, "zh"),
+          ]),
+        ).toEqual([
+          ["DUPLICATE_MATCH", "多条账单记录匹配同一条通知记录，无法自动补全"],
+        ]);
+      }
+      expect(items[2]).toMatchObject({
+        decision: "import",
+        enrichmentData: { status: "ready", targetId: "capture-single" },
+      });
+    });
+
+    it("holds rows that conflict on the same target too", async () => {
+      insertCapture("capture-shared-conflict", {
+        facts: { merchantName: "My merchant" },
+        fieldOrigins: {
+          merchantName: "manual_edit",
+          description: "system_default",
+          paymentMethod: "system_default",
+          categoryId: "categorization_rule",
+        },
+      });
+
+      const { items } = await stage([
+        cafeRow("ALI-CONFLICT-1"),
+        cafeRow("ALI-CONFLICT-2", { time: "2026-07-15 12:33:00" }),
+      ]);
+
+      expect(items.map((item) => item.enrichmentData?.status)).toEqual([
+        "ambiguous",
+        "ambiguous",
+      ]);
+    });
+
+    it("does not look for a target for a closed statement row", async () => {
+      insertCapture("capture-closed");
+
+      const { items } = await stage([
+        cafeRow("ALI-CLOSED", { status: "Transaction closed" }),
+      ]);
+
+      expect(items[0]).toMatchObject({
+        enrichmentData: null,
+        decision: "skip",
+      });
+    });
+  });
+
+  describe("review commands", () => {
+    function edit(overrides: Partial<ImportItemEditInput> = {}): ImportItemEditInput {
+      return {
+        type: "expense",
+        amount: "35.80",
+        currency: "CNY",
+        merchantName: "Mountain Cafe",
+        description: "Latte coffee",
+        categoryId: null,
+        transactionTime: "2026-07-15T04:30:00.000Z",
+        paymentMethod: "Alipay balance",
+        platformTransactionId: "ALI-EDIT",
+        status: "Transaction successful",
+        decision: "import",
+        ...overrides,
+      };
+    }
+
+    it("re-matches targets when a row is edited", async () => {
+      insertCapture("capture-edit");
+      insertCapture("capture-other-a", { postedAt: "2026-07-15T08:00:00.000Z" });
+      insertCapture("capture-other-b", { postedAt: "2026-07-15T08:02:00.000Z" });
+      const { batchId, items } = await stage([
+        cafeRow("ALI-EDIT", { time: "2026-07-15 20:00:00" }),
+      ]);
+      expect(items[0]!.enrichmentData).toBeNull();
+      const itemId = items[0]!.id;
+
+      expect(service.updateItem(userId, batchId, itemId, edit())).toMatchObject({
+        decision: "import",
+        duplicateStatus: "unique",
+        warnings: [],
+        enrichmentData: { status: "ready", targetId: "capture-edit" },
+      });
+      expect(
+        service.updateItem(userId, batchId, itemId, edit({ decision: "skip" })).decision,
+      ).toBe("skip");
+
+      expect(
+        service.updateItem(
+          userId,
+          batchId,
+          itemId,
+          edit({ transactionTime: "2026-07-15T08:01:00.000Z" }),
+        ),
+      ).toMatchObject({
+        decision: "pending",
+        duplicateStatus: "possible_duplicate",
+        duplicateTransactionId: null,
+        duplicateAssessmentDigest: null,
+        warnings: [
+          {
+            code: "DUPLICATE_MATCH",
+            message:
+              "Multiple notification targets share the amount and time window; automatic enrichment is unavailable",
+          },
+        ],
+        enrichmentData: { status: "ambiguous" },
+      });
+    });
+
+    it("keeps an edited row pending while its enrichment has a conflict", async () => {
+      insertCapture("capture-edit-conflict", {
+        facts: { merchantName: "My merchant" },
+        fieldOrigins: {
+          merchantName: "manual_edit",
+          description: "system_default",
+          paymentMethod: "system_default",
+          categoryId: "categorization_rule",
+        },
+      });
+      const { batchId, items } = await stage([
+        cafeRow("ALI-EDIT-CONFLICT", { time: "2026-07-15 20:00:00" }),
+      ]);
+
+      expect(
+        service.updateItem(userId, batchId, items[0]!.id, edit()),
+      ).toMatchObject({
+        decision: "pending",
+        enrichmentData: { status: "conflict", conflicts: ["merchantName"] },
+      });
+    });
+
+    it("resolves conflicts field by field and only then imports", async () => {
+      insertCapture("capture-resolve", {
+        facts: { merchantName: "My merchant", description: "My note" },
+        fieldOrigins: {
+          merchantName: "manual_edit",
+          description: "manual_edit",
+          paymentMethod: "system_default",
+          categoryId: "categorization_rule",
+        },
+      });
+      const { batchId, items } = await stage([cafeRow("ALI-RESOLVE")]);
+      const itemId = items[0]!.id;
+      expect(service.getReview(userId, batchId).issueCounts.unresolvedEnrichment).toBe(1);
+
+      const partial = service.setEnrichmentResolution(userId, batchId, itemId, {
+        merchantName: "keep_current",
+      });
+      expect(partial).toMatchObject({
+        id: itemId,
+        decision: "pending",
+        enrichmentData: {
+          status: "conflict",
+          resolutions: {
+            merchantName: "keep_current",
+            paymentMethod: "use_bill",
+            categoryId: "use_bill",
+          },
+        },
+      });
+
+      const resolved = service.setEnrichmentResolution(userId, batchId, itemId, {
+        description: "use_bill",
+      });
+      expect(resolved).toMatchObject({
+        decision: "import",
+        enrichmentData: {
+          status: "ready",
+          resolutions: {
+            merchantName: "keep_current",
+            description: "use_bill",
+          },
+        },
+      });
+      expect(service.getReview(userId, batchId).issueCounts.unresolvedEnrichment).toBe(0);
+      expect(service.setItemDecision(userId, batchId, itemId, "skip")).toBe("skip");
+    });
+
+    it("refuses resolutions for rows without an actionable target", async () => {
+      insertCapture("capture-x", { postedAt: "2026-07-15T08:00:00.000Z" });
+      insertCapture("capture-y", { postedAt: "2026-07-15T08:02:00.000Z" });
+      const { batchId, items } = await stage([
+        cafeRow("ALI-PLAIN", { time: "2026-07-15 12:00:00", amount: "9.00" }),
+        cafeRow("ALI-AMBIG", { time: "2026-07-15 16:01:00" }),
+      ]);
+
+      for (const item of items) {
+        expect(() =>
+          service.setEnrichmentResolution(userId, batchId, item.id, {
+            merchantName: "use_bill",
+          }),
+        ).toThrowError(
+          expect.objectContaining({
+            code: "ITEM_NOT_ENRICHMENT_CONFLICT",
+            status: 409,
+          }),
+        );
+      }
+      expect(() =>
+        service.setEnrichmentResolution(userId, batchId, "missing-item", {}),
+      ).toThrowError(expect.objectContaining({ code: "ITEM_NOT_FOUND", status: 404 }));
+      expect(() =>
+        service.setEnrichmentResolution(otherUserId, batchId, items[0]!.id, {}),
+      ).toThrowError(expect.objectContaining({ code: "ITEM_NOT_FOUND", status: 404 }));
+
+      service.setItemDecision(userId, batchId, items[1]!.id, "skip");
+      service.confirm(userId, batchId);
+      expect(() =>
+        service.setEnrichmentResolution(userId, batchId, items[0]!.id, {}),
+      ).toThrowError(
+        expect.objectContaining({ code: "BATCH_NOT_EDITABLE", status: 409 }),
+      );
+    });
+  });
+
+  describe("posting", () => {
+    it("posts a pending capture with the adopted statement values and links the evidence", async () => {
+      const captureId = await ingestCapture("post-capture");
+      const { batchId, items } = await stage([cafeRow("ALI-CAPTURE", { payment: "" })]);
+      const { fileId } = database.db
+        .select()
+        .from(importBatches)
+        .where(eq(importBatches.id, batchId))
+        .get()!;
+
+      const review = service.confirm(userId, batchId);
+
+      const capture = database.db
+        .select()
+        .from(notificationCaptures)
+        .where(eq(notificationCaptures.id, captureId))
+        .get()!;
+      expect(capture).toMatchObject({
+        status: "completed",
+        fieldOrigins: {
+          merchantName: "bill_enrichment",
+          description: "bill_enrichment",
+          paymentMethod: "system_default",
+          categoryId: "bill_enrichment",
+        },
+      });
+      expect(review.items[0]).toMatchObject({
+        resultCode: "ENRICHED_CAPTURE_POSTED",
+        resultTransactionId: capture.resultTransactionId,
+        duplicateStatus: "unique",
+        duplicateTransactionId: null,
+      });
+      expect(evidenceRows()).toEqual([
+        {
+          id: expect.any(String),
+          userId,
+          transactionId: capture.resultTransactionId,
+          importItemId: items[0]!.id,
+          fileId,
+          source: "alipay",
+          platformTransactionId: "ALI-CAPTURE",
+          platformStatus: "Transaction successful",
+          createdAt: expect.any(String),
+        },
+      ]);
+      expect(review.batch).toMatchObject({
+        importedCount: 1,
+        createdCount: 0,
+        enrichedCount: 1,
+      });
+    });
+
+    it("keeps the current value when a blank statement field is marked to use the bill", async () => {
+      const captureId = await ingestCapture("blank-statement-field");
+      const { batchId, items } = await stage([cafeRow("ALI-BLANK", { payment: "" })]);
+      service.setEnrichmentResolution(userId, batchId, items[0]!.id, {
+        paymentMethod: "use_bill",
+      });
+
+      service.confirm(userId, batchId);
+
+      const capture = database.db
+        .select()
+        .from(notificationCaptures)
+        .where(eq(notificationCaptures.id, captureId))
+        .get()!;
+      expect(capture.fieldOrigins).toMatchObject({ paymentMethod: "system_default" });
+      expect(
+        database.db
+          .select({ paymentMethod: transactions.paymentMethod })
+          .from(transactions)
+          .where(eq(transactions.id, capture.resultTransactionId!))
+          .get(),
+      ).toEqual({ paymentMethod: "Alipay" });
+    });
+
+    it("skips an enrichment row without touching the capture", async () => {
+      const captureId = await ingestCapture("skip-capture");
+      const { batchId, items } = await stage([cafeRow("ALI-SKIP-ENRICH")]);
+      service.setItemDecision(userId, batchId, items[0]!.id, "skip");
+
+      const review = service.confirm(userId, batchId);
+
+      expect(review.items[0]).toMatchObject({
+        resultCode: "SKIPPED_BY_USER",
+        resultTransactionId: null,
+      });
+      expect(review.batch).toMatchObject({ skippedCount: 1, enrichedCount: 0 });
+      expect(
+        database.db
+          .select({ status: notificationCaptures.status })
+          .from(notificationCaptures)
+          .where(eq(notificationCaptures.id, captureId))
+          .get(),
+      ).toEqual({ status: "reviewing" });
+      expect(database.db.select().from(transactions).all()).toEqual([]);
+      expect(evidenceRows()).toEqual([]);
+    });
+
+    it("rolls back when the capture would now be a possible duplicate", async () => {
+      await ingestCapture("capture-now-duplicate");
+      const { batchId } = await stage([cafeRow("ALI-NOW-DUP")]);
+      const fingerprintInput = {
+        source: "manual" as const,
+        type: "expense" as const,
+        amountMinor: 3_580,
+        currency: "CNY",
+        merchantName: "Mountain Cafe",
+        transactionTime: "2026-07-15T04:32:00.000Z",
+      };
+      database.db
+        .insert(transactions)
+        .values({
+          id: "manual-near",
+          userId,
+          ...fingerprintInput,
+          createdAt: fingerprintInput.transactionTime,
+          updatedAt: fingerprintInput.transactionTime,
+          fingerprint: createTransactionFingerprint(fingerprintInput),
+          duplicateStatus: "unique",
+          needsReview: false,
+        })
+        .run();
+
+      expect(confirmError(batchId)).toMatchObject({
+        code: "ENRICHMENT_NEEDS_REVIEW",
+        status: 409,
+      });
+      expect(database.db.select().from(transactions).all()).toHaveLength(1);
+      expect(evidenceRows()).toEqual([]);
+      expect(
+        service.getReview(userId, batchId).batch.status,
+      ).toBe("reviewing");
+    });
+
+    it("rolls back when the enriched capture would now duplicate a posted transaction", async () => {
+      const captureId = await ingestCapture("capture-now-exact");
+      const { batchId } = await stage([cafeRow("ALI-NOW-EXACT")]);
+      const fingerprintInput = {
+        source: "alipay" as const,
+        type: "expense" as const,
+        amountMinor: 3_580,
+        currency: "CNY",
+        merchantName: "Mountain Cafe",
+        transactionTime: "2026-07-15T04:30:00.000Z",
+      };
+      database.db
+        .insert(transactions)
+        .values({
+          id: "alipay-exact",
+          userId,
+          ...fingerprintInput,
+          createdAt: fingerprintInput.transactionTime,
+          updatedAt: fingerprintInput.transactionTime,
+          fingerprint: createTransactionFingerprint(fingerprintInput),
+          duplicateStatus: "unique",
+          needsReview: false,
+        })
+        .run();
+
+      expect(confirmError(batchId)).toMatchObject({
+        code: "ENRICHMENT_NEEDS_REVIEW",
+        status: 409,
+      });
+      expect(
+        database.db
+          .select({ status: notificationCaptures.status })
+          .from(notificationCaptures)
+          .where(eq(notificationCaptures.id, captureId))
+          .get(),
+      ).toEqual({ status: "reviewing" });
+      expect(evidenceRows()).toEqual([]);
+    });
+
+    it("amends a posted transaction with the chosen values and keeps its provenance", async () => {
+      const { captureId, transactionId } = await postedCaptureTransaction("amend-target");
+      amend(transactionId, { merchantName: "My merchant" });
+      const { batchId, items } = await stage([cafeRow("ALI-AMEND")]);
+      service.setEnrichmentResolution(userId, batchId, items[0]!.id, {
+        merchantName: "keep_current",
+      });
+
+      const review = service.confirm(userId, batchId);
+
+      expect(review.items[0]).toMatchObject({
+        resultCode: "ENRICHED_TRANSACTION",
+        resultTransactionId: transactionId,
+      });
+      expect(
+        database.db
+          .select()
+          .from(transactions)
+          .where(eq(transactions.id, transactionId))
+          .get(),
+      ).toMatchObject({
+        amountMinor: 3_580,
+        transactionTime: "2026-07-15T04:30:00.000Z",
+        merchantName: "My merchant",
+        description: "Latte coffee",
+        paymentMethod: "Alipay balance",
+        categoryId: "food",
+        revisionNumber: 3,
+      });
+      expect(
+        database.db
+          .select()
+          .from(transactionRevisions)
+          .where(eq(transactionRevisions.transactionId, transactionId))
+          .all()
+          .at(-1),
+      ).toMatchObject({
+        kind: "amendment",
+        operationId: `file-import-enrichment:${items[0]!.id}`,
+        provenanceSnapshot: { kind: "notification_capture", captureId },
+      });
+      expect(database.db.select().from(merchantCategoryRules).all()).toEqual([]);
+      expect(evidenceRows()).toEqual([
+        expect.objectContaining({
+          transactionId,
+          platformTransactionId: "ALI-AMEND",
+        }),
+      ]);
+    });
+
+    it("refuses to enrich a transaction that changed after review", async () => {
+      const { transactionId, transaction } =
+        await postedCaptureTransaction("changed-target");
+      const { batchId } = await stage([cafeRow("ALI-CHANGED")]);
+
+      for (const change of [
+        { amountMinor: 3_590 },
+        { currency: "USD" },
+        { transactionTime: "2026-07-15T04:31:00.000Z" },
+        { voidedAt: "2026-07-15T06:00:00.000Z" },
+        { currentRevisionId: null },
+      ]) {
+        database.db
+          .update(transactions)
+          .set({ ...transaction, ...change })
+          .where(eq(transactions.id, transactionId))
+          .run();
+        expect(confirmError(batchId)).toMatchObject({
+          code: "ENRICHMENT_TARGET_CHANGED",
+          status: 409,
+        });
+      }
+      expect(evidenceRows()).toEqual([]);
+      expect(
+        database.db
+          .select()
+          .from(transactionRevisions)
+          .where(eq(transactionRevisions.transactionId, transactionId))
+          .all(),
+      ).toHaveLength(1);
+    });
+
+    it("refuses to enrich a transaction whose new values would make it a possible duplicate", async () => {
+      const { transactionId } = await postedCaptureTransaction("dup-target");
+      const { batchId } = await stage([cafeRow("ALI-AMEND-DUP")]);
+      const fingerprintInput = {
+        source: "manual" as const,
+        type: "expense" as const,
+        amountMinor: 3_580,
+        currency: "CNY",
+        merchantName: "Mountain Cafe",
+        transactionTime: "2026-07-15T04:33:00.000Z",
+      };
+      database.db
+        .insert(transactions)
+        .values({
+          id: "manual-same-merchant",
+          userId,
+          ...fingerprintInput,
+          createdAt: fingerprintInput.transactionTime,
+          updatedAt: fingerprintInput.transactionTime,
+          fingerprint: createTransactionFingerprint(fingerprintInput),
+          duplicateStatus: "unique",
+          needsReview: false,
+        })
+        .run();
+
+      expect(confirmError(batchId)).toMatchObject({
+        code: "ENRICHMENT_TARGET_CHANGED",
+        status: 409,
+      });
+      expect(
+        database.db
+          .select({ merchantName: transactions.merchantName })
+          .from(transactions)
+          .where(eq(transactions.id, transactionId))
+          .get(),
+      ).toEqual({ merchantName: null });
+      expect(
+        database.db
+          .select({ status: importItems.resultCode })
+          .from(importItems)
+          .all(),
+      ).toEqual([{ status: null }]);
+    });
+  });
+});
