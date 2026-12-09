@@ -162,6 +162,22 @@ describe("generic statement columns", () => {
     expect(item?.merchantName).toBeUndefined();
   });
 
+  it("reads columns whose headers are padded with spaces", async () => {
+    const file = fileOf([
+      [" Amount ", "Time  "],
+      ["35.80", "2026-07-15 12:30:00"],
+    ]);
+    const parser = new GenericCsvBillParser();
+
+    expect(parser.metadata(file).mapping).toEqual({
+      amount: "Amount",
+      transactionTime: "Time",
+    });
+    expect((await parser.parse(file))[0]).toMatchObject({
+      amount: "35.80",
+      transactionTime: "2026-07-15 12:30:00",
+    });
+  });
 });
 
 describe("generic header detection", () => {

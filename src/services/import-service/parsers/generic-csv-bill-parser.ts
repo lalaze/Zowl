@@ -6,7 +6,6 @@ import type {
 } from "@/services/import-service/types";
 import {
   buildRecord,
-  detectMapping,
   fieldAliases,
   findHeaderRow,
   headerMatches,
@@ -55,12 +54,8 @@ export class GenericCsvBillParser implements BillParser {
   }
 
   metadata(file: ParsedFile) {
-    const index = this.headerIndex(file);
-    const headers = file.rows[index] ?? [];
-    return parserMetadata(file, index, {
-      ...detectMapping(headers),
-      ...this.userMapping,
-    });
+    const metadata = parserMetadata(file, this.headerIndex(file));
+    return { ...metadata, mapping: { ...metadata.mapping, ...this.userMapping } };
   }
 
   async parse(file: ParsedFile): Promise<ParsedTransaction[]> {
