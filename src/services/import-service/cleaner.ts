@@ -100,9 +100,7 @@ export function cleanParsedTransaction(parsed: ParsedTransaction) {
   const type = normalizeType(parsed);
   const currency = cleanText(parsed.currency, 3)?.toUpperCase() ?? "CNY";
   const currencySupported = isSupportedCurrency(currency);
-  const amount = currencySupported
-    ? normalizeAmount(parsed.amount, currency)
-    : null;
+  const amount = normalizeAmount(parsed.amount, currency);
   const transactionTime = parseChinaTransactionTime(parsed.transactionTime);
   const status = cleanText(parsed.status, 80);
 
