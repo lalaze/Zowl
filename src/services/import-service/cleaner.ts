@@ -63,12 +63,12 @@ export function parseChinaTransactionTime(value: string | undefined) {
     return Number.isNaN(parsed.getTime()) ? null : parsed.toISOString();
   }
 
-  const match = /^(\d{4})[-/.年](\d{1,2})[-/.月](\d{1,2})日?(?:[ T](\d{1,2}):?(\d{2})(?::?(\d{2}))?)?$/u.exec(
+  const match = /^(\d{4})[-/.年](\d{1,2})[-/.月](\d{1,2})日?[ T](\d{1,2}):?(\d{2})(?::?(\d{2}))?$/u.exec(
     normalized,
   );
   if (!match) return null;
 
-  const [, yearValue, monthValue, dayValue, hourValue = "0", minuteValue = "0", secondValue = "0"] = match;
+  const [, yearValue, monthValue, dayValue, hourValue, minuteValue, secondValue = "0"] = match;
   const year = Number(yearValue);
   const month = Number(monthValue);
   const day = Number(dayValue);

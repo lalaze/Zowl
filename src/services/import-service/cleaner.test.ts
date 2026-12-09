@@ -257,6 +257,20 @@ describe("China local transaction time", () => {
     expect(parseChinaTransactionTime(value)).toBeNull();
   });
 
+  it("never invents a time of day for a date-only value", () => {
+    expect(parseChinaTransactionTime("2026-07-15")).toBeNull();
+    expect(parseChinaTransactionTime("2026年7月15日")).toBeNull();
+    expect(parseChinaTransactionTime("2026-07-15 00:00")).toBe(
+      "2026-07-14T16:00:00.000Z",
+    );
+
+    const result = cleanParsedTransaction(
+      parsedRow({ transactionTime: "2026/07/15" }),
+    );
+    expect(issues(result)).toEqual(["transactionTime:INVALID_TIME"]);
+    expect(result.shouldSkip).toBe(true);
+  });
+
   it("reports a missing or invalid time as an error on the row", () => {
     const result = cleanParsedTransaction(
       parsedRow({ transactionTime: "2026-07-32 12:00:00" }),
