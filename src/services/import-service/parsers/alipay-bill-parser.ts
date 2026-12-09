@@ -15,12 +15,12 @@ import {
 } from "@/services/import-service/parsers/helpers";
 
 const alipayAliases = {
-  type: ["收/支", "Income/Expense", "收支", "Income/Expense", "类型", "Type"],
-  amount: ["金额（元）", "Amount (CNY)", "金额(元)", "Amount(CNY)", "订单金额（元）", "Order amount (CNY)", "金额", "Amount"],
+  type: ["收/支", "Income/Expense", "收支", "类型", "Type"],
+  amount: ["金额（元）", "Amount (CNY)", "订单金额（元）", "Order amount (CNY)", "金额", "Amount"],
   transactionTime: ["付款时间", "Payment time", "交易时间", "Transaction time", "交易创建时间", "Transaction creation time"],
   merchantName: ["交易对方", "Counterparty", "对方名称", "Counterparty name", "商家名称", "Merchant name"],
   description: ["商品名称", "Item name", "商品说明", "Item description", "备注", "Notes"],
-  paymentMethod: ["付款方式", "Payment method", "支付方式", "Payment method"],
+  paymentMethod: ["付款方式", "Payment method", "支付方式"],
   platformTransactionId: ["支付宝交易号", "Alipay transaction ID", "交易号", "Transaction ID"],
   status: ["交易状态", "Transaction status", "状态", "Status"],
   currency: ["币种", "Currency"],
@@ -61,7 +61,7 @@ export class AlipayBillParser implements BillParser {
 
   metadata(file: ParsedFile) {
     const index = headerIndex(file);
-    return parserMetadata(file, index, alipayMapping(file.rows[index] ?? []));
+    return parserMetadata(file, index, alipayMapping(file.rows[index]));
   }
 
   async parse(file: ParsedFile): Promise<ParsedTransaction[]> {

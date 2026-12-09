@@ -138,7 +138,7 @@ export function parserMetadata(
   headerRowIndex: number,
   mapping?: FieldMapping,
 ): ParserMetadata {
-  const headers = file.rows[headerRowIndex]?.map((value) => value.trim()) ?? [];
+  const headers = file.rows[headerRowIndex].map((value) => value.trim());
   return {
     headerRowNumber: headerRowIndex + 1,
     headers,
