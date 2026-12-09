@@ -84,19 +84,7 @@ export function createImportReviewQueries(
       .offset((page - 1) * pageSize)
       .all();
     const configurationFingerprint = runtimeFor(userId).configurationFingerprint;
-    const hasStaleSuggestion =
-      batch.batch.status === "reviewing" &&
-      rawItems.some((item) => {
-        const normalizedData =
-          item.normalizedData as NormalizedImportTransaction | null;
-        return isAiCategorySuggestionStale(
-          normalizedData?.categorySuggestion,
-          configurationFingerprint,
-        );
-      });
-    const otherCategory = hasStaleSuggestion
-      ? getDefaultCategory(database, userId, "other")
-      : null;
+    const otherCategory = getDefaultCategory(database, userId, "other");
     const items = rawItems.map((item) => {
       const normalizedData =
         item.normalizedData as NormalizedImportTransaction | null;
@@ -223,7 +211,7 @@ export function createImportReviewQueries(
       (warning) => warning.code === "DUPLICATE_MATCH",
     );
     const legacyMatchedRow = duplicateWarning?.message.match(
-      /(?:与本批次第|May match batch row)\s*(\d+)(?:\s*行|\b)/u,
+      /(?:与本批次第|May match batch row)\s*(\d+)/u,
     )?.[1];
     const matchedRowNumber =
       duplicateWarning?.matchedRowNumber ??
