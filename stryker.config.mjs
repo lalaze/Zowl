@@ -21,7 +21,7 @@ const config = {
   reporters: ["clear-text", "progress", "html", "json"],
   jsonReporter: { fileName: "reports/mutation/mutation.json" },
   htmlReporter: { fileName: "reports/mutation/mutation.html" },
-  thresholds: { high: 85, low: 70, break: null },
+  thresholds: { high: 85, low: 70, break: 97 },
   tempDirName: ".stryker-tmp",
   incremental: true,
   incrementalFile: "reports/stryker-incremental.json",
