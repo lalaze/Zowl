@@ -8,7 +8,8 @@ import type { createNotificationCaptureConfirmation } from "@/services/notificat
 import { autoPostFieldForPlatform } from "@/services/notification-capture-service/platforms";
 import {
   getCaptureRow,
-  type StagedCapture,
+  parseFacts,
+  type DeduplicateCapture,
 } from "@/services/notification-capture-service/projection";
 import type { NotificationCaptureSettings } from "@/services/notification-capture-service/settings";
 
@@ -23,6 +24,7 @@ type ConfirmParsedOn = ReturnType<
 export function createNotificationCaptureAutomation(
   database: Database,
   confirmParsedOn: ConfirmParsedOn,
+  deduplicate: DeduplicateCapture,
 ) {
   // 可信商户：同一规范商户已有足够数量未修正（revisionNumber 保持 1）、
   // 未作废的自动入账交易时，自动入账上限放宽到可信上限。
@@ -55,14 +57,16 @@ export function createNotificationCaptureAutomation(
   // 正式交易（结果码 AUTO_SKIPPED_DUPLICATE）；候选唯一且金额不超过上限
   // （可信商户放宽到可信上限）时直接确认入账（结果码 AUTO_POSTED）。
   // 疑似重复、超限与未授权平台的候选保持人工审核。
+  // 接收请求可能在模型调用上等了很久，期间用户可能改了候选、别的请求可能
+  // 记了或作废了交易：按 Ledger 将要入账的库内事实、按此刻的账本判断。
   function finalizeAutomation(
     userId: string,
-    item: StagedCapture,
+    captureId: string,
     settings: NotificationCaptureSettings,
   ) {
-    const capture = getCaptureRow(database, userId, item.captureId);
+    const capture = getCaptureRow(database, userId, captureId);
     if (!capture) return;
-    const notificationField = autoPostFieldForPlatform[item.platform];
+    const notificationField = autoPostFieldForPlatform[capture.platform];
     if (
       isPaymentPageParser(capture.parserId)
         ? !settings.autoPostPaymentPages
@@ -71,8 +75,10 @@ export function createNotificationCaptureAutomation(
       return;
     }
 
-    if (item.duplicateStatus === "duplicate") {
-      const confirmation = confirmParsedOn(database, userId, item.captureId, {
+    const facts = parseFacts(capture.normalizedData);
+    const duplicateStatus = deduplicate(userId, capture.platform, facts).status;
+    if (duplicateStatus === "duplicate") {
+      const confirmation = confirmParsedOn(database, userId, captureId, {
         decision: "post",
       });
       if (
@@ -87,7 +93,7 @@ export function createNotificationCaptureAutomation(
           })
           .where(
             and(
-              eq(notificationCaptures.id, item.captureId),
+              eq(notificationCaptures.id, captureId),
               eq(notificationCaptures.userId, userId),
             ),
           )
@@ -96,12 +102,12 @@ export function createNotificationCaptureAutomation(
       return;
     }
 
-    if (item.duplicateStatus !== "unique") return;
-    const cap = isTrustedMerchant(userId, item.facts.merchantName)
+    if (duplicateStatus !== "unique") return;
+    const cap = isTrustedMerchant(userId, facts.merchantName)
       ? settings.autoPostTrustedMaxAmountMinor
       : settings.autoPostMaxAmountMinor;
-    if (item.facts.amountMinor > cap) return;
-    const confirmation = confirmParsedOn(database, userId, item.captureId, {
+    if (facts.amountMinor > cap) return;
+    const confirmation = confirmParsedOn(database, userId, captureId, {
       decision: "post",
     });
     if (
@@ -116,7 +122,7 @@ export function createNotificationCaptureAutomation(
         })
         .where(
           and(
-            eq(notificationCaptures.id, item.captureId),
+            eq(notificationCaptures.id, captureId),
             eq(notificationCaptures.userId, userId),
           ),
         )

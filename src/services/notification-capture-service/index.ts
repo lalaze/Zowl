@@ -116,6 +116,7 @@ export function createNotificationCaptureService(
   const automation = createNotificationCaptureAutomation(
     database,
     confirmation.confirmParsedOn,
+    deduplicate,
   );
 
   function getRow(userId: string, captureId: string) {
@@ -322,7 +323,7 @@ export function createNotificationCaptureService(
     if (captureSettings) {
       for (const item of accepted) {
         try {
-          automation.finalizeAutomation(userId, item, captureSettings);
+          automation.finalizeAutomation(userId, item.captureId, captureSettings);
         } catch (error) {
           console.error(
             "Notification capture automation failed",

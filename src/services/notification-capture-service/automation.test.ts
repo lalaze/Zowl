@@ -7,6 +7,7 @@ import { ZodError } from "zod";
 import { createDatabase } from "@/db/client";
 import { categories, transactions, users } from "@/db/schema";
 import { localizeServerMessage } from "@/lib/i18n/server-messages";
+import { createLedgerTransactionService } from "@/services/ledger-transaction";
 import { createNotificationCaptureService } from "@/services/notification-capture-service";
 
 type Service = ReturnType<typeof createNotificationCaptureService>;
@@ -293,6 +294,82 @@ describe("automatic posting on receipt", () => {
       confirmationVersion: 1,
     });
     expect(postedCount()).toBe(1);
+  });
+
+  describe("while the upload waits on the model", () => {
+    // Categorization runs inside the upload request; the user can act on the inbox meanwhile.
+    function serviceWithModel(duringCall: () => void) {
+      return createNotificationCaptureService(database.db, {
+        provider: {
+          name: "openai-compatible",
+          model: "stub-model",
+          enabled: true,
+          sendsDataToThirdParty: false,
+          classifyBatch: async () => {
+            duringCall();
+            return [];
+          },
+        },
+        autoThreshold: 0.85,
+        batchSize: 20,
+        configurationFingerprint: "stub-fingerprint",
+        metadata: {
+          mode: "local",
+          providerLabel: "stub",
+          configured: true,
+          enabled: true,
+          sendsDataToThirdParty: false,
+          model: "stub-model",
+          disclosure: "",
+          retentionPolicy: "",
+        },
+      });
+    }
+
+    it("checks the limit against the amount the user corrected", async () => {
+      service = serviceWithModel(() => {
+        const pending = service.list("user-a", {}).items[0]!;
+        service.edit("user-a", pending.id, {
+          amountMinor: 9_000,
+          merchantName: pending.merchantName,
+          description: pending.description,
+          categoryId: null,
+          transactionTime: pending.transactionTime,
+          paymentMethod: pending.paymentMethod,
+        });
+      });
+      service.updateSettings("user-a", { autoPostAlipay: true, autoPostMaxAmountMinor: 2_000 });
+
+      const held = await receive({ amountMinor: 1_500 });
+
+      expect(held).toMatchObject({ reviewStatus: "reviewing", resultCode: null });
+      expect(service.get("user-a", held.captureId)).toMatchObject({ amountMinor: 9_000, status: "reviewing" });
+      expect(postedCount()).toBe(0);
+    });
+
+    it("holds an over-limit candidate whose matching transaction was voided", async () => {
+      const original = event({ amountMinor: 9_000, merchantName: "Lantern Gift House" });
+      const first = (await service.ingest("user-a", { events: [original] })).items[0] as { captureId: string };
+      service.confirm("user-a", first.captureId, { decision: "post" });
+      const posted = database.db.select().from(transactions).get()!;
+
+      service = serviceWithModel(() => {
+        createLedgerTransactionService(database.db).voidTransaction("user-a", {
+          operationId: "void-during-model-call",
+          targets: [{ transactionId: posted.id, expectedRevisionId: posted.currentRevisionId! }],
+        });
+      });
+      service.updateSettings("user-a", { autoPostAlipay: true, autoPostMaxAmountMinor: 2_000 });
+
+      const result = await service.ingest("user-a", {
+        events: [{ ...original, idempotencyKey: nextKey() }, event({ amountMinor: 500, merchantName: "Quiet Corner" })],
+      });
+
+      expect(result.items[0]).toMatchObject({ reviewStatus: "reviewing", resultCode: null });
+      expect(
+        database.db.select().from(transactions).all().filter((row) => row.voidedAt === null).map((row) => row.amountMinor),
+      ).toEqual([500]);
+    });
   });
 
   describe("exact duplicates", () => {

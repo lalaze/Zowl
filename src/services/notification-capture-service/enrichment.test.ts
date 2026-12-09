@@ -328,6 +328,43 @@ describe("enriching captures on receipt", () => {
       expect(database.db.select().from(transactions).get()?.categoryId).toBe("other-a");
     });
 
+    it("keeps a correction the user makes while the model classifies the capture", async () => {
+      const service: ReturnType<typeof createNotificationCaptureService> = createNotificationCaptureService(
+        database.db,
+        runtime({
+          classifyBatch: async (input) => {
+            const pending = service.list("user-a", {}).items[0]!;
+            service.edit("user-a", pending.id, {
+              amountMinor: 2_600,
+              merchantName: "Quiet Corner Books",
+              description: pending.description,
+              categoryId: null,
+              transactionTime: pending.transactionTime,
+              paymentMethod: pending.paymentMethod,
+            });
+            return input.items.map((item) => ({
+              itemRef: item.itemRef,
+              categoryId: "treats-a",
+              confidence: 0.99,
+              ambiguous: false,
+              reason: "stub",
+            }));
+          },
+        }),
+      );
+
+      const [captureId] = await ingest(service, [notification("Quiet Corner")]);
+
+      expect(service.get("user-a", captureId!)).toMatchObject({
+        status: "reviewing",
+        amountMinor: 2_600,
+        merchantName: "Quiet Corner Books",
+        categoryId: "other-a",
+        fieldOrigins: { merchantName: "manual_edit", categoryId: "categorization_rule" },
+        confirmationVersion: 2,
+      });
+    });
+
     it("does not call a disabled provider", async () => {
       const classify = suggestAll("treats-a");
       const service = createNotificationCaptureService(
@@ -561,6 +598,45 @@ describe("enriching captures on receipt", () => {
         orderDetails: null,
       });
       expect(database.db.select().from(transactions).all()).toHaveLength(0);
+    });
+
+    it("keeps a correction the user makes while the model reads the goods", async () => {
+      const service: ReturnType<typeof createNotificationCaptureService> = createNotificationCaptureService(
+        database.db,
+        runtime({
+          extractOrderDetails: async () => {
+            const pending = service.list("user-a", {}).items[0]!;
+            service.edit("user-a", pending.id, {
+              amountMinor: 2_450,
+              merchantName: "Orchard Lane Seller",
+              description: "Two notebooks",
+              categoryId: "gifts-a",
+              transactionTime: pending.transactionTime,
+              paymentMethod: pending.paymentMethod,
+            });
+            return details({
+              shopName: "Pine Needle Workshop",
+              items: [{ name: "Linen notebook A5 dotted", spec: null, quantity: 1, price: null }],
+              categoryId: "treats-a",
+            });
+          },
+        }),
+      );
+
+      const [captureId] = await ingest(service, [shoppingPage(lines)]);
+
+      expect(service.get("user-a", captureId!)).toMatchObject({
+        status: "reviewing",
+        amountMinor: 2_450,
+        merchantName: "Orchard Lane Seller",
+        description: "Two notebooks",
+        categoryId: "gifts-a",
+        fieldOrigins: {
+          merchantName: "manual_edit",
+          description: "manual_edit",
+          categoryId: "manual_edit",
+        },
+      });
     });
 
     it("reads order pages for payment-app success pages too", async () => {

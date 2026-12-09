@@ -1,3 +1,5 @@
+import { isDeepStrictEqual } from "node:util";
+
 import { and, eq } from "drizzle-orm";
 
 import type { Database } from "@/db/client";
@@ -27,6 +29,16 @@ export function createNotificationCaptureEnrichment(
   aiRuntimeFor: AiCategorizationRuntimeResolver,
   deduplicate: DeduplicateCapture,
 ) {
+  // The upload can wait on the model for over a minute. A candidate the user
+  // settled or corrected meanwhile is theirs, and enrichment leaves it alone.
+  function stagedRow(userId: string, item: StagedCapture) {
+    const row = getCaptureRow(database, userId, item.captureId);
+    return row?.status === "reviewing" &&
+      isDeepStrictEqual(row.normalizedData, item.facts)
+      ? row
+      : null;
+  }
+
   // 购物应用的支付页候选可以带上付款前下单页的文字（ADR-0014）。在入账之前
   // 请模型读出买了什么：店铺写入商户（解析器没给时）、商品摘要写入描述、
   // 高置信的分类直接采用，逐件清单存在候选上。原文只在这次请求的内存里，
@@ -62,8 +74,8 @@ export function createNotificationCaptureEnrichment(
       item.orderDetailsAttempted = outcome.attempted;
       const details = outcome.details;
       if (!details) return;
-      const row = getCaptureRow(database, userId, item.captureId);
-      if (!row || row.status !== "reviewing") return;
+      const row = stagedRow(userId, item);
+      if (!row) return;
 
       const merchantName = item.facts.merchantName ?? details.shopName;
       const description = orderSummary(details.items, locale);
@@ -125,8 +137,6 @@ export function createNotificationCaptureEnrichment(
           ),
         )
         .run();
-      item.facts = nextFacts;
-      if (duplicate) item.duplicateStatus = duplicate.status;
     });
   }
 
@@ -167,8 +177,8 @@ export function createNotificationCaptureEnrichment(
       ) {
         continue;
       }
-      const row = getCaptureRow(database, userId, item.captureId);
-      if (!row || row.status !== "reviewing") continue;
+      const row = stagedRow(userId, item);
+      if (!row) continue;
       const nextFacts = { ...item.facts, categoryId: suggestion.categoryId };
       database
         .update(notificationCaptures)
@@ -187,7 +197,6 @@ export function createNotificationCaptureEnrichment(
           ),
         )
         .run();
-      item.facts = nextFacts;
     }
   }
 
