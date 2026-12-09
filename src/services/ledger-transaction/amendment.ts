@@ -213,11 +213,7 @@ export function createAmendmentCommand(database: Database) {
           and(eq(transactions.id, current.id), eq(transactions.userId, userId)),
         )
         .run();
-      if (
-        command.learnCategoryRule &&
-        command.facts.categoryId &&
-        normalizedMerchant
-      ) {
+      if (command.learnCategoryRule && command.facts.categoryId) {
         transactionalDatabase
           .insert(merchantCategoryRules)
           .values({
