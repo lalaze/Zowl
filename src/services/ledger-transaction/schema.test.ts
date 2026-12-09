@@ -173,6 +173,101 @@ describe("Ledger command schemas", () => {
     });
   });
 
+  describe("references", () => {
+    const padded = (value: Record<string, unknown>, keys: string[]) => ({
+      ...value,
+      ...Object.fromEntries(keys.map((key) => [key, ` ${String(value[key])} `])),
+    });
+
+    it.each<[string, Record<string, unknown>, string[]]>([
+      [
+        "file import",
+        {
+          kind: "file_import",
+          importItemId: "import-item-a",
+          batchId: "batch-a",
+          fileId: "file-a",
+          platform: "alipay",
+          platformTransactionId: "ALI-1",
+          platformStatus: "Transaction successful",
+        },
+        ["importItemId", "batchId", "fileId", "platformTransactionId", "platformStatus"],
+      ],
+      [
+        "screenshot",
+        {
+          kind: "screenshot_recognition",
+          recognitionItemId: "recognition-item-a",
+          jobId: "job-a",
+          fileId: "screenshot-a",
+          providerId: "vision-provider",
+          platformTransactionId: null,
+          platformStatus: null,
+          confidenceBasisPoints: 9200,
+        },
+        ["recognitionItemId", "jobId", "fileId", "providerId"],
+      ],
+      ["notification", capture, ["captureId", "sourcePackage", "parserId"]],
+      [
+        "payment page",
+        { ...capture, kind: "payment_page_capture" },
+        ["captureId", "sourcePackage", "parserId"],
+      ],
+    ])("resolves a %s source whose references carry stray whitespace", (_, provenance, keys) => {
+      expect(sourceProvenanceSchema.parse(padded(provenance, keys))).toEqual(
+        provenance,
+      );
+    });
+
+    it("trims the confirmation identity, item ref and override", () => {
+      const item = {
+        sourceItemRef: "item-1",
+        decision: "post",
+        candidate: { facts, provenance: { kind: "manual" } },
+        duplicateOverride: { assessmentDigest: "d".repeat(64) },
+      };
+
+      expect(
+        postingConfirmationCommandSchema.parse({
+          identity: { id: " confirmation ", version: 1 },
+          items: [
+            {
+              ...padded(item, ["sourceItemRef"]),
+              duplicateOverride: padded(item.duplicateOverride, ["assessmentDigest"]),
+            },
+          ],
+        }),
+      ).toEqual({ identity: { id: "confirmation", version: 1 }, items: [item] });
+    });
+
+    it("trims an amendment's references", () => {
+      const command = {
+        transactionId: "transaction-a",
+        expectedRevisionId: "revision-a",
+        operationId: "amend-1",
+        facts,
+        learnCategoryRule: true,
+      };
+
+      expect(
+        transactionAmendmentCommandSchema.parse(
+          padded(command, ["transactionId", "expectedRevisionId", "operationId"]),
+        ),
+      ).toEqual(command);
+    });
+
+    it("trims a void command's references", () => {
+      const target = { transactionId: "transaction-a", expectedRevisionId: "revision-a" };
+
+      expect(
+        transactionVoidCommandSchema.parse({
+          operationId: " void-1 ",
+          targets: [padded(target, ["transactionId", "expectedRevisionId"])],
+        }),
+      ).toEqual({ operationId: "void-1", targets: [target] });
+    });
+  });
+
   describe("posting confirmation", () => {
     const item = {
       sourceItemRef: "item-1",
