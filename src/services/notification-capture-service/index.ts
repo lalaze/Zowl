@@ -76,7 +76,6 @@ export function createNotificationCaptureService(
   aiRuntimeSource?: AiCategorizationRuntime | AiCategorizationRuntimeResolver,
 ) {
   const categorization = createCategorizationService(database);
-  const deduplication = createDeduplicationService(database);
   const runtimeSource =
     aiRuntimeSource ??
     createAiCategorizationSettingsService(database).resolveRuntime;
@@ -91,9 +90,7 @@ export function createNotificationCaptureService(
     facts: LedgerFacts,
     source: Database = database,
   ) {
-    const checker =
-      source === database ? deduplication : createDeduplicationService(source);
-    return checker.check(userId, {
+    return createDeduplicationService(source).check(userId, {
       type: facts.type,
       amountMinor: facts.amountMinor,
       currency: facts.currency,
