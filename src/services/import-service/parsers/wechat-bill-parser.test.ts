@@ -170,6 +170,77 @@ describe("WeChat detection", () => {
   });
 });
 
+describe("WeChat column titles", () => {
+  it.each([
+    ["收/支", "type"],
+    ["Income/Expense", "type"],
+    ["收支", "type"],
+    ["交易类型", "type"],
+    ["Transaction type", "type"],
+    ["金额(元)", "amount"],
+    ["Amount(CNY)", "amount"],
+    ["金额（元）", "amount"],
+    ["Amount (CNY)", "amount"],
+    ["金额", "amount"],
+    ["Amount", "amount"],
+    ["交易时间", "transactionTime"],
+    ["Transaction time", "transactionTime"],
+    ["交易对方", "merchantName"],
+    ["Counterparty", "merchantName"],
+    ["商户名称", "merchantName"],
+    ["Merchant name", "merchantName"],
+    ["对方名称", "merchantName"],
+    ["Counterparty name", "merchantName"],
+    ["商品", "description"],
+    ["Item", "description"],
+    ["商品名称", "description"],
+    ["Item name", "description"],
+    ["备注", "description"],
+    ["Notes", "description"],
+    ["支付方式", "paymentMethod"],
+    ["Payment method", "paymentMethod"],
+    ["付款方式", "paymentMethod"],
+    ["交易单号", "platformTransactionId"],
+    ["Transaction number", "platformTransactionId"],
+    ["交易号", "platformTransactionId"],
+    ["Transaction ID", "platformTransactionId"],
+    ["当前状态", "status"],
+    ["Current status", "status"],
+    ["交易状态", "status"],
+    ["Transaction status", "status"],
+    ["状态", "status"],
+    ["Status", "status"],
+    ["币种", "currency"],
+    ["Currency", "currency"],
+  ] as const)("reads a %s column as %s", async (title, field) => {
+    const other = field === "amount" ? "Transaction time" : "Amount";
+    const file = fileOf([
+      [other, title],
+      ["x", "value"],
+    ]);
+
+    expect(parser.metadata(file).mapping[field]).toBe(title);
+    expect((await parser.parse(file))[0]?.[field]).toBe("value");
+  });
+
+  it("never maps a field to an unlabeled column", async () => {
+    const file = fileOf([
+      ["", "Amount", "Transaction time"],
+      ["1", "¥6.20", "2026-07-15 08:12:00"],
+    ]);
+
+    expect(parser.metadata(file).mapping).toEqual({
+      amount: "Amount",
+      transactionTime: "Transaction time",
+    });
+    expect((await parser.parse(file))[0]?.rawData).toEqual({
+      "Unnamed column_1": "1",
+      Amount: "¥6.20",
+      "Transaction time": "2026-07-15 08:12:00",
+    });
+  });
+});
+
 describe("WeChat rows", () => {
   it("prefers the income/expense and item columns over their alternatives", async () => {
     const [item] = await parser.parse(

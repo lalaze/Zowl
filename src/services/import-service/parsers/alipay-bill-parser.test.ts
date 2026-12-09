@@ -200,6 +200,81 @@ describe("Alipay detection", () => {
   });
 });
 
+describe("Alipay column titles", () => {
+  it.each([
+    ["收/支", "type"],
+    ["Income/Expense", "type"],
+    ["收支", "type"],
+    ["类型", "type"],
+    ["Type", "type"],
+    ["金额（元）", "amount"],
+    ["Amount (CNY)", "amount"],
+    ["金额(元)", "amount"],
+    ["Amount(CNY)", "amount"],
+    ["订单金额（元）", "amount"],
+    ["Order amount (CNY)", "amount"],
+    ["金额", "amount"],
+    ["Amount", "amount"],
+    ["付款时间", "transactionTime"],
+    ["Payment time", "transactionTime"],
+    ["交易时间", "transactionTime"],
+    ["Transaction time", "transactionTime"],
+    ["交易创建时间", "transactionTime"],
+    ["Transaction creation time", "transactionTime"],
+    ["交易对方", "merchantName"],
+    ["Counterparty", "merchantName"],
+    ["对方名称", "merchantName"],
+    ["Counterparty name", "merchantName"],
+    ["商家名称", "merchantName"],
+    ["Merchant name", "merchantName"],
+    ["商品名称", "description"],
+    ["Item name", "description"],
+    ["商品说明", "description"],
+    ["Item description", "description"],
+    ["备注", "description"],
+    ["Notes", "description"],
+    ["付款方式", "paymentMethod"],
+    ["Payment method", "paymentMethod"],
+    ["支付方式", "paymentMethod"],
+    ["支付宝交易号", "platformTransactionId"],
+    ["Alipay transaction ID", "platformTransactionId"],
+    ["交易号", "platformTransactionId"],
+    ["Transaction ID", "platformTransactionId"],
+    ["交易状态", "status"],
+    ["Transaction status", "status"],
+    ["状态", "status"],
+    ["Status", "status"],
+    ["币种", "currency"],
+    ["Currency", "currency"],
+  ] as const)("reads a %s column as %s", async (title, field) => {
+    const other = field === "amount" ? "Transaction time" : "Amount";
+    const file = fileOf([
+      [other, title],
+      ["x", "value"],
+    ]);
+
+    expect(parser.metadata(file).mapping[field]).toBe(title);
+    expect((await parser.parse(file))[0]?.[field]).toBe("value");
+  });
+
+  it("never maps a field to an unlabeled column", async () => {
+    const file = fileOf([
+      ["", "Amount", "Transaction creation time"],
+      ["1", "35.80", "2026-07-15 12:30:00"],
+    ]);
+
+    expect(parser.metadata(file).mapping).toEqual({
+      amount: "Amount",
+      transactionTime: "Transaction creation time",
+    });
+    expect((await parser.parse(file))[0]?.rawData).toEqual({
+      "Unnamed column_1": "1",
+      Amount: "35.80",
+      "Transaction creation time": "2026-07-15 12:30:00",
+    });
+  });
+});
+
 describe("Alipay rows", () => {
   const headers = [
     "交易创建时间",
