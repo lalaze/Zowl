@@ -166,7 +166,7 @@ describe("amount", () => {
     expect(result.data.amountMinor).toBe(minor);
   });
 
-  it.each([["0.00"], ["0"], ["35.801"], ["abc"], ["1.2.3"], [""], ["   "], [undefined]])(
+  it.each([["0.00"], ["0"], ["35.801"], ["abc"], ["1.2.3"], ["12-30"], ["1+2"], ["1(35.80)"], ["(3)5.80"], [""], ["   "], [undefined]])(
     "rejects %j as an amount",
     (amount) => {
       const result = cleanParsedTransaction(parsedRow({ amount }));
@@ -216,6 +216,8 @@ describe("China local transaction time", () => {
     ["2026-07-15T12:30:00", "2026-07-15T04:30:00.000Z"],
     [" 2026-07-15 12:30:00 ", "2026-07-15T04:30:00.000Z"],
     ["２０２６-０７-１５ １２:３０:００", "2026-07-15T04:30:00.000Z"],
+    ["2026-07-15 1230", "2026-07-15T04:30:00.000Z"],
+    ["2026-07-15 123045", "2026-07-15T04:30:45.000Z"],
     ["2026-07-15 07:59:59", "2026-07-14T23:59:59.000Z"],
     ["2026-07-15 08:00:00", "2026-07-15T00:00:00.000Z"],
     ["2027-01-01 07:59:59", "2026-12-31T23:59:59.000Z"],
@@ -248,6 +250,8 @@ describe("China local transaction time", () => {
     ["2026-07-15 12:60:00"],
     ["2026-07-15 12:30:60"],
     ["0026-07-15 12:00:00"],
+    ["02026-07-15 12:00:00"],
+    ["2026-07-15 12:30:00x"],
     ["15/07/2026 12:30:00"],
     ["2026-07-15 12:30:00 UTC"],
     ["not a timeZ"],
@@ -424,12 +428,12 @@ describe("import item edits", () => {
     amount: " 35.80 ",
     currency: " usd ",
     merchantName: " Mountain Cafe ",
-    description: null,
-    categoryId: null,
+    description: " Latte ",
+    categoryId: " cat-coffee ",
     transactionTime: "2026-07-15T12:30:00+08:00",
-    paymentMethod: null,
-    platformTransactionId: null,
-    status: null,
+    paymentMethod: " 零钱 ",
+    platformTransactionId: " WX20260715001 ",
+    status: " 支付成功 ",
     decision: "import",
   };
 
@@ -446,8 +450,40 @@ describe("import item edits", () => {
       amount: "35.80",
       currency: "USD",
       merchantName: "Mountain Cafe",
+      description: "Latte",
+      categoryId: "cat-coffee",
       transactionTime: "2026-07-15T04:30:00.000Z",
+      paymentMethod: "零钱",
+      platformTransactionId: "WX20260715001",
+      status: "支付成功",
     });
+  });
+
+  it("leaves optional text empty when cleared", () => {
+    const cleared = {
+      merchantName: null,
+      description: null,
+      categoryId: null,
+      paymentMethod: null,
+      platformTransactionId: null,
+      status: null,
+    };
+    expect(importItemEditSchema.parse({ ...edit, ...cleared })).toMatchObject(
+      cleared,
+    );
+  });
+
+  it("tells the user in Chinese why an amount or currency is refused", () => {
+    const messages = (input: Record<string, unknown>) => {
+      const result = importItemEditSchema.safeParse({ ...edit, ...input });
+      return result.success
+        ? []
+        : result.error.issues.map((issue) =>
+            localizeServerMessage(issue.message, "zh"),
+          );
+    };
+    expect(messages({ amount: "35.801" })).toEqual(["金额格式不正确"]);
+    expect(messages({ currency: "JPY" })).toEqual(["仅支持两位小数的币种"]);
   });
 
   it.each([["35"], ["35.8"], ["35.80"], ["0.01"]])("accepts the amount %s", (amount) => {
