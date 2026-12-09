@@ -203,7 +203,7 @@ void main() {
         findsOneWidget,
       );
 
-      await tester.tap(find.text('Confirm and post'));
+      await tester.tap(find.text('Post'));
       await tester.pumpAndSettle();
       expect(find.byType(AlertDialog), findsOneWidget);
       await tester.tap(find.text('Post anyway'));
@@ -489,7 +489,7 @@ void main() {
       await tester.tap(find.text('Batch review'));
       await tester.pumpAndSettle();
       expect(find.text('Select items to post'), findsOneWidget);
-      expect(find.text('Confirm and post'), findsNothing);
+      expect(find.text('Post'), findsNothing);
 
       await tester.scrollUntilVisible(find.text('Next'), 150);
       await tester.tap(find.text('Next'));
@@ -497,7 +497,7 @@ void main() {
 
       // Page 2 has only possible duplicates: batch mode must not trap the user.
       expect(find.text('Select items to post'), findsNothing);
-      expect(find.text('Confirm and post'), findsOneWidget);
+      expect(find.text('Post'), findsOneWidget);
       expect(find.text('Skip'), findsOneWidget);
       expect(find.text('Edit'), findsOneWidget);
     },
@@ -600,7 +600,7 @@ void main() {
       container.invalidate(notificationCapturePageProvider);
       await tester.pumpAndSettle();
       expect(find.text('Review and post 1 selected'), findsNothing);
-      expect(find.text('Confirm and post'), findsOneWidget);
+      expect(find.text('Post'), findsOneWidget);
 
       // Later refresh brings a new unique item: batch mode must NOT re-enter on its own.
       stage = 3;
@@ -608,7 +608,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Third Shop'), findsOneWidget);
       expect(find.byType(Checkbox), findsNothing);
-      expect(find.text('Confirm and post'), findsOneWidget);
+      expect(find.text('Post'), findsOneWidget);
     },
   );
 }

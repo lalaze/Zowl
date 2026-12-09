@@ -572,33 +572,40 @@ class _MoreCategoriesOption extends StatelessWidget {
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) => InkWell(
+  Widget build(BuildContext context) => Semantics(
+    button: true,
+    // The tile is too narrow for "All categories", so only readers hear it.
+    label: tr('All categories', '全部分类'),
     onTap: onTap,
-    borderRadius: BorderRadius.circular(16),
-    child: Padding(
-      padding: const EdgeInsets.symmetric(vertical: 4),
-      child: Column(
-        children: [
-          const Padding(
-            padding: EdgeInsets.all(5.5),
-            child: ZeIconTile(
-              icon: Icons.more_horiz_rounded,
-              color: ZeHues.stone,
-              size: 46,
+    excludeSemantics: true,
+    child: InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(16),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 4),
+        child: Column(
+          children: [
+            const Padding(
+              padding: EdgeInsets.all(5.5),
+              child: ZeIconTile(
+                icon: Icons.more_horiz_rounded,
+                color: ZeHues.stone,
+                size: 46,
+              ),
             ),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            tr('All categories', '全部分类'),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              fontSize: 12,
-              color: context.ze.sub,
-              fontWeight: FontWeight.w600,
+            const SizedBox(height: 4),
+            Text(
+              tr('More', '全部分类'),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 12,
+                color: context.ze.sub,
+                fontWeight: FontWeight.w600,
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     ),
   );

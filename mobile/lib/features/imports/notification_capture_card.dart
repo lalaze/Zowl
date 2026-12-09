@@ -307,7 +307,7 @@ class _CaptureCard extends StatelessWidget {
                             color: t.onPrimary,
                           ),
                         )
-                      : Text(tr('Confirm and post', '确认入账')),
+                      : Text(tr('Post', '确认入账')),
                 ),
               ],
             ),

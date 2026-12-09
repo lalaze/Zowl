@@ -246,9 +246,11 @@ void main() {
     await _settle(tester);
 
     expect(find.text('Category 9'), findsNothing);
-    await tester.ensureVisible(find.text('All categories'));
+    // The tile reads "More"; screen readers hear the whole name.
+    expect(find.bySemanticsLabel('All categories'), findsOneWidget);
+    await tester.ensureVisible(find.text('More'));
     await _settle(tester);
-    await tester.tap(find.text('All categories'));
+    await tester.tap(find.text('More'));
     await _settle(tester);
     expect(find.text('Choose category'), findsOneWidget);
     await tester.ensureVisible(find.text('Category 9'));
