@@ -235,6 +235,9 @@ describe("China local transaction time", () => {
     ["2026-07-15T04:30:00Z", "2026-07-15T04:30:00.000Z"],
     ["2026-07-15T04:30:00z", "2026-07-15T04:30:00.000Z"],
     ["2026-07-15T00:30:00-04:00", "2026-07-15T04:30:00.000Z"],
+    ["2026-07-15 12:30:00 +08:00", "2026-07-15T04:30:00.000Z"],
+    ["2026-07-15T12:30+08:00", "2026-07-15T04:30:00.000Z"],
+    ["Wed Jul 15 2026 12:30:00 GMT+0800", "2026-07-15T04:30:00.000Z"],
   ])("keeps the offset written in %s", (value, expected) => {
     expect(parseChinaTransactionTime(value)).toBe(expected);
   });
@@ -263,6 +266,9 @@ describe("China local transaction time", () => {
 
   it("never invents a time of day for a date-only value", () => {
     expect(parseChinaTransactionTime("2026-07-15")).toBeNull();
+    expect(parseChinaTransactionTime("2026-07-15Z")).toBeNull();
+    expect(parseChinaTransactionTime("2026-07-15+08:00")).toBeNull();
+    expect(parseChinaTransactionTime("15 Jul 2026 GMT+0800")).toBeNull();
     expect(parseChinaTransactionTime("2026年7月15日")).toBeNull();
     expect(parseChinaTransactionTime("2026-07-15 00:00")).toBe(
       "2026-07-14T16:00:00.000Z",

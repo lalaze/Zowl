@@ -58,7 +58,8 @@ export function parseChinaTransactionTime(value: string | undefined) {
   if (!value) return null;
   const normalized = value.normalize("NFKC").trim();
 
-  if (/[zZ]$|[+-]\d{2}:?\d{2}$/u.test(normalized)) {
+  // Only a time of day before the zone counts, so "2026-07-15Z" never becomes midnight.
+  if (/\d:\d{2}(?::\d{2}(?:\.\d+)?)?\D*(?:[zZ]|[+-]\d{2}:?\d{2})$/u.test(normalized)) {
     const parsed = new Date(normalized);
     return Number.isNaN(parsed.getTime()) ? null : parsed.toISOString();
   }
