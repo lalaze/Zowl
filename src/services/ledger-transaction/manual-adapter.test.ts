@@ -121,6 +121,18 @@ describe("manual Ledger Posting adapter", () => {
     expect(adapter.confirm("user-a", form("manual-form-1"))).toEqual(first);
   });
 
+  it("treats a confirmation id with stray whitespace as the same confirmation", () => {
+    const adapter = createManualPostingAdapter(database.db);
+
+    const result = adapter.confirm("user-a", form(" manual-form-1 "));
+
+    expect(result).toMatchObject({
+      status: "completed",
+      confirmationId: "manual-form-1",
+    });
+    expect(adapter.confirm("user-a", form("manual-form-1"))).toEqual(result);
+  });
+
   it("returns the existing transaction for an exact duplicate", () => {
     const adapter = createManualPostingAdapter(database.db);
     const first = adapter.confirm("user-a", form("manual-form-1"));
