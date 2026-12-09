@@ -56,6 +56,10 @@ export function createDeduplicationService(database: Database = db) {
               source: transactionSupplementalEvidence.source,
             })
             .from(transactionSupplementalEvidence)
+            .innerJoin(
+              transactions,
+              eq(transactions.id, transactionSupplementalEvidence.transactionId),
+            )
             .where(
               and(
                 eq(transactionSupplementalEvidence.userId, userId),
@@ -63,6 +67,7 @@ export function createDeduplicationService(database: Database = db) {
                   transactionSupplementalEvidence.platformTransactionId,
                   input.platformTransactionId,
                 ),
+                isNull(transactions.voidedAt),
               ),
             )
             .get()
