@@ -98,12 +98,12 @@ export function createNotificationCaptureConfirmation(
       source
         .update(notificationCaptures)
         .set({
-          duplicateStatus: review?.assessment?.status ?? current.duplicateStatus,
+          duplicateStatus: review.assessment?.status ?? current.duplicateStatus,
           duplicateTransactionId:
-            review?.assessment?.matchedTransactionId ??
+            review.assessment?.matchedTransactionId ??
             current.duplicateTransactionId,
           duplicateAssessmentDigest:
-            review?.assessmentDigest ?? current.duplicateAssessmentDigest,
+            review.assessmentDigest ?? current.duplicateAssessmentDigest,
           decision: "pending",
           confirmationVersion: current.confirmationVersion + 1,
           updatedAt: new Date().toISOString(),
