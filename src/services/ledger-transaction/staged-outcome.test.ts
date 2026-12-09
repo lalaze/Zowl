@@ -54,6 +54,35 @@ describe("staged-outcome helpers", () => {
     ).toBeUndefined();
   });
 
+  it("keeps a skipped item's own duplicate facts and decision", () => {
+    const now = "2026-07-16T04:00:00.000Z";
+
+    expect(
+      stagedOutcomeColumns(
+        {
+          sourceItemRef: "item-1",
+          outcome: "skipped",
+          transactionId: null,
+          revisionId: null,
+        },
+        {
+          duplicateStatus: "possible_duplicate",
+          duplicateTransactionId: "tx-near",
+          decision: "skip",
+          validationErrors: [],
+        },
+        now,
+      ),
+    ).toEqual({
+      resultTransactionId: null,
+      resultCode: "SKIPPED_POSSIBLE_DUPLICATE",
+      duplicateStatus: "possible_duplicate",
+      duplicateTransactionId: "tx-near",
+      decision: "skip",
+      updatedAt: now,
+    });
+  });
+
   it("maps every confirmation outcome to its staged result code and columns", () => {
     const now = "2026-07-16T04:00:00.000Z";
 

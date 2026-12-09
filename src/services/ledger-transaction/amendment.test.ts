@@ -501,6 +501,15 @@ describe("Transaction Amendment", () => {
       expect(rules()).toEqual([]);
     });
 
+    it("amends a transaction to no category when no rule is learned", () => {
+      const posted = post(latte);
+
+      amendCompleted("user-a", amendment(posted, { ...latte, categoryId: null }));
+
+      expect(transactionRow(posted.transactionId)?.categoryId).toBeNull();
+      expect(rules()).toEqual([]);
+    });
+
     it("replaces the learned category for a merchant on a later amendment", () => {
       const posted = post(latte);
       vi.setSystemTime(new Date(AMENDED_AT));
