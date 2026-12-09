@@ -152,15 +152,13 @@ export function createImportReviewCommands(database: Database) {
         : enrichmentData?.status === "conflict" ||
             enrichmentData?.status === "ambiguous"
           ? "pending"
-          : enrichmentData?.status === "ready"
-            ? "import"
-        : duplicateStatus === "duplicate"
-          ? "skip"
-          : duplicateStatus === "possible_duplicate"
-            ? input.decision === "import_anyway"
-              ? "import_anyway"
-              : "pending"
-            : "import";
+          : duplicateStatus === "duplicate"
+            ? "skip"
+            : duplicateStatus === "possible_duplicate"
+              ? input.decision === "import_anyway"
+                ? "import_anyway"
+                : "pending"
+              : "import";
 
     database
       .update(importItems)
@@ -283,11 +281,7 @@ export function createImportReviewCommands(database: Database) {
       throw new ImportServiceError("BATCH_NOT_EDITABLE", "Import batch is no longer editable", 409);
     }
     const enrichment = item.enrichmentData;
-    if (
-      !enrichment ||
-      enrichment.status === "ambiguous" ||
-      !enrichment.targetKind
-    ) {
+    if (!enrichment?.targetKind) {
       throw new ImportServiceError(
         "ITEM_NOT_ENRICHMENT_CONFLICT",
         "This record has no actionable enrichment conflict",
