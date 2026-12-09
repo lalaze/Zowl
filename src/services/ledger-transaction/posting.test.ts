@@ -540,6 +540,22 @@ describe("Ledger posting confirmation", () => {
       expect(ledgerCounts()).toEqual(before);
     });
 
+    it("names a rejection by its class for logs that leave out messages", () => {
+      confirmCompleted("user-a", original());
+      const retry = original();
+      retry.identity.version = 2;
+
+      let rejection: unknown;
+      try {
+        ledger.confirmPosting("user-a", retry);
+      } catch (error) {
+        rejection = error;
+      }
+
+      expect(rejection).toBeInstanceOf(LedgerTransactionError);
+      expect((rejection as Error).name).toBe("LedgerTransactionError");
+    });
+
     it("returns the original result for a retry that differs only in key order and normalisation", () => {
       const result = confirmCompleted("user-a", original());
       const [first, second] = original().items;
