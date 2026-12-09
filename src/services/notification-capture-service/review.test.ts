@@ -178,7 +178,8 @@ describe("reviewing notification capture candidates", () => {
     it("accepts the edges of the event grammar", async () => {
       const result = await service.ingest("user-a", {
         events: [
-          event({ amountMinor: 1, confidenceBasisPoints: 0, merchantName: "m".repeat(120) }),
+          // Surrounding spaces do not count toward the merchant's 120 characters.
+          event({ amountMinor: 1, confidenceBasisPoints: 0, merchantName: ` ${"m".repeat(120)} ` }),
           event({
             idempotencyKey: key("c"),
             sourcePackage: " com.eg.android.AlipayGphone ",
@@ -622,6 +623,28 @@ describe("reviewing notification capture candidates", () => {
       expect(postedCount()).toBe(1);
     });
 
+    it("records the exact duplicate a confirmation discovers after staging", async () => {
+      const first = await capture();
+      const second = await capture({ idempotencyKey: key("c") });
+      expect(service.get("user-a", second)).toMatchObject({ duplicateStatus: "unique", duplicateTransactionId: null });
+      service.confirm("user-a", first, { decision: "post" });
+      const transactionId = database.db.select().from(transactions).get()!.id;
+
+      expect(service.confirm("user-a", second, { decision: "post" })).toMatchObject({
+        status: "completed",
+        outcome: { outcome: "duplicate", transactionId },
+      });
+      expect(service.get("user-a", second)).toMatchObject({
+        status: "completed",
+        decision: "skip",
+        duplicateStatus: "duplicate",
+        duplicateTransactionId: transactionId,
+        resultTransactionId: null,
+        resultCode: "SKIPPED_DUPLICATE",
+      });
+      expect(postedCount()).toBe(1);
+    });
+
     it("links an exact duplicate to the posted transaction instead of posting it again", async () => {
       const first = await capture();
       service.confirm("user-a", first, { decision: "post" });
@@ -991,6 +1014,25 @@ describe("reviewing notification capture candidates", () => {
       });
       expect(result.outcomes.map((outcome) => outcome.capture.id)).toEqual([first, second]);
       expect(postedCount()).toBe(2);
+    });
+
+    it.each([
+      ["an exact duplicate", "2026-07-27T04:30:00.000Z"],
+      ["a possible duplicate", "2026-07-27T04:33:00.000Z"],
+    ])("posts nothing from a batch holding %s", async (_label, postedAt) => {
+      const posted = await capture();
+      service.confirm("user-a", posted, { decision: "post" });
+      const unique = await capture({ idempotencyKey: key("c"), amountMinor: 3_300 });
+      const repeated = await capture({ idempotencyKey: key("d"), postedAt });
+
+      expect(
+        errorCode(() =>
+          service.confirmMany("user-a", { items: [{ id: unique, version: 1 }, { id: repeated, version: 1 }] }),
+        ),
+      ).toEqual({ code: "BATCH_REVIEW_REQUIRED", status: 409, message: "有候选已变化或需要核对重复，本批均未入账" });
+      expect(postedCount()).toBe(1);
+      expect(service.get("user-a", unique).status).toBe("reviewing");
+      expect(service.get("user-a", repeated)).toMatchObject({ status: "reviewing", confirmationVersion: 1 });
     });
 
     it("rejects a batch naming an unknown candidate or the same candidate twice", async () => {
