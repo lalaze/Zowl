@@ -40,9 +40,7 @@ export function createNotificationCaptureEnrichment(
       (item) => item.orderContext && item.duplicateStatus !== "duplicate",
     );
     if (!eligible.length) return;
-    const runtime = aiRuntimeFor(userId);
-    if (!runtime.provider.enabled) return;
-    const orderDetails = createOrderDetailsService(database, runtime);
+    const orderDetails = createOrderDetailsService(database, aiRuntimeFor(userId));
     const outcomes = await Promise.all(
       eligible.map((item) =>
         orderDetails.extract(
@@ -148,9 +146,7 @@ export function createNotificationCaptureEnrichment(
           item.categoryRuleSource === "none"),
     );
     if (!eligible.length) return;
-    const runtime = aiRuntimeFor(userId);
-    if (!runtime.provider.enabled) return;
-    const enrichment = createAiCategoryEnrichmentService(database, runtime);
+    const enrichment = createAiCategoryEnrichmentService(database, aiRuntimeFor(userId));
     const result = await enrichment.classify(
       userId,
       eligible.map((item) => ({
