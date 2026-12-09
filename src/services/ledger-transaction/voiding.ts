@@ -25,7 +25,6 @@ export function createVoidCommand(database: Database) {
       const existingOperation = transactionalDatabase
         .select({
           commandDigest: transactionRevisions.commandDigest,
-          kind: transactionRevisions.kind,
         })
         .from(transactionRevisions)
         .where(
@@ -36,10 +35,7 @@ export function createVoidCommand(database: Database) {
         )
         .get();
       if (existingOperation) {
-        if (
-          existingOperation.commandDigest !== commandDigest ||
-          existingOperation.kind !== "voiding"
-        ) {
+        if (existingOperation.commandDigest !== commandDigest) {
           throw new LedgerTransactionError(
             "IDEMPOTENCY_CONFLICT",
             "This void identity is bound to a different command",

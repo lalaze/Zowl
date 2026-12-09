@@ -40,7 +40,6 @@ export function createAmendmentCommand(database: Database) {
           revisionId: transactionRevisions.id,
           revisionNumber: transactionRevisions.revisionNumber,
           commandDigest: transactionRevisions.commandDigest,
-          kind: transactionRevisions.kind,
         })
         .from(transactionRevisions)
         .where(
@@ -51,10 +50,7 @@ export function createAmendmentCommand(database: Database) {
         )
         .get();
       if (existingOperation) {
-        if (
-          existingOperation.commandDigest !== commandDigest ||
-          existingOperation.kind !== "amendment"
-        ) {
+        if (existingOperation.commandDigest !== commandDigest) {
           throw new LedgerTransactionError(
             "IDEMPOTENCY_CONFLICT",
             "This amendment identity is bound to a different command",
