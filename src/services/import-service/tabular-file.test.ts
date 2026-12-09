@@ -3,7 +3,7 @@ import path from "node:path";
 import zlib from "node:zlib";
 
 import { describe, expect, it } from "vitest";
-import { utils, write, type WorkSheet } from "xlsx";
+import { CFB, utils, write, type WorkSheet } from "xlsx";
 
 import { localizeServerMessage } from "@/lib/i18n/server-messages";
 import {
@@ -69,6 +69,8 @@ function failure(read: () => unknown) {
   throw new Error("expected the file to be rejected");
 }
 
+const zh = (error: TabularFileError) => localizeServerMessage(error.message, "zh");
+
 const zipEnd = (bytes: Buffer) =>
   bytes.lastIndexOf(Buffer.from([0x50, 0x4b, 0x05, 0x06]));
 
@@ -92,6 +94,49 @@ function declareUncompressedSizes(bytes: Buffer, sizes: number[]) {
     copy.writeUInt32LE(sizes[index] ?? 0, offset + 24),
   );
   return copy;
+}
+
+/** Adds an extra field and a comment to every central directory entry. */
+function withDirectoryExtras(bytes: Buffer) {
+  const end = zipEnd(bytes);
+  const start = bytes.readUInt32LE(end + 16);
+  const entries = centralDirectoryEntries(bytes).map((offset) => {
+    const nameLength = bytes.readUInt16LE(offset + 28);
+    const extraLength = bytes.readUInt16LE(offset + 30);
+    const commentLength = bytes.readUInt16LE(offset + 32);
+    const extraEnd = offset + 46 + nameLength + extraLength;
+    const extra = Buffer.from([0xfe, 0xca, 0x04, 0x00, 1, 2, 3, 4]);
+    const comment = Buffer.from("note");
+    const header = Buffer.from(bytes.subarray(offset, offset + 46));
+    header.writeUInt16LE(extraLength + extra.length, 30);
+    header.writeUInt16LE(commentLength + comment.length, 32);
+    return Buffer.concat([
+      header,
+      bytes.subarray(offset + 46, extraEnd),
+      extra,
+      bytes.subarray(extraEnd, extraEnd + commentLength),
+      comment,
+    ]);
+  });
+  const directory = Buffer.concat(entries);
+  const endRecord = Buffer.from(bytes.subarray(end));
+  endRecord.writeUInt32LE(directory.length, 12);
+  return Buffer.concat([bytes.subarray(0, start), directory, endRecord]);
+}
+
+/** The same workbook with every worksheet removed from its workbook part. */
+function withoutWorksheets(bytes: Buffer) {
+  const archive = CFB.read(bytes, { type: "buffer" });
+  const index = (archive.FullPaths as string[]).findIndex((entry) =>
+    entry.endsWith("xl/workbook.xml"),
+  );
+  const part = archive.FileIndex[index];
+  part.content = Buffer.from(
+    Buffer.from(part.content)
+      .toString()
+      .replace(/<sheets>.*<\/sheets>/u, "<sheets/>"),
+  );
+  return Buffer.from(CFB.write(archive, { fileType: "zip", type: "buffer" }));
 }
 
 /** A well-formed ZIP archive holding one stored text file and no workbook. */
@@ -176,6 +221,26 @@ describe("CSV decoding", () => {
     const error = failure(() => readCsv(Buffer.from([0x61, 0x2c, 0x62, 0x0a, 0x31, 0xff])));
     expect(error.code).toBe("UNSUPPORTED_ENCODING");
     expect(error.name).toBe("TabularFileError");
+    expect(zh(error)).toBe("无法识别 CSV 编码，请使用 UTF-8 或 GB18030");
+
+    const noUtf16Mark = Buffer.from([0xff, 0x00, 0x61, 0x00, 0x62, 0x00]);
+    expect(failure(() => readCsv(noUtf16Mark)).code).toBe("UNSUPPORTED_ENCODING");
+  });
+
+  it("does not take a GB18030 file whose second byte is 0xFE for UTF-16", () => {
+    // "服务费,金额" in GB18030: 服 is B7 FE.
+    const bytes = Buffer.from([
+      0xb7, 0xfe, 0xce, 0xf1, 0xb7, 0xd1, 0x2c, 0xbd, 0xf0, 0xb6, 0xee,
+    ]);
+    expect(readCsv(bytes).rows).toEqual([["服务费", "金额"]]);
+  });
+
+  it("drops a UTF-8 byte order mark in front of GB18030 text", () => {
+    const bytes = Buffer.concat([
+      Buffer.from([0xef, 0xbb, 0xbf]),
+      Buffer.from([0xbd, 0xf0, 0xb6, 0xee, 0x2c, 0x31]),
+    ]);
+    expect(readCsv(bytes).rows).toEqual([["金额", "1"]]);
   });
 
   it("keeps the input file details next to the rows", () => {
@@ -237,8 +302,10 @@ describe("XLSX worksheets", () => {
       ["2026-07-15 12:30:00", 35.8, "午餐"],
       [],
       ["2026-07-16 08:00:00", null, "地铁"],
+      ["2026-07-17 09:00:00", "", "公交"],
     ]);
     first.B2!.z = "0.00";
+    first.B5 = { t: "e", v: 0x00 };
     const second = utils.aoa_to_sheet([["ignored"]]);
 
     expect(readXlsx(workbookBytes(first, second)).rows).toEqual([
@@ -246,6 +313,7 @@ describe("XLSX worksheets", () => {
       ["2026-07-15 12:30:00", "35.80", "午餐"],
       [],
       ["2026-07-16 08:00:00", "", "地铁"],
+      ["2026-07-17 09:00:00", "", "公交"],
     ]);
   });
 
@@ -255,9 +323,22 @@ describe("XLSX worksheets", () => {
 
   it("accepts a used range of 10,050 rows and rejects 10,051", () => {
     expect(readXlsx(sheetWithRange("A1:A10050")).rows).toHaveLength(10_050);
-    expect(failure(() => readXlsx(sheetWithRange("A1:A10051"))).code).toBe(
-      "XLSX_SHEET_LIMIT",
+    const error = failure(() => readXlsx(sheetWithRange("A1:A10051")));
+    expect(error.code).toBe("XLSX_SHEET_LIMIT");
+    expect(zh(error)).toBe("工作表行列范围超过安全限制");
+  });
+
+  it("measures a used range that does not start at A1 from its first cell", () => {
+    expect(readXlsx(sheetWithRange("A2:A10051")).rows).toHaveLength(10_050);
+    expect(readXlsx(sheetWithRange("B1:GS2")).rows[0]).toHaveLength(200);
+  });
+
+  it("rejects a workbook without worksheets", () => {
+    const error = failure(() =>
+      readXlsx(withoutWorksheets(workbookBytes(utils.aoa_to_sheet([["amount"]])))),
     );
+    expect(error.code).toBe("EMPTY_WORKBOOK");
+    expect(zh(error)).toBe("工作簿中没有可读取的工作表");
   });
 
   it("accepts 200 columns and rejects 201", () => {
@@ -280,6 +361,11 @@ describe("XLSX archive checks", () => {
 
   it("rejects files without a complete ZIP end record", () => {
     const end = zipEnd(valid);
+    const csv = failure(() =>
+      readXlsx(Buffer.from("amount\n1.00\n2.00\n3.00\n4.00\n5.00")),
+    );
+    expect(csv.code).toBe("INVALID_XLSX");
+    expect(zh(csv)).toBe("XLSX 压缩目录不完整");
     expect(failure(() => readXlsx(Buffer.from("amount\n1.00"))).code).toBe(
       "INVALID_XLSX",
     );
@@ -295,20 +381,27 @@ describe("XLSX archive checks", () => {
   it("rejects ZIP64 archives", () => {
     const manyEntries = Buffer.from(valid);
     manyEntries.writeUInt16LE(0xffff, zipEnd(valid) + 10);
-    expect(failure(() => readXlsx(manyEntries)).code).toBe("XLSX_TOO_COMPLEX");
+    const error = failure(() => readXlsx(manyEntries));
+    expect(error.code).toBe("XLSX_TOO_COMPLEX");
+    expect(zh(error)).toBe("暂不支持 ZIP64 工作簿");
 
     const farDirectory = Buffer.from(valid);
     farDirectory.writeUInt32LE(0xffffffff, zipEnd(valid) + 16);
     expect(failure(() => readXlsx(farDirectory)).code).toBe("XLSX_TOO_COMPLEX");
 
-    const hugeEntry = declareUncompressedSizes(valid, [0xffffffff]);
-    expect(failure(() => readXlsx(hugeEntry)).code).toBe("XLSX_TOO_COMPLEX");
+    const hugeEntry = failure(() =>
+      readXlsx(declareUncompressedSizes(valid, [0xffffffff])),
+    );
+    expect(hugeEntry.code).toBe("XLSX_TOO_COMPLEX");
+    expect(zh(hugeEntry)).toBe("暂不支持 ZIP64 工作簿");
   });
 
   it("rejects more than 5,000 file entries", () => {
     const tooMany = Buffer.from(valid);
     tooMany.writeUInt16LE(5_001, zipEnd(valid) + 10);
-    expect(failure(() => readXlsx(tooMany)).code).toBe("XLSX_EXPANSION_LIMIT");
+    const error = failure(() => readXlsx(tooMany));
+    expect(error.code).toBe("XLSX_EXPANSION_LIMIT");
+    expect(zh(error)).toBe("XLSX 文件条目过多");
 
     // 5,000 passes the count check; the directory then runs out of entries.
     const atLimit = Buffer.from(valid);
@@ -320,7 +413,9 @@ describe("XLSX archive checks", () => {
     const [firstEntry] = centralDirectoryEntries(valid);
     const mislabeled = Buffer.from(valid);
     mislabeled.writeUInt32LE(0, firstEntry!);
-    expect(failure(() => readXlsx(mislabeled)).code).toBe("INVALID_XLSX");
+    const error = failure(() => readXlsx(mislabeled));
+    expect(error.code).toBe("INVALID_XLSX");
+    expect(zh(error)).toBe("XLSX 压缩目录不完整");
 
     const pastEnd = Buffer.from(valid);
     pastEnd.writeUInt32LE(valid.length - 2, zipEnd(valid) + 16);
@@ -351,9 +446,22 @@ describe("XLSX archive checks", () => {
     );
   });
 
+  it("walks past extra fields and comments in the ZIP directory", () => {
+    expect(readXlsx(withDirectoryExtras(valid)).rows).toEqual([
+      ["amount"],
+      ["1.00"],
+    ]);
+  });
+
   it("rejects a ZIP archive that holds no workbook", () => {
-    expect(failure(() => readXlsx(zipWithTextFile())).code).toBe(
-      "INVALID_XLSX",
-    );
+    const error = failure(() => readXlsx(zipWithTextFile()));
+    expect(error.code).toBe("INVALID_XLSX");
+    expect(zh(error)).toBe("XLSX 文件已损坏或格式不受支持");
+
+    const emptyArchive = Buffer.alloc(22);
+    emptyArchive.writeUInt32LE(0x06054b50, 0);
+    const empty = failure(() => readXlsx(emptyArchive));
+    expect(empty.code).toBe("INVALID_XLSX");
+    expect(zh(empty)).toBe("XLSX 文件已损坏或格式不受支持");
   });
 });
