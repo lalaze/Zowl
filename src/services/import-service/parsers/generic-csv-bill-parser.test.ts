@@ -188,7 +188,7 @@ describe("generic statement columns", () => {
       ["", "Date", "Amount", "Merchant"],
       ["0", "2026-07-15 12:30:00", "35.80", "Coffee Shop"],
     ]);
-    expect(new GenericCsvBillParser().metadata(file).mapping).toEqual({
+    expect(new GenericCsvBillParser().metadata(file).mapping).toStrictEqual({
       transactionTime: "Date",
       amount: "Amount",
       merchantName: "Merchant",

@@ -235,6 +235,17 @@ describe("CSV decoding", () => {
     expect(readCsv(bytes).rows).toEqual([["服务费", "金额"]]);
   });
 
+  it.each([
+    ["仿", "E4 BB BF"],
+    ["ｿ", "EF BD BF"],
+    ["ﻀ", "EF BB 80"],
+  ])("keeps a leading %s (%s) that only partly matches the byte order mark", (first) => {
+    expect(readCsv(Buffer.from(`${first},金额\n1,2`)).rows[0]).toEqual([
+      first,
+      "金额",
+    ]);
+  });
+
   it("drops a UTF-8 byte order mark in front of GB18030 text", () => {
     const bytes = Buffer.concat([
       Buffer.from([0xef, 0xbb, 0xbf]),

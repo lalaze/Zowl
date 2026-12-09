@@ -117,6 +117,7 @@ describe("WeChat detection", () => {
   it.each([
     [["交易单号", "金额(元)", "交易时间"]],
     [["Transaction number", "Amount(CNY)", "Current status"]],
+    [["Transaction number", "Amount(CNY)", "Transaction time"]],
     [["交易单号", "交易时间", "当前状态"]],
   ])("accepts %j without naming WeChat Pay elsewhere", (headers) => {
     expect(parser.canParse(fileOf([headers, dataRow]))).toBe(true);
@@ -229,7 +230,7 @@ describe("WeChat column titles", () => {
       ["1", "¥6.20", "2026-07-15 08:12:00"],
     ]);
 
-    expect(parser.metadata(file).mapping).toEqual({
+    expect(parser.metadata(file).mapping).toStrictEqual({
       amount: "Amount",
       transactionTime: "Transaction time",
     });
@@ -247,6 +248,15 @@ describe("WeChat header row", () => {
       ["交易时间", "金额(元)"],
       ["交易时间", "金额(元)", "支付方式"],
       ["2026-07-15 08:12:00", "¥6.20", "零钱"],
+    ]);
+    expect(parser.metadata(file).headerRowNumber).toBe(2);
+  });
+
+  it("counts an English payment method column when ranking header rows", () => {
+    const file = fileOf([
+      ["Transaction time", "Amount(CNY)"],
+      ["Transaction time", "Amount(CNY)", "Payment method"],
+      ["2026-07-15 08:12:00", "¥6.20", "Change"],
     ]);
     expect(parser.metadata(file).headerRowNumber).toBe(2);
   });

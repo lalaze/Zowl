@@ -199,6 +199,15 @@ describe("Alipay detection", () => {
     expect(parser.metadata(file).headerRowNumber).toBe(2);
   });
 
+  it("ranks a row with the income/expense column above one with the counterparty", () => {
+    const file = fileOf([
+      ["交易时间", "金额", "交易对方"],
+      ["交易时间", "金额", "收/支"],
+      ["2026-07-15 12:30:00", "35.80", "支出"],
+    ]);
+    expect(parser.metadata(file).headerRowNumber).toBe(2);
+  });
+
   it("chooses the row that names the most Alipay columns as the header", () => {
     const file = fileOf([
       ["Transaction time", "2026-07-01 00:00:00"],
@@ -272,7 +281,7 @@ describe("Alipay column titles", () => {
       ["1", "35.80", "2026-07-15 12:30:00"],
     ]);
 
-    expect(parser.metadata(file).mapping).toEqual({
+    expect(parser.metadata(file).mapping).toStrictEqual({
       amount: "Amount",
       transactionTime: "Transaction creation time",
     });
