@@ -15,7 +15,6 @@ import {
 
 type Service = ReturnType<typeof createNotificationCaptureService>;
 
-// Fictional captures only: merchants, keys and digests are made up.
 describe("reviewing notification capture candidates", () => {
   let database: ReturnType<typeof createDatabase>;
   let service: Service;
@@ -71,7 +70,6 @@ describe("reviewing notification capture candidates", () => {
     } catch (error) {
       expect(error).toBeInstanceOf(NotificationCaptureServiceError);
       const { code, status, message } = error as NotificationCaptureServiceError;
-      // The message is API copy: clients show its Chinese translation.
       return { code, status, message: localizeServerMessage(message, "zh") };
     }
     throw new Error("Expected the action to throw");
@@ -178,7 +176,6 @@ describe("reviewing notification capture candidates", () => {
     it("accepts the edges of the event grammar", async () => {
       const result = await service.ingest("user-a", {
         events: [
-          // Surrounding spaces do not count toward the merchant's 120 characters.
           event({ amountMinor: 1, confidenceBasisPoints: 0, merchantName: ` ${"m".repeat(120)} ` }),
           event({
             idempotencyKey: key("c"),
@@ -197,7 +194,6 @@ describe("reviewing notification capture candidates", () => {
         confidenceBasisPoints: 0,
         merchantName: "m".repeat(120),
       });
-      // A blank merchant is no merchant, and every instant is stored in UTC.
       expect(service.get("user-a", second!.captureId)).toMatchObject({
         sourcePackage: "com.eg.android.AlipayGphone",
         parserId: "alipay-payment-success",
@@ -220,8 +216,6 @@ describe("reviewing notification capture candidates", () => {
       expect(twenty.items).toHaveLength(20);
     });
 
-    // Identities devices have shipped: the retired notification parsers (ADR-0006, ADR-0011)
-    // and the payment-page parsers (ADR-0008, ADR-0010, ADR-0012).
     const shippedParsers = [
       ["alipay", "com.eg.android.AlipayGphone", "alipay-payment-success", 1, "notification"],
       ["alipay", "com.eg.android.AlipayGphone", "alipay_success_v1", 1, "notification"],
@@ -337,7 +331,6 @@ describe("reviewing notification capture candidates", () => {
           reviewStatus: "completed",
         },
       ]);
-      // The first upload's facts stand.
       expect(service.get("user-a", captureId).amountMinor).toBe(1_880);
     });
 
@@ -458,14 +451,12 @@ describe("reviewing notification capture candidates", () => {
         service.list("user-a", { status: "completed" }).items[0]!,
         service.list("user-a", {}).items[0]!,
       ];
-      // The same facts as the posted transaction: listed as its duplicate while pending.
       expect(reviewing).toMatchObject({
         id: pending,
         duplicateStatus: "duplicate",
         duplicateTransactionId: transactionId,
       });
       expect(reviewing.warnings).toHaveLength(1);
-      // The posted candidate is not a duplicate of its own transaction.
       expect(completed).toMatchObject({
         id: posted,
         duplicateStatus: "unique",

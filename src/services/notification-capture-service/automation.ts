@@ -57,8 +57,6 @@ export function createNotificationCaptureAutomation(
   // 正式交易（结果码 AUTO_SKIPPED_DUPLICATE）；候选唯一且金额不超过上限
   // （可信商户放宽到可信上限）时直接确认入账（结果码 AUTO_POSTED）。
   // 疑似重复、超限与未授权平台的候选保持人工审核。
-  // 接收请求可能在模型调用上等了很久，期间用户可能改了候选、别的请求可能
-  // 记了或作废了交易：按 Ledger 将要入账的库内事实、按此刻的账本判断。
   function finalizeAutomation(
     userId: string,
     captureId: string,

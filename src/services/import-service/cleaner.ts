@@ -54,12 +54,13 @@ function normalizeAmount(value: string | undefined, currency: string) {
   }
 }
 
+const endsWithTimeOfDayAndZone = /\d:\d{2}(?:\.\d+)?\D*(?:[zZ]|[+-]\d{2}:?\d{2})$/u;
+
 export function parseChinaTransactionTime(value: string | undefined) {
   if (!value) return null;
   const normalized = value.normalize("NFKC").trim();
 
-  // Only a time of day before the zone counts, so "2026-07-15Z" never becomes midnight.
-  if (/\d:\d{2}(?:\.\d+)?\D*(?:[zZ]|[+-]\d{2}:?\d{2})$/u.test(normalized)) {
+  if (endsWithTimeOfDayAndZone.test(normalized)) {
     const parsed = new Date(normalized);
     return Number.isNaN(parsed.getTime()) ? null : parsed.toISOString();
   }

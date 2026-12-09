@@ -76,7 +76,6 @@ describe("Posting Confirmation source references", () => {
     });
   }
 
-  /** The code and the message a Chinese-language client shows for a rejection. */
   function rejectionOf(userId: string, item: Item) {
     try {
       confirm(userId, item);

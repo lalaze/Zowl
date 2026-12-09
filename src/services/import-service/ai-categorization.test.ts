@@ -24,12 +24,10 @@ const otherUserId = "other-ai-user";
 
 type Verdict = { categoryId: string | null; confidence: number; ambiguous?: boolean };
 
-/** Answers each merchant from a table, as a model configured for the test would. */
 class ScriptedProvider implements AiCategorizationProvider {
   readonly name = "openai-compatible" as const;
   readonly sendsDataToThirdParty = false;
   readonly calls: AiCategoryBatchInput[] = [];
-  /** Runs while the model is "thinking", to stand in for a concurrent request. */
   whileAnswering?: () => Promise<unknown> | void;
 
   constructor(

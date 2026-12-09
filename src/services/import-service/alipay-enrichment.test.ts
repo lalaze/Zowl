@@ -44,7 +44,6 @@ function alipayCsv(rows: string[]) {
   ].join("\n");
 }
 
-/** A 35.80 CNY Alipay expense at 2026-07-15T04:30:00Z (12:30 in China). */
 function cafeRow(id: string, overrides: { time?: string; amount?: string; type?: string; status?: string; payment?: string } = {}) {
   return [
     id,
@@ -135,7 +134,6 @@ describe("Alipay bill enrichment", () => {
     return { batchId: staged.batchId, items };
   }
 
-  /** A notification capture written as an older build would have left it. */
   function insertCapture(
     id: string,
     options: {

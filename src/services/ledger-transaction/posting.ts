@@ -89,9 +89,7 @@ export function createPostingCommand(database: Database) {
           )
           .orderBy(asc(postingConfirmationItems.ordinal))
           .all();
-        // A duplicate of a candidate posted earlier in this confirmation
-        // records the candidate ref, not the transaction id.
-        const resultByRef = new Map(
+        const postedTransactionIdByCandidateRef = new Map(
           rows.map((row) => [row.sourceItemRef, row.resultTransactionId]),
         );
         const items = rows.map(
@@ -106,7 +104,7 @@ export function createPostingCommand(database: Database) {
               item.outcome !== "duplicate"
                 ? resultTransactionId
                 : matchedCandidateRef
-                  ? (resultByRef.get(matchedCandidateRef) ?? null)
+                  ? (postedTransactionIdByCandidateRef.get(matchedCandidateRef) ?? null)
                   : matchedTransactionId,
           }),
         );

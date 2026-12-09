@@ -30,8 +30,6 @@ const notificationParsers: Partial<Record<Platform, string>> = {
   cmb: "cmb_debit_v1",
 };
 
-// Notification auto-post authorization (ADR-0007, CONTEXT "Notification Auto-post
-// Authorization"). Fictional merchants and keys only.
 describe("automatic posting on receipt", () => {
   let database: ReturnType<typeof createDatabase>;
   let service: Service;
@@ -42,7 +40,6 @@ describe("automatic posting on receipt", () => {
     return sequence.toString(16).padStart(64, "0");
   }
 
-  /** One capture per hour, so captures never fall in each other's duplicate window. */
   function event(
     options: {
       platform?: Platform;
@@ -196,7 +193,6 @@ describe("automatic posting on receipt", () => {
         refused = error;
       }
       expect(refused).toBeInstanceOf(ZodError);
-      // Shown to the user in Chinese.
       expect((refused as ZodError).issues.map((issue) => localizeServerMessage(issue.message, "zh"))).toEqual([
         "请至少修改一项设置",
       ]);
@@ -276,7 +272,6 @@ describe("automatic posting on receipt", () => {
         expect.objectContaining({ status: "accepted", reviewStatus: "completed", resultCode: "AUTO_POSTED" }),
       ]);
       expect(database.db.select().from(transactions).all().map((row) => row.amountMinor)).toEqual([1_400]);
-      // The failure is reported by its class alone.
       expect(logged.mock.calls).toEqual([[expect.any(String), "SqliteError"]]);
     } finally {
       logged.mockRestore();
@@ -297,7 +292,6 @@ describe("automatic posting on receipt", () => {
   });
 
   describe("while the upload waits on the model", () => {
-    // Categorization runs inside the upload request; the user can act on the inbox meanwhile.
     function serviceWithModel(duringCall: () => void) {
       return createNotificationCaptureService(database.db, {
         provider: {
@@ -390,7 +384,6 @@ describe("automatic posting on receipt", () => {
       });
       expect(postedCount()).toBe(1);
 
-      // Replaying the linked capture reports the link, not a posting.
       expect(service.confirm("user-a", again.captureId, { decision: "post" })).toMatchObject({
         outcome: { outcome: "duplicate", transactionId },
       });

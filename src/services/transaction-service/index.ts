@@ -96,14 +96,12 @@ function timezoneOffsetMilliseconds(timezone: string, instant: Date) {
 function localDateStartUtc(date: string, timezone: string) {
   const [year, month, day] = date.split("-").map(Number);
   const localAsUtc = Date.UTC(year, month - 1, day);
-  // UTC midnight and local midnight can straddle a daylight-saving change, so
-  // correct the first guess once with the offset in force at the guess.
-  const guess = new Date(
+  const approximateLocalMidnight = new Date(
     localAsUtc - timezoneOffsetMilliseconds(timezone, new Date(localAsUtc)),
   );
 
   return new Date(
-    localAsUtc - timezoneOffsetMilliseconds(timezone, guess),
+    localAsUtc - timezoneOffsetMilliseconds(timezone, approximateLocalMidnight),
   ).toISOString();
 }
 

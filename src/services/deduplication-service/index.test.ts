@@ -72,7 +72,6 @@ describe("deduplication service", () => {
       .run();
   }
 
-  /** The reason a Chinese client shows next to the assessment. */
   function zhReason(assessment: { reason: string | null }) {
     return assessment.reason && localizeServerMessage(assessment.reason, "zh");
   }
@@ -85,7 +84,6 @@ describe("deduplication service", () => {
       .run();
   }
 
-  /** An Alipay statement row recorded as evidence for an existing transaction. */
   function insertBillEvidence(
     transactionId: string,
     platformTransactionId: string,
@@ -428,7 +426,6 @@ describe("deduplication service", () => {
   });
 
   describe("same merchant within five minutes", () => {
-    // A screenshot of the Alipay payment: fingerprints differ by source.
     const screenshot = { ...base, source: "screenshot" as const, platformTransactionId: null };
 
     it.each([
@@ -676,8 +673,6 @@ describe("deduplication service", () => {
   });
 
   describe("supplemental bill evidence", () => {
-    // A payment notification posted without a platform ID, later enriched by
-    // an Alipay statement row whose transaction ID is kept as evidence.
     const billRow = {
       ...base,
       amountMinor: 4200,
@@ -717,7 +712,6 @@ describe("deduplication service", () => {
     });
 
     it("keeps finding evidence for later rows checked by the same service", () => {
-      // An import checks every statement row with one service instance.
       expect(service.check("dedupe-user", { ...billRow, platformTransactionId: "ALI-BILL-1" }).status).toBe(
         "unique",
       );

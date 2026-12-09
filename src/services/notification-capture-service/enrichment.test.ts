@@ -27,8 +27,6 @@ type Provider = {
   enabled?: boolean;
 };
 
-// Categorization on receipt (ADR-0007) and order details (ADR-0014). Every shop,
-// product and merchant below is made up.
 describe("enriching captures on receipt", () => {
   let database: ReturnType<typeof createDatabase>;
   let sequence = 0;
@@ -98,7 +96,6 @@ describe("enriching captures on receipt", () => {
       .run();
   }
 
-  /** A notification capture, one hour after the previous one. */
   function notification(merchantName: string | null, amountMinor = 1_500) {
     sequence += 1;
     return {
@@ -387,7 +384,6 @@ describe("enriching captures on receipt", () => {
 
       const [mine] = await ingest(service, [notification("Quiet Corner")]);
       const [theirs] = await ingest(service, [notification("Quiet Corner")], "user-c");
-      // Nothing in this upload needs the model, so no provider is set up for it.
       await ingest(service, [notification("Hilltop Cafe")]);
 
       expect(resolved).toEqual(["user-a", "user-c"]);
@@ -492,7 +488,6 @@ describe("enriching captures on receipt", () => {
         categoryId: "food-a",
         fieldOrigins: { categoryId: "categorization_rule" },
       });
-      // The JD default description matched the shopping keyword on receipt; the summary keeps it.
       expect(service.get("user-a", notebook!)).toMatchObject({
         description: "Linen notebook A5 dotted",
         categoryId: "shopping-a",
@@ -541,7 +536,6 @@ describe("enriching captures on receipt", () => {
           expect.objectContaining({ status: "accepted", reviewStatus: "reviewing", resultCode: null }),
           expect.objectContaining({ status: "accepted", reviewStatus: "reviewing", resultCode: null }),
         ]);
-        // Order details, categorization and the settings read each failed once.
         expect(logged).toHaveBeenCalledTimes(3);
         const output = JSON.stringify(logged.mock.calls);
         expect(output).not.toContain("Pine Needle");

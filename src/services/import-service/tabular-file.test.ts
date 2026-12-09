@@ -46,7 +46,6 @@ function workbookBytes(...sheets: WorkSheet[]) {
   return Buffer.from(write(workbook, { type: "buffer", bookType: "xlsx" }));
 }
 
-/** A two-cell worksheet whose declared used range is `range`. */
 function sheetWithRange(range: string) {
   const sheet = utils.aoa_to_sheet([["amount"], ["1.00"]], { dense: true });
   const rowCount = utils.decode_range(range).e.r + 1;
@@ -87,7 +86,6 @@ function centralDirectoryEntries(bytes: Buffer) {
   return offsets;
 }
 
-/** Rewrites the uncompressed size every central directory entry declares. */
 function declareUncompressedSizes(bytes: Buffer, sizes: number[]) {
   const copy = Buffer.from(bytes);
   centralDirectoryEntries(copy).forEach((offset, index) =>
@@ -96,7 +94,6 @@ function declareUncompressedSizes(bytes: Buffer, sizes: number[]) {
   return copy;
 }
 
-/** Adds an extra field and a comment to every central directory entry. */
 function withDirectoryExtras(bytes: Buffer) {
   const end = zipEnd(bytes);
   const start = bytes.readUInt32LE(end + 16);
@@ -124,7 +121,6 @@ function withDirectoryExtras(bytes: Buffer) {
   return Buffer.concat([bytes.subarray(0, start), directory, endRecord]);
 }
 
-/** The same workbook with every worksheet removed from its workbook part. */
 function withoutWorksheets(bytes: Buffer) {
   const archive = CFB.read(bytes, { type: "buffer" });
   const index = (archive.FullPaths as string[]).findIndex((entry) =>
@@ -139,7 +135,6 @@ function withoutWorksheets(bytes: Buffer) {
   return Buffer.from(CFB.write(archive, { fileType: "zip", type: "buffer" }));
 }
 
-/** A well-formed ZIP archive holding one stored text file and no workbook. */
 function zipWithTextFile() {
   const name = Buffer.from("notes.txt");
   const data = Buffer.from("not a workbook");
@@ -228,7 +223,6 @@ describe("CSV decoding", () => {
   });
 
   it("does not take a GB18030 file whose second byte is 0xFE for UTF-16", () => {
-    // "服务费,金额" in GB18030: 服 is B7 FE.
     const bytes = Buffer.from([
       0xb7, 0xfe, 0xce, 0xf1, 0xb7, 0xd1, 0x2c, 0xbd, 0xf0, 0xb6, 0xee,
     ]);
@@ -413,8 +407,9 @@ describe("XLSX archive checks", () => {
     const error = failure(() => readXlsx(tooMany));
     expect(error.code).toBe("XLSX_EXPANSION_LIMIT");
     expect(zh(error)).toBe("XLSX 文件条目过多");
+  });
 
-    // 5,000 passes the count check; the directory then runs out of entries.
+  it("lets exactly 5,000 file entries past the entry count check", () => {
     const atLimit = Buffer.from(valid);
     atLimit.writeUInt16LE(5_000, zipEnd(valid) + 10);
     expect(failure(() => readXlsx(atLimit)).code).toBe("INVALID_XLSX");

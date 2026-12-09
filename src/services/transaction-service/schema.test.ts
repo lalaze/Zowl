@@ -11,7 +11,6 @@ import {
   transactionVoidInputSchema,
 } from "@/services/transaction-service/schema";
 
-/** The field errors a Chinese client receives in a 422 response. */
 function zhFieldErrors(schema: z.ZodType, value: unknown) {
   const result = schema.safeParse(value);
   if (result.success) throw new Error("expected validation to fail");

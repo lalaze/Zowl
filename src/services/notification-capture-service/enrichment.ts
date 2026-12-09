@@ -29,9 +29,7 @@ export function createNotificationCaptureEnrichment(
   aiRuntimeFor: AiCategorizationRuntimeResolver,
   deduplicate: DeduplicateCapture,
 ) {
-  // The upload can wait on the model for over a minute. A candidate the user
-  // settled or corrected meanwhile is theirs, and enrichment leaves it alone.
-  function stagedRow(userId: string, item: StagedCapture) {
+  function unchangedReviewingRow(userId: string, item: StagedCapture) {
     const row = getCaptureRow(database, userId, item.captureId);
     return row?.status === "reviewing" &&
       isDeepStrictEqual(row.normalizedData, item.facts)
@@ -74,7 +72,7 @@ export function createNotificationCaptureEnrichment(
       item.orderDetailsAttempted = outcome.attempted;
       const details = outcome.details;
       if (!details) return;
-      const row = stagedRow(userId, item);
+      const row = unchangedReviewingRow(userId, item);
       if (!row) return;
 
       const merchantName = item.facts.merchantName ?? details.shopName;
@@ -177,7 +175,7 @@ export function createNotificationCaptureEnrichment(
       ) {
         continue;
       }
-      const row = stagedRow(userId, item);
+      const row = unchangedReviewingRow(userId, item);
       if (!row) continue;
       const nextFacts = { ...item.facts, categoryId: suggestion.categoryId };
       database

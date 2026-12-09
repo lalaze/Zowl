@@ -31,9 +31,7 @@ function decodeCsv(bytes: Buffer) {
   for (const encoding of encodings) {
     try {
       return new TextDecoder(encoding, { fatal: true }).decode(content);
-    } catch {
-      // Not this encoding; try the next one.
-    }
+    } catch {}
   }
   throw new TabularFileError(
     "UNSUPPORTED_ENCODING",
