@@ -5,10 +5,31 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { createDatabase } from "@/db/client";
 import { categories, transactionRevisions, users } from "@/db/schema";
-import { createManualPostingAdapter } from "@/services/ledger-transaction/manual-adapter";
+import { localizeServerMessage } from "@/lib/i18n/server-messages";
+import { LedgerTransactionError } from "@/services/ledger-transaction";
+import {
+  createManualPostingAdapter,
+  type ManualPostingInput,
+} from "@/services/ledger-transaction/manual-adapter";
 
 describe("manual Ledger Posting adapter", () => {
   let database: ReturnType<typeof createDatabase>;
+
+  const form = (
+    confirmationId: string,
+    rest: Partial<ManualPostingInput> = {},
+  ): ManualPostingInput => ({
+    confirmation: { id: confirmationId, version: 1 },
+    type: "expense",
+    amount: "35.80",
+    currency: "CNY",
+    merchantName: "Mountain Cafe",
+    description: "Latte",
+    categoryId: "food-a",
+    transactionTime: "2026-07-16T04:30:00.000Z",
+    paymentMethod: "Alipay balance",
+    ...rest,
+  });
 
   beforeEach(() => {
     database = createDatabase(":memory:");
@@ -72,5 +93,93 @@ describe("manual Ledger Posting adapter", () => {
     expect(database.db.select().from(transactionRevisions).all()).toHaveLength(
       1,
     );
+  });
+
+  it("posts each confirmation of the form as its own transaction", () => {
+    const adapter = createManualPostingAdapter(database.db);
+
+    const first = adapter.confirm("user-a", form("manual-form-1"));
+    const second = adapter.confirm(
+      "user-a",
+      form("manual-form-2", { amount: "12.50", merchantName: "Hill Bookshop" }),
+    );
+
+    expect(first).toMatchObject({
+      status: "completed",
+      outcome: { outcome: "posted" },
+      transaction: { amountMinor: 3580, merchantName: "Mountain Cafe" },
+    });
+    expect(second).toMatchObject({
+      status: "completed",
+      confirmationId: "manual-form-2",
+      outcome: { outcome: "posted" },
+      transaction: { amountMinor: 1250, merchantName: "Hill Bookshop" },
+    });
+    expect(adapter.confirm("user-a", form("manual-form-1"))).toEqual(first);
+  });
+
+  it("returns the existing transaction for an exact duplicate", () => {
+    const adapter = createManualPostingAdapter(database.db);
+    const first = adapter.confirm("user-a", form("manual-form-1"));
+    if (first.status !== "completed") throw new Error("expected completed");
+
+    expect(adapter.confirm("user-a", form("manual-form-2"))).toMatchObject({
+      status: "completed",
+      outcome: { outcome: "duplicate", transactionId: first.transaction.id },
+      transaction: { id: first.transaction.id },
+    });
+  });
+
+  it("asks for review of a Possible Duplicate and posts it with the override", () => {
+    const adapter = createManualPostingAdapter(database.db);
+    adapter.confirm("user-a", form("manual-form-1"));
+    const near = form("manual-form-2", {
+      description: "Second latte",
+      transactionTime: "2026-07-16T04:33:00.000Z",
+    });
+
+    const review = adapter.confirm("user-a", near);
+    if (review.status !== "needs_review") throw new Error("expected review");
+    expect(review.items).toEqual([
+      expect.objectContaining({
+        assessment: expect.objectContaining({ status: "possible_duplicate" }),
+      }),
+    ]);
+
+    expect(
+      adapter.confirm("user-a", {
+        ...near,
+        confirmation: { id: "manual-form-2", version: 2 },
+        duplicateOverride: { assessmentDigest: review.items[0]!.assessmentDigest! },
+      }),
+    ).toMatchObject({
+      status: "completed",
+      outcome: { outcome: "posted" },
+      transaction: { description: "Second latte" },
+    });
+  });
+
+  it.each<[string, string]>([
+    ["abc", "金额格式不正确"],
+    ["1.234", "金额格式不正确"],
+    ["9999999999999999999999", "金额超出支持范围"],
+  ])("rejects the amount %s", (amount, message) => {
+    const adapter = createManualPostingAdapter(database.db);
+
+    let rejection: unknown;
+    try {
+      adapter.confirm("user-a", form("manual-form-1", { amount }));
+    } catch (error) {
+      rejection = error;
+    }
+
+    expect(rejection).toBeInstanceOf(LedgerTransactionError);
+    const error = rejection as LedgerTransactionError;
+    expect({
+      code: error.code,
+      status: error.status,
+      message: localizeServerMessage(error.message, "zh"),
+    }).toEqual({ code: "INVALID_AMOUNT", status: 422, message });
+    expect(database.db.select().from(transactionRevisions).all()).toEqual([]);
   });
 });
