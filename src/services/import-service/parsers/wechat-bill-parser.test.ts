@@ -241,6 +241,17 @@ describe("WeChat column titles", () => {
   });
 });
 
+describe("WeChat header row", () => {
+  it("prefers the row that also names the payment method when two rows look like headers", () => {
+    const file = fileOf([
+      ["交易时间", "金额(元)"],
+      ["交易时间", "金额(元)", "支付方式"],
+      ["2026-07-15 08:12:00", "¥6.20", "零钱"],
+    ]);
+    expect(parser.metadata(file).headerRowNumber).toBe(2);
+  });
+});
+
 describe("WeChat rows", () => {
   it("prefers the income/expense and item columns over their alternatives", async () => {
     const [item] = await parser.parse(

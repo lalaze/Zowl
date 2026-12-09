@@ -110,6 +110,7 @@ describe("generic statement columns", () => {
     ["Type", "type"],
     ["金额（元）", "amount"],
     ["Amount (CNY)", "amount"],
+    ["Amount CNY", "amount"],
     ["金额(元)", "amount"],
     ["Amount(CNY)", "amount"],
     ["金额 (元)", "amount"],
@@ -122,6 +123,7 @@ describe("generic statement columns", () => {
     ["Order amount (CNY)", "amount"],
     ["交易时间", "transactionTime"],
     ["Transaction Time", "transactionTime"],
+    ["TransactionTime", "transactionTime"],
     ["付款时间", "transactionTime"],
     ["Payment time", "transactionTime"],
     ["交易创建时间", "transactionTime"],
@@ -313,6 +315,32 @@ describe("generic header detection", () => {
     const parser = new GenericCsvBillParser();
     expect(parser.canParse(fileOf(rows, "csv"))).toBe(true);
     expect(parser.canParse(fileOf(rows, "xlsx"))).toBe(true);
+  });
+
+  it("skips blank and summary rows but keeps file row numbers", async () => {
+    const items = await new GenericCsvBillParser().parse(
+      fileOf([
+        ["Time", "Amount"],
+        ["2026-07-15 12:30:00", "35.80"],
+        ["", " "],
+        ["合计", "35.80"],
+        ["2026-07-16 08:00:00", "6.20"],
+      ]),
+    );
+    expect(items.map((item) => [item.rowNumber, item.amount])).toEqual([
+      [2, "35.80"],
+      [5, "6.20"],
+    ]);
+  });
+
+  it("reads nothing for a mapped column the file does not have", async () => {
+    const file = fileOf([
+      ["Time", "Paid"],
+      ["2026-07-15 12:30:00", "12.30"],
+    ]);
+    const [item] = await new GenericCsvBillParser({ amount: "Total" }).parse(file);
+    expect(item?.amount).toBeUndefined();
+    expect(item?.transactionTime).toBe("2026-07-15 12:30:00");
   });
 
   it("lets the user's mapping win over the detected one", async () => {

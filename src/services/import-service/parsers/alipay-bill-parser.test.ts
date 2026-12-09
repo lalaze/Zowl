@@ -190,6 +190,15 @@ describe("Alipay detection", () => {
     );
   });
 
+  it("prefers the row that also names the counterparty when two rows look like headers", () => {
+    const file = fileOf([
+      ["交易时间", "金额"],
+      ["交易时间", "金额", "交易对方"],
+      ["2026-07-15 12:30:00", "35.80", "Mountain Cafe"],
+    ]);
+    expect(parser.metadata(file).headerRowNumber).toBe(2);
+  });
+
   it("chooses the row that names the most Alipay columns as the header", () => {
     const file = fileOf([
       ["Transaction time", "2026-07-01 00:00:00"],
@@ -309,6 +318,7 @@ describe("Alipay rows", () => {
         ["2026-07-15 12:29:00", "2026-07-15 12:30:00", "", "支出", "35.80", "Mountain Cafe", "合计", "A1"],
         ["", " ", ""],
         ["共12笔记录"],
+        ["  共12笔记录  "],
         ["合计", "35.80"],
         ["", "合计", "35.80"],
         ["导出信息：示例"],
@@ -320,7 +330,7 @@ describe("Alipay rows", () => {
 
     expect(items.map((item) => [item.rowNumber, item.platformTransactionId])).toEqual([
       [3, "A1"],
-      [11, "A2"],
+      [12, "A2"],
     ]);
   });
 
