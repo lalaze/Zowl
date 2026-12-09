@@ -58,9 +58,8 @@ export function normalizeHeader(value: string) {
   return value
     .normalize("NFKC")
     .toLocaleLowerCase("en-US")
-    .replace(/\s+/g, "")
-    .replace(/[()（）]/g, "")
-    .trim();
+    .replace(/\s/g, "")
+    .replace(/[()（）]/g, "");
 }
 
 export function headerMatches(header: string, aliases: string[]) {
@@ -72,17 +71,12 @@ export function findHeaderRow(
   rows: string[][],
   score: (headers: string[]) => number,
 ) {
-  let best: { index: number; score: number } | null = null;
-
-  const candidates = rows.slice(0, 40);
-  for (let index = 0; index < candidates.length; index += 1) {
-    const row = candidates[index];
-    if (!row) continue;
-    const currentScore = score(row);
-    if (!best || currentScore > best.score) best = { index, score: currentScore };
-  }
-
-  return best && best.score > 0 ? best.index : -1;
+  let best = { index: -1, score: 0 };
+  rows.slice(0, 40).forEach((row, index) => {
+    const rowScore = score(row);
+    if (rowScore > best.score) best = { index, score: rowScore };
+  });
+  return best.index;
 }
 
 export function detectMapping(headers: string[]): FieldMapping {
@@ -100,7 +94,7 @@ export function detectMapping(headers: string[]): FieldMapping {
 
 export function buildRecord(headers: string[], row: string[]) {
   return headers.reduce<Record<string, string>>((record, header, index) => {
-    const key = header.trim() || `Unnamed column_${index + 1}`;
+    const key = header || `Unnamed column_${index + 1}`;
     record[key] = String(row[index] ?? "").trim();
     return record;
   }, {});
@@ -112,7 +106,7 @@ export function valueFrom(
   field: CanonicalImportField,
 ) {
   const header = mapping[field];
-  return header ? record[header]?.trim() || undefined : undefined;
+  return header ? record[header] || undefined : undefined;
 }
 
 export function headerByPriority(headers: string[], aliases: string[]) {
@@ -130,7 +124,7 @@ export function valueByAliases(
   aliases: string[],
 ) {
   const header = headerByPriority(Object.keys(record), aliases);
-  return header ? record[header]?.trim() || undefined : undefined;
+  return header ? record[header] || undefined : undefined;
 }
 
 export function isDataRow(row: string[]) {
