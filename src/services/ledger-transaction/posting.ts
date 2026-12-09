@@ -75,12 +75,13 @@ export function createPostingCommand(database: Database) {
             409,
           );
         }
-        const items = transactionalDatabase
+        const rows = transactionalDatabase
           .select({
             sourceItemRef: postingConfirmationItems.sourceItemRef,
             outcome: postingConfirmationItems.outcome,
             resultTransactionId: postingConfirmationItems.resultTransactionId,
             matchedTransactionId: postingConfirmationItems.matchedTransactionId,
+            matchedCandidateRef: postingConfirmationItems.matchedCandidateRef,
             revisionId: postingConfirmationItems.resultRevisionId,
           })
           .from(postingConfirmationItems)
@@ -88,14 +89,28 @@ export function createPostingCommand(database: Database) {
             eq(postingConfirmationItems.confirmationRowId, existing.id),
           )
           .orderBy(asc(postingConfirmationItems.ordinal))
-          .all()
-          .map(({ resultTransactionId, matchedTransactionId, ...item }) => ({
+          .all();
+        // A duplicate of a candidate posted earlier in this confirmation
+        // records the candidate ref, not the transaction id.
+        const resultByRef = new Map(
+          rows.map((row) => [row.sourceItemRef, row.resultTransactionId]),
+        );
+        const items = rows.map(
+          ({
+            resultTransactionId,
+            matchedTransactionId,
+            matchedCandidateRef,
+            ...item
+          }) => ({
             ...item,
             transactionId:
-              item.outcome === "duplicate"
-                ? matchedTransactionId
-                : resultTransactionId,
-          }));
+              item.outcome !== "duplicate"
+                ? resultTransactionId
+                : matchedCandidateRef
+                  ? (resultByRef.get(matchedCandidateRef) ?? null)
+                  : matchedTransactionId,
+          }),
+        );
         return {
           status: "completed" as const,
           confirmationId: command.identity.id,
