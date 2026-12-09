@@ -45,3 +45,8 @@ pnpm-debug.log*
 # TypeScript
 *.tsbuildinfo
 next-env.d.ts
+
+# mutation testing
+/.stryker-tmp
+/reports
+/.audit
