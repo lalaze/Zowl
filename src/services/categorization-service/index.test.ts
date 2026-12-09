@@ -153,4 +153,117 @@ describe("categorization service", () => {
       userId: "user-b", type: "expense", merchantName: "Unknown", description: "支付宝支付通知",
     })).toMatchObject({ categoryId: "user-b:category:other", categoryName: "其他", ruleSource: "type_default" });
   });
+
+  describe("with every built-in category", () => {
+    beforeEach(() => {
+      database.db.insert(users).values({
+        id: "user-c",
+        email: "categorization-c@example.com",
+        passwordHash: "test",
+        displayName: "C",
+        timezone: "Asia/Shanghai",
+        createdAt: now,
+        updatedAt: now,
+      }).run();
+      database.db.insert(categories).values(defaultCategoryRows("user-c", "en", now)).run();
+    });
+
+    function suggest(
+      merchantName: string | null,
+      description: string | null = null,
+      type: "expense" | "income" | "transfer" | "refund" = "expense",
+    ) {
+      return service.suggest({ userId: "user-c", type, merchantName, description });
+    }
+
+    it.each([
+      ["delivery", "美团外卖", "Ele.me order", "expense"],
+      ["food", "星巴克", "Corner Bistro", "expense"],
+      ["transport", "滴滴出行", "City Metro", "expense"],
+      ["shopping", "天猫旗舰店", "Pinduoduo", "expense"],
+      ["entertainment", "万达影院", "Cinema ticket", "expense"],
+      ["housing", "物业费", "Broadband", "expense"],
+      ["medical", "社区诊所", "Pharmacy", "expense"],
+      ["education", "新华书店", "Tuition", "expense"],
+      ["digital", "小米之家", "Apple Store", "expense"],
+      ["redpacket", "微信红包", "Red packets from family", "income"],
+      ["salary", "七月工资", "Monthly wages", "income"],
+    ] as const)("suggests %s from a Chinese or English keyword", (key, chinese, english, type) => {
+      for (const merchantName of [chinese, english]) {
+        expect(suggest(merchantName, null, type)).toMatchObject({
+          categoryId: `user-c:category:${key}`,
+          ruleSource: "keyword",
+        });
+      }
+    });
+
+    it("reads keywords from the description and ignores letter case", () => {
+      expect(suggest("Unknown payee", "TAXI to the airport")).toMatchObject({
+        categoryId: "user-c:category:transport",
+        ruleSource: "keyword",
+      });
+      expect(suggest(null, "Monthly RENT")).toMatchObject({
+        categoryId: "user-c:category:housing",
+        ruleSource: "keyword",
+      });
+    });
+
+    it.each([
+      ["expense", "other"],
+      ["income", "other"],
+      ["transfer", "transfer"],
+      ["refund", "refund"],
+    ] as const)("falls back to the %s default when nothing matches", (type, key) => {
+      expect(suggest("Unknown payee", null, type)).toMatchObject({
+        categoryId: `user-c:category:${key}`,
+        ruleSource: "type_default",
+      });
+    });
+
+    it("suggests nothing when the matched category cannot hold the transaction type", () => {
+      expect(suggest("Coffee", null, "income")).toEqual({
+        categoryId: null,
+        categoryName: null,
+        ruleSource: "none",
+      });
+      expect(suggest("Monthly wages", null, "expense")).toEqual({
+        categoryId: null,
+        categoryName: null,
+        ruleSource: "none",
+      });
+    });
+
+    it("prefers a learned merchant rule over keywords and ignores non-exact rules", () => {
+      database.db.insert(merchantCategoryRules).values([
+        {
+          id: "rule-exact",
+          userId: "user-c",
+          categoryId: "user-c:category:entertainment",
+          normalizedMerchantName: "coffee club",
+          matchType: "exact",
+          createdAt: now,
+          updatedAt: now,
+        },
+        {
+          id: "rule-contains",
+          userId: "user-c",
+          categoryId: "user-c:category:digital",
+          normalizedMerchantName: "tea house",
+          matchType: "contains",
+          createdAt: now,
+          updatedAt: now,
+        },
+      ]).run();
+
+      expect(suggest("Coffee-Club")).toEqual({
+        categoryId: "user-c:category:entertainment",
+        categoryName: "Entertainment",
+        ruleSource: "merchant_rule",
+      });
+      expect(suggest("Tea House")).toMatchObject({
+        categoryId: "user-c:category:food",
+        ruleSource: "keyword",
+      });
+    });
+  });
 });
