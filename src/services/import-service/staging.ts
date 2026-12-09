@@ -133,16 +133,13 @@ export function createImportStagingWorkflow(
         ? "pending"
         : cleaned.shouldSkip
           ? "skip"
-          : enrichmentData?.status === "conflict" ||
-              enrichmentData?.status === "ambiguous"
+          : enrichmentData?.status === "conflict"
             ? "pending"
-            : enrichmentData?.status === "ready"
-              ? "import"
-          : duplicateStatus === "duplicate"
-            ? "skip"
-            : duplicateStatus === "possible_duplicate"
-              ? "pending"
-              : "import";
+            : duplicateStatus === "duplicate"
+              ? "skip"
+              : duplicateStatus === "possible_duplicate"
+                ? "pending"
+                : "import";
 
       return {
         id: randomUUID(),
@@ -168,10 +165,7 @@ export function createImportStagingWorkflow(
     const enrichmentClaims = new Map<string, typeof values>();
     for (const item of values) {
       const enrichment = item.enrichmentData;
-      if (
-        enrichment?.targetId &&
-        (enrichment.status === "ready" || enrichment.status === "conflict")
-      ) {
+      if (enrichment?.targetId) {
         const claimed = enrichmentClaims.get(enrichment.targetId) ?? [];
         claimed.push(item);
         enrichmentClaims.set(enrichment.targetId, claimed);
@@ -198,9 +192,7 @@ export function createImportStagingWorkflow(
         item.duplicateAssessmentDigest = null;
         item.decision = "pending";
         item.warnings = [
-          ...item.warnings.filter(
-            (warning) => warning.code !== "DUPLICATE_MATCH",
-          ),
+          ...item.warnings,
           {
             code: "DUPLICATE_MATCH",
             message: "Multiple statement rows match the same notification target; automatic enrichment is unavailable",
@@ -280,7 +272,6 @@ export function createImportStagingWorkflow(
       }
       await storage.delete(userId, saved.record.id);
 
-      if (error instanceof ImportServiceError) throw error;
       if (error instanceof TabularFileError) {
         throw new ImportServiceError(error.code, error.message, 422);
       }
