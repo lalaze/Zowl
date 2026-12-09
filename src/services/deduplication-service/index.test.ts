@@ -16,6 +16,7 @@ import {
   users,
 } from "@/db/schema";
 import { createTransactionFingerprint } from "@/lib/fingerprint";
+import { localizeServerMessage } from "@/lib/i18n/server-messages";
 import {
   createDeduplicationService,
   type DeduplicationInput,
@@ -69,6 +70,11 @@ describe("deduplication service", () => {
         needsReview: false,
       })
       .run();
+  }
+
+  /** The reason a Chinese client shows next to the assessment. */
+  function zhReason(assessment: { reason: string | null }) {
+    return assessment.reason && localizeServerMessage(assessment.reason, "zh");
   }
 
   function voidTransaction(id: string) {
@@ -308,6 +314,44 @@ describe("deduplication service", () => {
     ).toBe("unique");
     expect(preSpy).toHaveBeenCalledTimes(2);
     preSpy.mockRestore();
+  });
+
+  it.each([
+    ["the same platform transaction ID", base, "same_platform_transaction_id", "平台交易号完全相同"],
+    [
+      "the same platform transaction ID from another source",
+      { ...base, source: "screenshot", merchantName: null, transactionTime: "2026-07-16T04:30:00.000Z" },
+      "cross_source_platform_transaction_id",
+      "平台交易号相同，但来自不同的导入来源",
+    ],
+    [
+      "identical facts",
+      { ...base, platformTransactionId: null },
+      "exact_fingerprint",
+      "来源、金额、商户和时间完全相同",
+    ],
+    [
+      "the same merchant three minutes apart",
+      { ...base, source: "screenshot", platformTransactionId: null, transactionTime: "2026-07-15T04:33:00.000Z" },
+      "same_amount_merchant_near_time",
+      "金额和商户相同，交易时间相差不超过 5 分钟",
+    ],
+    [
+      "a missing merchant ten seconds apart",
+      { ...base, merchantName: null, platformTransactionId: null, transactionTime: "2026-07-15T04:30:10.000Z" },
+      "same_amount_uncertain_merchant_near_time",
+      "30 秒内金额相同，但商户或支付渠道不同或缺失",
+    ],
+    [
+      "a bank debit three minutes after the charge",
+      { ...base, source: "cmb", merchantName: "Card purchase", platformTransactionId: null, transactionTime: "2026-07-15T04:33:00.000Z" },
+      "bank_payment_near_time",
+      "银行扣款与支付 App 交易在 5 分钟内金额相同，商户名称可能不同",
+    ],
+  ] as const)("explains a match on %s in the words users read", (_, input, reasonCode, reason) => {
+    const assessment = service.check("dedupe-user", input);
+    expect(assessment).toMatchObject({ transactionId: "existing", reasonCode });
+    expect(zhReason(assessment)).toBe(reason);
   });
 
   describe("scope of the comparison", () => {
@@ -647,20 +691,33 @@ describe("deduplication service", () => {
     });
 
     it("treats a re-imported statement row as a duplicate of the transaction it enriched", () => {
-      expect(service.check("dedupe-user", billRow)).toMatchObject({
+      const assessment = service.check("dedupe-user", billRow);
+      expect(assessment).toMatchObject({
         status: "duplicate",
         transactionId: "notified",
         reasonCode: "same_platform_transaction_id",
       });
+      expect(zhReason(assessment)).toBe("平台交易号已作为账单补充凭证关联");
     });
 
     it("asks for review when another source reports the same platform ID", () => {
-      expect(
-        service.check("dedupe-user", { ...billRow, source: "screenshot" }),
-      ).toMatchObject({
+      const assessment = service.check("dedupe-user", { ...billRow, source: "screenshot" });
+      expect(assessment).toMatchObject({
         status: "possible_duplicate",
         transactionId: "notified",
         reasonCode: "cross_source_platform_transaction_id",
+      });
+      expect(zhReason(assessment)).toBe("平台交易号已关联到其他来源的交易");
+    });
+
+    it("keeps finding evidence for later rows checked by the same service", () => {
+      // An import checks every statement row with one service instance.
+      expect(service.check("dedupe-user", { ...billRow, platformTransactionId: "ALI-BILL-1" }).status).toBe(
+        "unique",
+      );
+      expect(service.check("dedupe-user", billRow)).toMatchObject({
+        status: "duplicate",
+        transactionId: "notified",
       });
     });
 
