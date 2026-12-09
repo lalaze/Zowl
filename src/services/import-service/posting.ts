@@ -198,10 +198,7 @@ function buildImportCommandItems(
     (item) => !isTargetEnrichment(item.enrichmentData),
   );
   return normalItems
-    .filter(
-      (item) =>
-        !(item.decision === "skip" && item.validationErrors.length > 0),
-    )
+    .filter((item) => item.validationErrors.length === 0)
     .map((item) => {
       const normalized = confirmableNormalizedSchema.safeParse(
         item.normalizedData,
@@ -448,7 +445,7 @@ export function createImportPostingWorkflow(
           createNotificationCaptureService(transactionalDatabase);
 
         for (const item of stagedItems) {
-          if (item.decision === "skip" && item.validationErrors.length > 0) {
+          if (item.validationErrors.length > 0) {
             transactionalDatabase
               .update(importItems)
               .set({
