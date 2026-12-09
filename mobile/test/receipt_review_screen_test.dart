@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:intl/date_symbol_data_local.dart';
 import 'package:go_router/go_router.dart';
 import 'package:zowl_mobile/core/api.dart';
 import 'package:zowl_mobile/core/l10n.dart';
@@ -280,6 +281,7 @@ void main() {
   testWidgets('review cards and the editor read naturally in Chinese', (
     tester,
   ) async {
+    await initializeDateFormatting();
     applyLanguage(AppLanguage.zh);
     addTearDown(() => applyLanguage(AppLanguage.en));
     final harness = await MobileTestHarness.create();
@@ -397,10 +399,7 @@ void main() {
       await _settle(tester);
 
       expect(harness.repository.recognitionInputs.last['type'], 'refund');
-      expect(
-        harness.repository.recognitionInputs.last['categoryId'],
-        'salary',
-      );
+      expect(harness.repository.recognitionInputs.last['categoryId'], 'salary');
     },
   );
 }

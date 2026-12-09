@@ -373,6 +373,13 @@ void main() {
       formatDayLabel(DateTime(2025, 11, 12), now: now),
       'Wed, Nov 12, 2025',
     );
+    String when(DateTime value) =>
+        formatWhen(value.toIso8601String(), now: now);
+    expect(when(DateTime(2026, 11, 12, 20, 5)), '20:05');
+    expect(when(DateTime(2026, 11, 11, 7, 30)), 'Yesterday, 07:30');
+    expect(when(DateTime(2026, 11, 3, 12)), 'Nov 3, 12:00');
+    expect(when(DateTime(2025, 11, 12, 12)), 'Nov 12, 2025, 12:00');
+    expect(formatWhen('not a time'), 'not a time');
     expect(sourceLabel('manual'), 'Manual');
     expect(sourceLabel('generic'), 'Statement import');
     expect(sourceLabel('custom'), 'custom');
@@ -400,6 +407,12 @@ void main() {
         formatDayLabel(DateTime(2025, 11, 12), now: now),
         '2025年11月12日 周三',
       );
+      String when(DateTime value) =>
+          formatWhen(value.toIso8601String(), now: now);
+      expect(when(DateTime(2026, 11, 12, 20, 5)), '20:05');
+      expect(when(DateTime(2026, 11, 11, 7, 30)), '昨天 07:30');
+      expect(when(DateTime(2026, 11, 3, 12)), '11月3日 12:00');
+      expect(when(DateTime(2025, 11, 12, 12)), '2025年11月12日 12:00');
       expect(sourceLabel('manual'), '手动记账');
       expect(sourceLabel('screenshot'), '截图');
       expect(sourceLabel('alipay'), '支付宝');

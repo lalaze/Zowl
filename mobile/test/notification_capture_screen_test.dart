@@ -245,7 +245,7 @@ void main() {
     final summaryTop = tester.getTopLeft(find.text('Bin bags and 1 more')).dy;
     expect(summaryTop, lessThan(tester.getTopLeft(sourceLine).dy));
     expect(
-      find.textContaining(formatDateTime(testOrderCapture.transactionTime)),
+      find.text(formatWhen(testOrderCapture.transactionTime)),
       findsOneWidget,
     );
   });

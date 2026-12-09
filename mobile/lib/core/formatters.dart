@@ -73,6 +73,27 @@ String formatTime(String iso) {
   return _timeFormat.format(value);
 }
 
+/// A moment the way chat apps say it: "09:12" today, then "昨天 07:30",
+/// "12月7日 10:00", "2025年12月7日 10:00"; "Yesterday, 07:30", "Dec 7, 10:00".
+String formatWhen(String iso, {DateTime? now}) {
+  final value = DateTime.tryParse(iso)?.toLocal();
+  if (value == null) return iso;
+  final current = now ?? DateTime.now();
+  final daysAgo = DateTime(
+    current.year,
+    current.month,
+    current.day,
+  ).difference(DateTime(value.year, value.month, value.day)).inDays;
+  final day = switch (daysAgo) {
+    0 => null,
+    1 => tr('Yesterday', '昨天'),
+    _ when value.year == current.year => formatShortDay(value),
+    _ => DateFormat(isZh ? 'y年M月d日' : 'MMM d, y', intlLocale).format(value),
+  };
+  final time = _timeFormat.format(value);
+  return day == null ? time : tr('$day, $time', '$day $time');
+}
+
 String formatShortDay(DateTime value) =>
     DateFormat(isZh ? 'M月d日' : 'MMM d', intlLocale).format(value);
 

@@ -100,8 +100,11 @@ class _CaptureCard extends StatelessWidget {
     'alipay' => Icons.account_balance_wallet_outlined,
     'wechat' => Icons.chat_bubble_outline,
     'cmb' => Icons.account_balance_outlined,
-    'taobao' || 'pinduoduo' || 'jd' || 'pupu' || 'xianyu' =>
-      Icons.shopping_bag_outlined,
+    'taobao' ||
+    'pinduoduo' ||
+    'jd' ||
+    'pupu' ||
+    'xianyu' => Icons.shopping_bag_outlined,
     _ => Icons.notifications_outlined,
   };
 
@@ -132,9 +135,8 @@ class _CaptureCard extends StatelessWidget {
         : hasMerchant
         ? merchant
         : sourceLine;
-    final subtitle = hasGoods || hasMerchant
-        ? '$sourceLine · ${formatDateTime(item.transactionTime)}'
-        : formatDateTime(item.transactionTime);
+    final subtitle = hasGoods || hasMerchant ? sourceLine : '';
+    final when = formatWhen(item.transactionTime);
     final paymentMethod = item.paymentMethod?.trim();
     final showPaymentChip =
         paymentMethod != null &&
@@ -178,36 +180,55 @@ class _CaptureCard extends StatelessWidget {
               ],
               ZeIconTile(icon: _sourceIcon, tone: _sourceTone, size: 42),
               const SizedBox(width: 12),
+              // Amount and time stand in one column on the right, so the
+              // source line never wraps around them.
               Expanded(
                 child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      headline,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w700,
-                      ),
+                    Row(
+                      spacing: 10,
+                      crossAxisAlignment: CrossAxisAlignment.baseline,
+                      textBaseline: TextBaseline.alphabetic,
+                      children: [
+                        Expanded(
+                          child: Text(
+                            headline,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: Theme.of(context).textTheme.titleMedium
+                                ?.copyWith(fontWeight: FontWeight.w700),
+                          ),
+                        ),
+                        Text(
+                          '-${formatMoneyWithSymbol(item.amountMinor, item.currency)}',
+                          style: TextStyle(
+                            fontSize: 18,
+                            fontWeight: FontWeight.w800,
+                            color: t.expense,
+                            fontFeatures: tabularFigures,
+                          ),
+                        ),
+                      ],
                     ),
                     const SizedBox(height: 2),
-                    Text(
-                      subtitle,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
+                    DefaultTextStyle.merge(
                       style: Theme.of(context).textTheme.bodySmall,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      child: Row(
+                        spacing: 10,
+                        children: [
+                          Expanded(child: Text(subtitle)),
+                          Text(
+                            when,
+                            style: const TextStyle(
+                              fontFeatures: tabularFigures,
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                   ],
-                ),
-              ),
-              const SizedBox(width: 10),
-              Text(
-                '-${formatMoneyWithSymbol(item.amountMinor, item.currency)}',
-                style: TextStyle(
-                  fontSize: 18,
-                  fontWeight: FontWeight.w800,
-                  color: t.expense,
-                  fontFeatures: tabularFigures,
                 ),
               ),
             ],
@@ -225,10 +246,7 @@ class _CaptureCard extends StatelessWidget {
                   onTap: busy ? null : onAddMerchant,
                 )
               else if (hasGoods)
-                _FactChip(
-                  icon: Icons.storefront_rounded,
-                  label: merchant,
-                ),
+                _FactChip(icon: Icons.storefront_rounded, label: merchant),
               if (itemCount > 0)
                 _FactChip(
                   icon: Icons.shopping_basket_outlined,
@@ -239,10 +257,7 @@ class _CaptureCard extends StatelessWidget {
                 label: categoryName ?? tr('Other', '其他'),
               ),
               if (showPaymentChip)
-                _FactChip(
-                  icon: Icons.payments_rounded,
-                  label: paymentMethod,
-                ),
+                _FactChip(icon: Icons.payments_rounded, label: paymentMethod),
             ],
           ),
           if (possibleDuplicate) ...[
