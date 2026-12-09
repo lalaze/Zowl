@@ -31,7 +31,7 @@ type Candidate = {
   captureId: string;
   targetVersion: string;
   facts: LedgerFacts;
-  origins: Partial<Record<BillEnrichmentField, string>>;
+  origins: Record<BillEnrichmentField, string>;
 };
 
 function isSameInstantWithinFiveMinutes(left: string, right: string) {
@@ -152,22 +152,12 @@ export function createAlipayBillEnrichmentMatcher(database: Database) {
         paymentMethod: transaction.paymentMethod,
       });
       const originalFacts = parsedCapture.data;
-      const originalOrigins = captureOrigins(capture);
-      const origins = Object.fromEntries(
-        (
-          [
-            "merchantName",
-            "description",
-            "paymentMethod",
-            "categoryId",
-          ] as const
-        ).map((field) => [
-          field,
-          facts[field] === originalFacts[field]
-            ? originalOrigins[field]
-            : "legacy_unknown",
-        ]),
-      );
+      const origins = captureOrigins(capture);
+      for (const field of Object.keys(origins) as BillEnrichmentField[]) {
+        if (facts[field] !== originalFacts[field]) {
+          origins[field] = "legacy_unknown";
+        }
+      }
       return [
         {
           targetKind: "transaction",
@@ -241,7 +231,7 @@ export function createAlipayBillEnrichmentMatcher(database: Database) {
         proposed[field] !== null &&
         current[field] !== null &&
         current[field] !== proposed[field] &&
-        protectedOrigins.has(target.origins[field] ?? "user"),
+        protectedOrigins.has(target.origins[field]),
     );
     const resolutions = Object.fromEntries(
       fields
