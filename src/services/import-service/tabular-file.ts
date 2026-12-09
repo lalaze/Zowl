@@ -18,27 +18,27 @@ export class TabularFileError extends Error {
 }
 
 function decodeCsv(bytes: Buffer) {
-  if (bytes[0] === 0xff && bytes[1] === 0xfe) {
-    return new TextDecoder("utf-16le", { fatal: true }).decode(bytes.subarray(2));
-  }
+  const [encodings, content] =
+    bytes[0] === 0xff && bytes[1] === 0xfe
+      ? [["utf-16le"], bytes.subarray(2)]
+      : [
+          ["utf-8", "gb18030"],
+          bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf
+            ? bytes.subarray(3)
+            : bytes,
+        ];
 
-  const content =
-    bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf
-      ? bytes.subarray(3)
-      : bytes;
-
-  try {
-    return new TextDecoder("utf-8", { fatal: true }).decode(content);
-  } catch {
+  for (const encoding of encodings) {
     try {
-      return new TextDecoder("gb18030", { fatal: true }).decode(content);
+      return new TextDecoder(encoding, { fatal: true }).decode(content);
     } catch {
-      throw new TabularFileError(
-        "UNSUPPORTED_ENCODING",
-        "Cannot recognize CSV encoding. Use UTF-8 or GB18030",
-      );
+      // Not this encoding; try the next one.
     }
   }
+  throw new TabularFileError(
+    "UNSUPPORTED_ENCODING",
+    "Cannot recognize CSV encoding. Use UTF-8 or GB18030",
+  );
 }
 
 function parseCsvRows(bytes: Buffer) {

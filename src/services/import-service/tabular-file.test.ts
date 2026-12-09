@@ -151,6 +151,15 @@ describe("CSV decoding", () => {
     expect(readCsv(bytes).rows).toEqual(rows);
   });
 
+  it("rejects a UTF-16LE file that is cut off mid-character", () => {
+    const bytes = Buffer.concat([
+      Buffer.from([0xff, 0xfe]),
+      Buffer.from(text, "utf16le"),
+      Buffer.from([0x41]),
+    ]);
+    expect(failure(() => readCsv(bytes)).code).toBe("UNSUPPORTED_ENCODING");
+  });
+
   it("falls back to GB18030 for Chinese exports that are not UTF-8", () => {
     const file = readCsv(fixture("alipay-gb18030.csv"));
 
