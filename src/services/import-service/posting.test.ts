@@ -39,6 +39,22 @@ function validRow(id: string, time: string, merchant: string, amount: string) {
   return `${id},${time},${merchant},Item,${amount},Expense,Transaction successful,Alipay balance`;
 }
 
+function localized(error: unknown) {
+  expect(error).toBeInstanceOf(ImportServiceError);
+  const { code, status, message } = error as ImportServiceError;
+  return { code, status, message: localizeServerMessage(message, "zh") };
+}
+
+function refusal(action: () => unknown) {
+  try {
+    action();
+  } catch (error) {
+    return localized(error);
+  }
+  throw new Error("expected the action to be refused");
+}
+
+
 describe("import posting confirmation", () => {
   let database: ReturnType<typeof createDatabase>;
   let storageRoot: string;
@@ -147,13 +163,7 @@ describe("import posting confirmation", () => {
   }
 
   function confirmError(batchId: string, owner = userId) {
-    try {
-      service.confirm(owner, batchId);
-    } catch (error) {
-      expect(error).toBeInstanceOf(ImportServiceError);
-      return error as ImportServiceError;
-    }
-    throw new Error("expected confirm to fail");
+    return refusal(() => service.confirm(owner, batchId));
   }
 
   describe("posting", () => {
@@ -325,13 +335,15 @@ describe("import posting confirmation", () => {
         validRow("ALI-REF", "2026-07-16 09:00:00", "Cedar Coffee", "18.00"),
       ]);
 
-      expect(confirmError("missing-batch")).toMatchObject({
+      expect(confirmError("missing-batch")).toEqual({
         code: "BATCH_NOT_FOUND",
         status: 404,
+        message: "导入批次不存在",
       });
-      expect(confirmError(batchId, otherUserId)).toMatchObject({
+      expect(confirmError(batchId, otherUserId)).toEqual({
         code: "BATCH_NOT_FOUND",
         status: 404,
+        message: "导入批次不存在",
       });
 
       for (const status of ["parsing", "committing"] as const) {
@@ -340,9 +352,10 @@ describe("import posting confirmation", () => {
           .set({ status })
           .where(eq(importBatches.id, batchId))
           .run();
-        expect(confirmError(batchId)).toMatchObject({
+        expect(confirmError(batchId)).toEqual({
           code: "BATCH_NOT_CONFIRMABLE",
           status: 409,
+          message: "该批次不能确认",
         });
       }
       expect(importedTransactions()).toEqual([]);
@@ -359,17 +372,15 @@ describe("import posting confirmation", () => {
         validRow("ALI-INV-OK", "2026-07-16 13:00:00", "Cedar Coffee", "18.00"),
       ]);
 
-      const fourRows = confirmError(batchId);
-      expect(fourRows).toMatchObject({
+      expect(confirmError(batchId)).toEqual({
         code: "UNRESOLVED_INVALID_ITEMS",
         status: 422,
+        message:
+          "第 3 行：无法判断交易类型，交易时间缺失或格式不正确；第 4 行：无法判断交易类型；第 5 行：无法判断交易类型；另有 1 行。请手动修正或选择跳过",
       });
-      expect(localizeServerMessage(fourRows.message, "zh")).toBe(
-        "第 3 行：无法判断交易类型，交易时间缺失或格式不正确；第 4 行：无法判断交易类型；第 5 行：无法判断交易类型；另有 1 行。请手动修正或选择跳过",
-      );
 
       service.setItemDecision(userId, batchId, items[0]!.id, "skip");
-      expect(localizeServerMessage(confirmError(batchId).message, "zh")).toBe(
+      expect(confirmError(batchId).message).toBe(
         "第 4 行：无法判断交易类型；第 5 行：无法判断交易类型；第 6 行：无法判断交易类型。请手动修正或选择跳过",
       );
 
@@ -411,9 +422,10 @@ describe("import posting confirmation", () => {
         })
         .where(eq(importItems.id, itemId))
         .run();
-      expect(confirmError(batchId)).toMatchObject({
+      expect(confirmError(batchId)).toEqual({
         code: "UNRESOLVED_ENRICHMENT_CONFLICT",
         status: 409,
+        message: "仍有账单补全冲突需要逐项选择",
       });
 
       database.db
@@ -427,16 +439,108 @@ describe("import posting confirmation", () => {
         })
         .where(eq(importItems.id, itemId))
         .run();
-      expect(confirmError(batchId)).toMatchObject({
+      expect(confirmError(batchId)).toEqual({
         code: "ITEM_HAS_ERRORS",
         status: 422,
+        message: "仍有无效记录需要修正",
       });
       expect(importedTransactions()).toEqual([]);
       expect(batchRow(batchId).status).toBe("reviewing");
     });
+
+    it("refuses staged currencies that are not upper-case three-letter codes and posts the canonical one", async () => {
+      const { batchId, items } = await stage([
+        validRow("ALI-CUR", "2026-07-16 09:00:00", "Cedar Coffee", "18.00"),
+      ]);
+      const stageCurrency = (currency: string) =>
+        database.db
+          .update(importItems)
+          .set({
+            normalizedData: {
+              ...(items[0]!.normalizedData as Record<string, unknown>),
+              currency,
+            },
+          })
+          .where(eq(importItems.id, items[0]!.id))
+          .run();
+
+      for (const currency of ["cny", " CNY", "CNY ", "CNYX"]) {
+        stageCurrency(currency);
+        expect(confirmError(batchId)).toEqual({
+          code: "ITEM_HAS_ERRORS",
+          status: 422,
+          message: "仍有无效记录需要修正",
+        });
+      }
+      expect(importedTransactions()).toEqual([]);
+
+      stageCurrency("CNY");
+      service.confirm(userId, batchId);
+      expect(importedTransactions()).toEqual([
+        expect.objectContaining({ amountMinor: 1_800, currency: "CNY" }),
+      ]);
+    });
+
+    it("posts a staged time written with a UTC offset as the same instant", async () => {
+      const { batchId, items } = await stage([
+        validRow("ALI-OFFSET", "2026-07-16 09:00:00", "Cedar Coffee", "18.00"),
+      ]);
+      database.db
+        .update(importItems)
+        .set({
+          normalizedData: {
+            ...(items[0]!.normalizedData as Record<string, unknown>),
+            transactionTime: "2026-07-16T09:30:00+08:00",
+          },
+        })
+        .where(eq(importItems.id, items[0]!.id))
+        .run();
+
+      service.confirm(userId, batchId);
+      expect(importedTransactions()).toEqual([
+        expect.objectContaining({ transactionTime: "2026-07-16T01:30:00.000Z" }),
+      ]);
+    });
   });
 
   describe("final duplicate review", () => {
+    it("points a row that matches another row of the same batch at that row", async () => {
+      const { batchId, items } = await stage([
+        validRow("ALI-PAIR-1", "2026-07-16 09:00:00", "Cedar Coffee", "18.00"),
+        validRow("ALI-PAIR-2", "2026-07-16 09:02:00", "Cedar Coffee", "18.00"),
+      ]);
+      expect(items.map((item) => item.duplicateStatus)).toEqual(["unique", "unique"]);
+
+      expect(confirmError(batchId).code).toBe("UNRESOLVED_DUPLICATES");
+      const reviewed = service.getReview(userId, batchId).items;
+      expect(reviewed[0]).toMatchObject({ duplicateStatus: "unique", warnings: [] });
+      expect(reviewed[1]).toMatchObject({
+        duplicateStatus: "possible_duplicate",
+        decision: "pending",
+      });
+      expect(
+        reviewed[1]!.warnings.map((warning) => ({
+          ...warning,
+          message: localizeServerMessage(warning.message, "zh"),
+        })),
+      ).toEqual([
+        {
+          code: "DUPLICATE_MATCH",
+          message: "可能与本批次第 3 行是同一笔交易",
+          matchedItemId: items[0]!.id,
+          matchedRowNumber: 3,
+        },
+      ]);
+      expect(service.getNextUnresolvedDuplicate(userId, batchId)).toMatchObject({
+        item: { id: items[1]!.id },
+        matchedItem: { id: items[0]!.id, rowNumber: 3 },
+      });
+
+      service.setItemDecision(userId, batchId, items[1]!.id, "import_anyway");
+      service.confirm(userId, batchId);
+      expect(importedTransactions()).toHaveLength(2);
+    });
+
     it("returns rows that became possible duplicates to review with the reason and bumps the confirmation version", async () => {
       const { batchId, items } = await stage([
         validRow("ALI-FINAL-1", "2026-07-16 09:00:00", "Cedar Coffee", "18.00"),
@@ -449,11 +553,11 @@ describe("import posting confirmation", () => {
         transactionTime: "2026-07-16T02:05:00.000Z",
       });
 
-      const error = confirmError(batchId);
-      expect(error).toMatchObject({ code: "UNRESOLVED_DUPLICATES", status: 409 });
-      expect(localizeServerMessage(error.message, "zh")).toBe(
-        "最终核对发现新的疑似重复，请重新选择处理方式",
-      );
+      expect(confirmError(batchId)).toEqual({
+        code: "UNRESOLVED_DUPLICATES",
+        status: 409,
+        message: "最终核对发现新的疑似重复，请重新选择处理方式",
+      });
       expect(batchRow(batchId)).toMatchObject({
         status: "reviewing",
         confirmationVersion: 2,

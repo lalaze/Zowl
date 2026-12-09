@@ -16,9 +16,10 @@ import {
   users,
 } from "@/db/schema";
 import { createTransactionFingerprint } from "@/lib/fingerprint";
+import { localizeServerMessage } from "@/lib/i18n/server-messages";
 import type { ImportItemEditInput } from "@/services/import-service/cleaner";
 import { createLocalFileStorage } from "@/services/file-storage-service";
-import { createImportService } from "@/services/import-service";
+import { createImportService, ImportServiceError } from "@/services/import-service";
 
 const userId = "review-user";
 const otherUserId = "other-review-user";
@@ -38,6 +39,29 @@ function validRow(id: string, time: string, merchant: string, amount: string) {
 function invalidRow(id: string, time: string) {
   return `${id},${time},Broken shop,Item,9.00,Unknown,Transaction successful,Alipay balance`;
 }
+function shownWarnings(warnings: { code: string; message: string }[]) {
+  return warnings.map((warning) => [
+    warning.code,
+    localizeServerMessage(warning.message, "zh"),
+  ]);
+}
+
+function localized(error: unknown) {
+  expect(error).toBeInstanceOf(ImportServiceError);
+  const { code, status, message } = error as ImportServiceError;
+  return { code, status, message: localizeServerMessage(message, "zh") };
+}
+
+function refusal(action: () => unknown) {
+  try {
+    action();
+  } catch (error) {
+    return localized(error);
+  }
+  throw new Error("expected the action to be refused");
+}
+
+
 
 describe("import review", () => {
   let database: ReturnType<typeof createDatabase>;
@@ -226,11 +250,13 @@ describe("import review", () => {
       const itemId = items[0]!.id;
 
       for (const amount of ["0", "0.00", "twelve"]) {
-        expect(() =>
-          service.updateItem(userId, batchId, itemId, edit({ amount })),
-        ).toThrowError(
-          expect.objectContaining({ code: "INVALID_AMOUNT", status: 422 }),
-        );
+        expect(
+          refusal(() => service.updateItem(userId, batchId, itemId, edit({ amount }))),
+        ).toEqual({
+          code: "INVALID_AMOUNT",
+          status: 422,
+          message: "金额格式不正确",
+        });
       }
       expect(
         service.updateItem(userId, batchId, itemId, edit({ amount: "0.01" }))
@@ -247,36 +273,88 @@ describe("import review", () => {
       ]);
       const itemId = items[0]!.id;
 
-      expect(() =>
-        service.updateItem(userId, "missing-batch", itemId, edit()),
-      ).toThrowError(expect.objectContaining({ code: "BATCH_NOT_FOUND", status: 404 }));
-      expect(() =>
-        service.updateItem(otherUserId, batchId, itemId, edit()),
-      ).toThrowError(expect.objectContaining({ code: "BATCH_NOT_FOUND", status: 404 }));
-      expect(() =>
-        service.updateItem(userId, other.batchId, itemId, edit()),
-      ).toThrowError(expect.objectContaining({ code: "ITEM_NOT_FOUND", status: 404 }));
-      expect(() =>
-        service.updateItem(userId, batchId, itemId, edit({ categoryId: "missing" })),
-      ).toThrowError(
-        expect.objectContaining({ code: "CATEGORY_NOT_FOUND", status: 422 }),
-      );
-      expect(() =>
-        service.updateItem(userId, batchId, itemId, edit({ categoryId: "foreign-food" })),
-      ).toThrowError(
-        expect.objectContaining({ code: "CATEGORY_NOT_FOUND", status: 422 }),
-      );
+      expect(
+        refusal(() => service.updateItem(userId, "missing-batch", itemId, edit())),
+      ).toEqual({
+        code: "BATCH_NOT_FOUND",
+        status: 404,
+        message: "导入批次不存在",
+      });
+      expect(
+        refusal(() => service.updateItem(otherUserId, batchId, itemId, edit())),
+      ).toEqual({
+        code: "BATCH_NOT_FOUND",
+        status: 404,
+        message: "导入批次不存在",
+      });
+      expect(
+        refusal(() => service.updateItem(userId, other.batchId, itemId, edit())),
+      ).toEqual({
+        code: "ITEM_NOT_FOUND",
+        status: 404,
+        message: "导入记录不存在",
+      });
+      expect(
+        refusal(() => service.updateItem(userId, batchId, itemId, edit({ categoryId: "missing" }))),
+      ).toEqual({
+        code: "CATEGORY_NOT_FOUND",
+        status: 422,
+        message: "所选分类不存在",
+      });
+      expect(
+        refusal(() =>
+          service.updateItem(userId, batchId, itemId, edit({ categoryId: "foreign-food" })),
+        ),
+      ).toEqual({
+        code: "CATEGORY_NOT_FOUND",
+        status: 422,
+        message: "所选分类不存在",
+      });
 
       database.db
         .update(importItems)
         .set({ normalizedData: { amount: "12.00" } })
         .where(eq(importItems.id, itemId))
         .run();
-      expect(() =>
-        service.updateItem(userId, batchId, itemId, edit()),
-      ).toThrowError(
-        expect.objectContaining({ code: "INVALID_STAGED_DATA", status: 409 }),
-      );
+      expect(
+        refusal(() => service.updateItem(userId, batchId, itemId, edit())),
+      ).toEqual({
+        code: "INVALID_STAGED_DATA",
+        status: 409,
+        message: "暂存数据已损坏",
+      });
+    });
+
+    it("treats a staged row whose currency is not a three-letter code as corrupted", async () => {
+      const { batchId, items } = await stage([
+        validRow("ALI-STORED-CUR", "2026-07-15 12:00:00", "Cedar Coffee", "12.00"),
+      ]);
+      const itemId = items[0]!.id;
+      const storeCurrency = (currency: string) =>
+        database.db
+          .update(importItems)
+          .set({
+            normalizedData: {
+              ...(items[0]!.normalizedData as Record<string, unknown>),
+              currency,
+            },
+          })
+          .where(eq(importItems.id, itemId))
+          .run();
+
+      for (const currency of ["1CNY", "CNYD", "cny", "CN"]) {
+        storeCurrency(currency);
+        expect(refusal(() => service.updateItem(userId, batchId, itemId, edit()))).toEqual({
+          code: "INVALID_STAGED_DATA",
+          status: 409,
+          message: "暂存数据已损坏",
+        });
+      }
+
+      storeCurrency("USD");
+      expect(
+        service.updateItem(userId, batchId, itemId, edit()).normalizedData,
+      ).toMatchObject({ currency: "CNY", amountMinor: 1_200 });
     });
 
     it("refuses edits after the batch is confirmed", async () => {
@@ -285,11 +363,13 @@ describe("import review", () => {
       ]);
       service.confirm(userId, batchId);
 
-      expect(() =>
-        service.updateItem(userId, batchId, items[0]!.id, edit()),
-      ).toThrowError(
-        expect.objectContaining({ code: "BATCH_NOT_EDITABLE", status: 409 }),
-      );
+      expect(
+        refusal(() => service.updateItem(userId, batchId, items[0]!.id, edit())),
+      ).toEqual({
+        code: "BATCH_NOT_EDITABLE",
+        status: 409,
+        message: "导入批次已不可编辑",
+      });
     });
 
     it("reassesses duplicates against the edited facts", async () => {
@@ -321,10 +401,10 @@ describe("import review", () => {
         duplicateTransactionId: "existing-exact",
         duplicateAssessmentDigest: null,
         decision: "skip",
-        warnings: [
-          { code: "DUPLICATE_MATCH", message: "Identical platform transaction ID" },
-        ],
       });
+      expect(shownWarnings(exact.warnings)).toEqual([
+        ["DUPLICATE_MATCH", "平台交易号完全相同"],
+      ]);
 
       const possibleEdit = edit({
         amount: "25.00",
@@ -338,14 +418,10 @@ describe("import review", () => {
         duplicateTransactionId: "existing-near",
         duplicateAssessmentDigest: expect.stringMatching(/^[a-f0-9]{64}$/u),
         decision: "pending",
-        warnings: [
-          {
-            code: "DUPLICATE_MATCH",
-            message:
-              "Same amount and merchant; transaction times differ by at most 5 minutes",
-          },
-        ],
       });
+      expect(shownWarnings(possible.warnings)).toEqual([
+        ["DUPLICATE_MATCH", "金额和商户相同，交易时间相差不超过 5 分钟"],
+      ]);
       expect(
         service.updateItem(userId, batchId, itemId, {
           ...possibleEdit,
@@ -425,11 +501,13 @@ describe("import review", () => {
       const itemId = items[0]!.id;
 
       for (const decision of ["import", "import_anyway"] as const) {
-        expect(() =>
-          service.setItemDecision(userId, batchId, itemId, decision),
-        ).toThrowError(
-          expect.objectContaining({ code: "ITEM_HAS_ERRORS", status: 422 }),
-        );
+        expect(
+          refusal(() => service.setItemDecision(userId, batchId, itemId, decision)),
+        ).toEqual({
+          code: "ITEM_HAS_ERRORS",
+          status: 422,
+          message: "请先修正有误的字段",
+        });
       }
       expect(service.setItemDecision(userId, batchId, itemId, "skip")).toBe("skip");
       expect(service.getNextUnresolvedError(userId, batchId)).toBeNull();
@@ -441,22 +519,36 @@ describe("import review", () => {
       ]);
       const itemId = items[0]!.id;
 
-      expect(() =>
-        service.setItemDecision(userId, batchId, "missing-item", "skip"),
-      ).toThrowError(expect.objectContaining({ code: "ITEM_NOT_FOUND", status: 404 }));
-      expect(() =>
-        service.setItemDecision(userId, "missing-batch", itemId, "skip"),
-      ).toThrowError(expect.objectContaining({ code: "ITEM_NOT_FOUND", status: 404 }));
-      expect(() =>
-        service.setItemDecision(otherUserId, batchId, itemId, "skip"),
-      ).toThrowError(expect.objectContaining({ code: "ITEM_NOT_FOUND", status: 404 }));
+      expect(
+        refusal(() => service.setItemDecision(userId, batchId, "missing-item", "skip")),
+      ).toEqual({
+        code: "ITEM_NOT_FOUND",
+        status: 404,
+        message: "导入记录不存在",
+      });
+      expect(
+        refusal(() => service.setItemDecision(userId, "missing-batch", itemId, "skip")),
+      ).toEqual({
+        code: "ITEM_NOT_FOUND",
+        status: 404,
+        message: "导入记录不存在",
+      });
+      expect(
+        refusal(() => service.setItemDecision(otherUserId, batchId, itemId, "skip")),
+      ).toEqual({
+        code: "ITEM_NOT_FOUND",
+        status: 404,
+        message: "导入记录不存在",
+      });
 
       service.confirm(userId, batchId);
-      expect(() =>
-        service.setItemDecision(userId, batchId, itemId, "skip"),
-      ).toThrowError(
-        expect.objectContaining({ code: "BATCH_NOT_EDITABLE", status: 409 }),
-      );
+      expect(
+        refusal(() => service.setItemDecision(userId, batchId, itemId, "skip")),
+      ).toEqual({
+        code: "BATCH_NOT_EDITABLE",
+        status: 409,
+        message: "导入批次已不可编辑",
+      });
     });
   });
 
@@ -563,9 +655,13 @@ describe("import review", () => {
         validRow("ALI-PRIVATE", "2026-07-16 09:00:00", "Cedar Coffee", "18.00"),
       ]);
 
-      expect(() => service.getReview(otherUserId, batchId)).toThrowError(
-        expect.objectContaining({ code: "BATCH_NOT_FOUND", status: 404 }),
-      );
+      expect(
+        refusal(() => service.getReview(otherUserId, batchId)),
+      ).toEqual({
+        code: "BATCH_NOT_FOUND",
+        status: 404,
+        message: "导入批次不存在",
+      });
     });
   });
 
@@ -721,6 +817,37 @@ describe("import review", () => {
         item: { id: items[2]!.id, rowNumber: 5 },
       });
       expect(service.getNextUnresolvedDuplicate(otherUserId, batchId)).toBeNull();
+    });
+
+    it("finds the matched row named by a legacy warning that has no matched IDs", async () => {
+      insertTransaction("existing-legacy", {
+        source: "manual",
+        amountMinor: 2_500,
+        merchantName: "Maple Bookshop",
+        transactionTime: "2026-07-16T03:00:00.000Z",
+      });
+      const { batchId, items } = await stage([
+        validRow("ALI-L-DUP", "2026-07-16 11:03:00", "Maple Bookshop", "25.00"),
+        ...Array.from({ length: 9 }, (_, index) =>
+          validRow(`ALI-L-${index}`, `2026-07-17 0${index}:00:00`, `Shop ${index}`, "10.00"),
+        ),
+      ]);
+      const legacyWarning = (message: string) =>
+        database.db
+          .update(importItems)
+          .set({ warnings: [{ code: "DUPLICATE_MATCH", message }] })
+          .where(eq(importItems.id, items[0]!.id))
+          .run();
+      const matchedRow = () =>
+        service.getNextUnresolvedDuplicate(userId, batchId)?.matchedItem?.rowNumber ?? null;
+
+      legacyWarning("可能与本批次第 12 行是同一笔交易");
+      expect(matchedRow()).toBe(12);
+      legacyWarning("May match batch row 7 as the same transaction");
+      expect(matchedRow()).toBe(7);
+      legacyWarning("Possible duplicate");
+      expect(matchedRow()).toBeNull();
+      expect(service.getNextUnresolvedDuplicate(userId, batchId)?.item.id).toBe(items[0]!.id);
     });
   });
 });

@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { createDatabase } from "@/db/client";
 import { categories, transactions, users } from "@/db/schema";
+import { localizeServerMessage } from "@/lib/i18n/server-messages";
 import type {
   AiCategorizationProvider,
   AiCategorizationRuntime,
@@ -15,7 +16,7 @@ import type {
   AiCategoryResult,
 } from "@/services/ai-categorization-service";
 import { createLocalFileStorage } from "@/services/file-storage-service";
-import { createImportService } from "@/services/import-service";
+import { createImportService, ImportServiceError } from "@/services/import-service";
 import type { NormalizedImportTransaction } from "@/services/import-service/types";
 
 const userId = "ai-user";
@@ -94,6 +95,30 @@ function row(id: string, merchant: string, hour: number, item = "Default item") 
 
 const fingerprintA = "a".repeat(64);
 const fingerprintB = "b".repeat(64);
+function localized(error: unknown) {
+  expect(error).toBeInstanceOf(ImportServiceError);
+  const { code, status, message } = error as ImportServiceError;
+  return { code, status, message: localizeServerMessage(message, "zh") };
+}
+
+function refusal(action: () => unknown) {
+  try {
+    action();
+  } catch (error) {
+    return localized(error);
+  }
+  throw new Error("expected the action to be refused");
+}
+
+async function rejection(action: Promise<unknown>) {
+  return localized(
+    await action.then(
+      () => new Error("expected a rejection"),
+      (error: unknown) => error,
+    ),
+  );
+}
+
 
 describe("import AI category suggestions", () => {
   let database: ReturnType<typeof createDatabase>;
@@ -449,13 +474,21 @@ describe("import AI category suggestions", () => {
     it("refuses unknown and finished batches", async () => {
       const batchId = await stage([row("ALI-DONE", "Lumora Shop", 9)]);
 
-      await expect(
-        service.classifyWithAi(otherUserId, batchId),
-      ).rejects.toMatchObject({ code: "BATCH_NOT_FOUND", status: 404 });
+      expect(
+        await rejection(service.classifyWithAi(otherUserId, batchId)),
+      ).toEqual({
+        code: "BATCH_NOT_FOUND",
+        status: 404,
+        message: "导入批次不存在",
+      });
       service.confirm(userId, batchId);
-      await expect(
-        service.classifyWithAi(userId, batchId),
-      ).rejects.toMatchObject({ code: "BATCH_NOT_EDITABLE", status: 409 });
+      expect(
+        await rejection(service.classifyWithAi(userId, batchId)),
+      ).toEqual({
+        code: "BATCH_NOT_EDITABLE",
+        status: 409,
+        message: "导入批次已不可编辑",
+      });
     });
   });
 
@@ -478,30 +511,44 @@ describe("import AI category suggestions", () => {
           staged(batchId, merchant).id,
         );
 
-      expect(adopt("Lumora Shop")).toThrowError(
-        expect.objectContaining({ code: "AI_SUGGESTION_NOT_AVAILABLE", status: 409 }),
-      );
+      expect(refusal(adopt("Lumora Shop"))).toEqual({
+        code: "AI_SUGGESTION_NOT_AVAILABLE",
+        status: 409,
+        message: "这笔交易没有可采用的 AI 分类建议",
+      });
       expect(staged(batchId, "Mystery Shop").data.categorySuggestion).toMatchObject({
         categoryId: null,
         status: "needs_review",
       });
-      expect(adopt("Mystery Shop")).toThrowError(
-        expect.objectContaining({ code: "AI_SUGGESTION_NOT_AVAILABLE", status: 409 }),
-      );
+      expect(refusal(adopt("Mystery Shop"))).toEqual({
+        code: "AI_SUGGESTION_NOT_AVAILABLE",
+        status: 409,
+        message: "这笔交易没有可采用的 AI 分类建议",
+      });
       const staleId = staged(batchId, "Stale Shop").id;
 
       useProvider({}, fingerprintB);
-      expect(() =>
-        service.adoptAiCategorySuggestion(userId, batchId, staleId),
-      ).toThrowError(
-        expect.objectContaining({ code: "AI_SUGGESTION_STALE", status: 409 }),
-      );
-      expect(() =>
-        service.adoptAiCategorySuggestion(userId, batchId, "missing-item"),
-      ).toThrowError(expect.objectContaining({ code: "ITEM_NOT_FOUND", status: 404 }));
-      expect(() =>
-        service.adoptAiCategorySuggestion(otherUserId, batchId, staleId),
-      ).toThrowError(expect.objectContaining({ code: "BATCH_NOT_FOUND", status: 404 }));
+      expect(
+        refusal(() => service.adoptAiCategorySuggestion(userId, batchId, staleId)),
+      ).toEqual({
+        code: "AI_SUGGESTION_STALE",
+        status: 409,
+        message: "交易内容已变化，请重新获取 AI 分类建议",
+      });
+      expect(
+        refusal(() => service.adoptAiCategorySuggestion(userId, batchId, "missing-item")),
+      ).toEqual({
+        code: "ITEM_NOT_FOUND",
+        status: 404,
+        message: "导入记录不存在",
+      });
+      expect(
+        refusal(() => service.adoptAiCategorySuggestion(otherUserId, batchId, staleId)),
+      ).toEqual({
+        code: "BATCH_NOT_FOUND",
+        status: 404,
+        message: "导入批次不存在",
+      });
     });
   });
 
@@ -533,9 +580,13 @@ describe("import AI category suggestions", () => {
         categoryName: "Food",
         categorySuggestion: undefined,
       });
-      expect(() => service.confirm(userId, batchId)).toThrowError(
-        expect.objectContaining({ code: "CATEGORY_NOT_FOUND", status: 409 }),
-      );
+      expect(
+        refusal(() => service.confirm(userId, batchId)),
+      ).toEqual({
+        code: "CATEGORY_NOT_FOUND",
+        status: 409,
+        message: "缺少「Other」分类，无法让旧的 AI 建议失效",
+      });
 
       database.db
         .update(categories)

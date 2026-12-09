@@ -60,6 +60,22 @@ function cafeRow(id: string, overrides: { time?: string; amount?: string; type?:
 function digest(value: string) {
   return createHash("sha256").update(value).digest("hex");
 }
+function localized(error: unknown) {
+  expect(error).toBeInstanceOf(ImportServiceError);
+  const { code, status, message } = error as ImportServiceError;
+  return { code, status, message: localizeServerMessage(message, "zh") };
+}
+
+function refusal(action: () => unknown) {
+  try {
+    action();
+  } catch (error) {
+    return localized(error);
+  }
+  throw new Error("expected the action to be refused");
+}
+
+
 
 describe("Alipay bill enrichment", () => {
   let database: ReturnType<typeof createDatabase>;
@@ -239,13 +255,7 @@ describe("Alipay bill enrichment", () => {
   }
 
   function confirmError(batchId: string) {
-    try {
-      service.confirm(userId, batchId);
-    } catch (error) {
-      expect(error).toBeInstanceOf(ImportServiceError);
-      return error as ImportServiceError;
-    }
-    throw new Error("expected confirm to fail");
+    return refusal(() => service.confirm(userId, batchId));
   }
 
   function evidenceRows() {
@@ -403,6 +413,11 @@ describe("Alipay bill enrichment", () => {
 
       const { items } = await stage([cafeRow("ALI-POSTED")]);
 
+      expect(items[0]).toMatchObject({
+        duplicateStatus: "unique",
+        duplicateTransactionId: null,
+        warnings: [],
+      });
       expect(items[0]!.enrichmentData).toMatchObject({
         status: "ready",
         targetKind: "transaction",
@@ -701,27 +716,25 @@ describe("Alipay bill enrichment", () => {
         service.updateItem(userId, batchId, itemId, edit({ decision: "skip" })).decision,
       ).toBe("skip");
 
-      expect(
-        service.updateItem(
-          userId,
-          batchId,
-          itemId,
-          edit({ transactionTime: "2026-07-15T08:01:00.000Z" }),
-        ),
-      ).toMatchObject({
+      const ambiguous = service.updateItem(
+        userId,
+        batchId,
+        itemId,
+        edit({ transactionTime: "2026-07-15T08:01:00.000Z" }),
+      );
+      expect(ambiguous).toMatchObject({
         decision: "pending",
         duplicateStatus: "possible_duplicate",
         duplicateTransactionId: null,
         duplicateAssessmentDigest: null,
-        warnings: [
-          {
-            code: "DUPLICATE_MATCH",
-            message:
-              "Multiple notification targets share the amount and time window; automatic enrichment is unavailable",
-          },
-        ],
         enrichmentData: { status: "ambiguous" },
       });
+      expect(
+        ambiguous.warnings.map((warning) => [
+          warning.code,
+          localizeServerMessage(warning.message, "zh"),
+        ]),
+      ).toEqual([["DUPLICATE_MATCH", "同一金额和时间段内有多条通知记录，无法自动补全"]]);
     });
 
     it("keeps an edited row pending while its enrichment has a conflict", async () => {
@@ -802,31 +815,44 @@ describe("Alipay bill enrichment", () => {
       ]);
 
       for (const item of items) {
-        expect(() =>
-          service.setEnrichmentResolution(userId, batchId, item.id, {
-            merchantName: "use_bill",
-          }),
-        ).toThrowError(
-          expect.objectContaining({
-            code: "ITEM_NOT_ENRICHMENT_CONFLICT",
-            status: 409,
-          }),
-        );
+        expect(
+          refusal(() =>
+            service.setEnrichmentResolution(userId, batchId, item.id, {
+              merchantName: "use_bill",
+            }),
+          ),
+        ).toEqual({
+          code: "ITEM_NOT_ENRICHMENT_CONFLICT",
+          status: 409,
+          message: "该记录没有需要处理的补全冲突",
+        });
       }
-      expect(() =>
-        service.setEnrichmentResolution(userId, batchId, "missing-item", {}),
-      ).toThrowError(expect.objectContaining({ code: "ITEM_NOT_FOUND", status: 404 }));
-      expect(() =>
-        service.setEnrichmentResolution(otherUserId, batchId, items[0]!.id, {}),
-      ).toThrowError(expect.objectContaining({ code: "ITEM_NOT_FOUND", status: 404 }));
+      expect(
+        refusal(() => service.setEnrichmentResolution(userId, batchId, "missing-item", {})),
+      ).toEqual({
+        code: "ITEM_NOT_FOUND",
+        status: 404,
+        message: "导入记录不存在",
+      });
+      expect(
+        refusal(() =>
+          service.setEnrichmentResolution(otherUserId, batchId, items[0]!.id, {}),
+        ),
+      ).toEqual({
+        code: "ITEM_NOT_FOUND",
+        status: 404,
+        message: "导入记录不存在",
+      });
 
       service.setItemDecision(userId, batchId, items[1]!.id, "skip");
       service.confirm(userId, batchId);
-      expect(() =>
-        service.setEnrichmentResolution(userId, batchId, items[0]!.id, {}),
-      ).toThrowError(
-        expect.objectContaining({ code: "BATCH_NOT_EDITABLE", status: 409 }),
-      );
+      expect(
+        refusal(() => service.setEnrichmentResolution(userId, batchId, items[0]!.id, {})),
+      ).toEqual({
+        code: "BATCH_NOT_EDITABLE",
+        status: 409,
+        message: "导入批次已不可编辑",
+      });
     });
   });
 
@@ -954,9 +980,10 @@ describe("Alipay bill enrichment", () => {
         })
         .run();
 
-      expect(confirmError(batchId)).toMatchObject({
+      expect(confirmError(batchId)).toEqual({
         code: "ENRICHMENT_NEEDS_REVIEW",
         status: 409,
+        message: "通知候选的重复状态已变化，请重新核对",
       });
       expect(database.db.select().from(transactions).all()).toHaveLength(1);
       expect(evidenceRows()).toEqual([]);
@@ -990,9 +1017,10 @@ describe("Alipay bill enrichment", () => {
         })
         .run();
 
-      expect(confirmError(batchId)).toMatchObject({
+      expect(confirmError(batchId)).toEqual({
         code: "ENRICHMENT_NEEDS_REVIEW",
         status: 409,
+        message: "通知候选的重复状态已变化，请重新核对",
       });
       expect(
         database.db
@@ -1071,9 +1099,10 @@ describe("Alipay bill enrichment", () => {
           .set({ ...transaction, ...change })
           .where(eq(transactions.id, transactionId))
           .run();
-        expect(confirmError(batchId)).toMatchObject({
+        expect(confirmError(batchId)).toEqual({
           code: "ENRICHMENT_TARGET_CHANGED",
           status: 409,
+          message: "待补全的交易已变化，请重新核对",
         });
       }
       expect(evidenceRows()).toEqual([]);
@@ -1111,9 +1140,10 @@ describe("Alipay bill enrichment", () => {
         })
         .run();
 
-      expect(confirmError(batchId)).toMatchObject({
+      expect(confirmError(batchId)).toEqual({
         code: "ENRICHMENT_TARGET_CHANGED",
         status: 409,
+        message: "待补全交易的版本或重复状态已变化，请重新核对",
       });
       expect(
         database.db

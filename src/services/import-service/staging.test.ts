@@ -16,9 +16,11 @@ import {
   users,
 } from "@/db/schema";
 import { createTransactionFingerprint } from "@/lib/fingerprint";
+import { localizeServerMessage } from "@/lib/i18n/server-messages";
 import { createLocalFileStorage } from "@/services/file-storage-service";
 import {
   createImportService,
+  fieldMappingSchema,
   ImportServiceError,
 } from "@/services/import-service";
 
@@ -35,6 +37,22 @@ function alipayCsv(rows: string[]) {
 function csvFile(content: BlobPart, name = "statement.csv") {
   return new File([content], name, { type: "text/csv" });
 }
+function localized(error: unknown) {
+  expect(error).toBeInstanceOf(ImportServiceError);
+  const { code, status, message } = error as ImportServiceError;
+  return { code, status, message: localizeServerMessage(message, "zh") };
+}
+
+
+async function rejection(action: Promise<unknown>) {
+  return localized(
+    await action.then(
+      () => new Error("expected a rejection"),
+      (error: unknown) => error,
+    ),
+  );
+}
+
 
 describe("import staging", () => {
   let database: ReturnType<typeof createDatabase>;
@@ -129,10 +147,12 @@ describe("import staging", () => {
       .filter((file) => file.deletedAt === null);
   }
 
-  async function expectUploadRejected(file: File, code: string) {
-    const error = await service.upload(userId, file).catch((caught) => caught);
-    expect(error).toBeInstanceOf(ImportServiceError);
-    expect(error).toMatchObject({ code, status: 422 });
+  async function expectUploadRejected(file: File, code: string, message: string) {
+    expect(await rejection(service.upload(userId, file))).toEqual({
+      code,
+      status: 422,
+      message,
+    });
     expect(batchRows()).toEqual([]);
     expect(liveFiles()).toEqual([]);
   }
@@ -187,7 +207,11 @@ describe("import staging", () => {
     });
 
     it("rejects a statement without data rows and removes the stored file", async () => {
-      await expectUploadRejected(csvFile(alipayCsv([])), "NO_DATA_ROWS");
+      await expectUploadRejected(
+        csvFile(alipayCsv([])),
+        "NO_DATA_ROWS",
+        "没有找到可导入的数据行",
+      );
     });
 
     it("rejects a statement with more than 10,000 rows", async () => {
@@ -197,21 +221,28 @@ describe("import staging", () => {
           `ALI-MAX-${index},2026-07-15 12:30:00,Shop,Item,1.00,Unknown,Transaction successful,Alipay balance`,
       );
 
-      await expectUploadRejected(csvFile(alipayCsv(rows)), "TOO_MANY_ROWS");
+      await expectUploadRejected(
+        csvFile(alipayCsv(rows)),
+        "TOO_MANY_ROWS",
+        "单次最多导入 10,000 行",
+      );
     }, 30_000);
 
     it("reports undecodable bytes, malformed CSV and missing headers as 422 import errors", async () => {
       await expectUploadRejected(
         csvFile(new Uint8Array([0x61, 0x2c, 0xff, 0x0a])),
         "UNSUPPORTED_ENCODING",
+        "无法识别 CSV 编码，请使用 UTF-8 或 GB18030",
       );
       await expectUploadRejected(
         csvFile('Transaction time,Amount\n"2026-07-15,12.00\n'),
         "INVALID_CSV",
+        "CSV 第 2 行格式不正确",
       );
       await expectUploadRejected(
         csvFile("just one column\nanother line\n"),
         "NO_SUPPORTED_HEADER",
+        "无法识别表头，请检查文件是否包含交易明细",
       );
     });
   });
@@ -312,12 +343,12 @@ describe("import staging", () => {
         ["duplicate", "skip"],
         ["unique", "import"],
       ]);
-      expect(items[1]!.warnings).toEqual([
-        {
-          code: "DUPLICATE_MATCH",
-          message: "Identical to an earlier record in this batch",
-        },
-      ]);
+      expect(
+        items[1]!.warnings.map((warning) => [
+          warning.code,
+          localizeServerMessage(warning.message, "zh"),
+        ]),
+      ).toEqual([["DUPLICATE_MATCH", "与本批次前面的记录完全相同"]]);
     });
 
     it("marks an identical row without a platform transaction ID in the same file as a duplicate", async () => {
@@ -344,9 +375,9 @@ describe("import staging", () => {
       ]);
     });
 
-    it("stores every row of a file larger than one insert chunk", async () => {
+    it.each([200, 205])("stores every row of a %i-row file split into insert chunks", async (rowCount) => {
       const rows = Array.from(
-        { length: 205 },
+        { length: rowCount },
         (_, index) =>
           `ALI-CHUNK-${index},2026-07-15 12:30:00,Shop,Item,1.00,Unknown,Transaction successful,Alipay balance`,
       );
@@ -360,7 +391,7 @@ describe("import staging", () => {
         .map((item) => item.rowNumber)
         .sort((left, right) => left - right);
       expect(stored).toEqual(
-        Array.from({ length: 205 }, (_, index) => index + 3),
+        Array.from({ length: rowCount }, (_, index) => index + 3),
       );
     });
   });
@@ -431,9 +462,12 @@ describe("import staging", () => {
       });
       service.confirm(userId, staged.batchId);
 
-      await expect(remap).rejects.toMatchObject({
+      expect(
+        await rejection(remap),
+      ).toEqual({
         code: "BATCH_CHANGED",
         status: 409,
+        message: "导入批次状态已变化，请刷新后重试",
       });
       expect(
         database.db
@@ -451,9 +485,13 @@ describe("import staging", () => {
     });
 
     it("rejects an unknown batch, a non-generic batch, a finished batch and unknown headers", async () => {
-      await expect(
-        service.updateMapping(userId, "missing-batch", mapping),
-      ).rejects.toMatchObject({ code: "BATCH_NOT_FOUND", status: 404 });
+      expect(
+        await rejection(service.updateMapping(userId, "missing-batch", mapping)),
+      ).toEqual({
+        code: "BATCH_NOT_FOUND",
+        status: 404,
+        message: "导入批次不存在",
+      });
 
       const alipay = await service.upload(
         userId,
@@ -463,26 +501,44 @@ describe("import staging", () => {
           ]),
         ),
       );
-      await expect(
-        service.updateMapping(userId, alipay.batchId, {}),
-      ).rejects.toMatchObject({ code: "BATCH_NOT_EDITABLE", status: 409 });
+      expect(
+        await rejection(service.updateMapping(userId, alipay.batchId, {})),
+      ).toEqual({
+        code: "BATCH_NOT_EDITABLE",
+        status: 409,
+        message: "该批次不能修改字段映射",
+      });
 
       const generic = await service.upload(userId, csvFile(genericCsv, "generic.csv"));
-      await expect(
-        service.updateMapping("someone-else", generic.batchId, mapping),
-      ).rejects.toMatchObject({ code: "BATCH_NOT_FOUND", status: 404 });
-      await expect(
-        service.updateMapping(userId, generic.batchId, {
-          ...mapping,
-          amount: "Missing header",
-        }),
-      ).rejects.toMatchObject({ code: "INVALID_MAPPING", status: 422 });
+      expect(
+        await rejection(service.updateMapping("someone-else", generic.batchId, mapping)),
+      ).toEqual({
+        code: "BATCH_NOT_FOUND",
+        status: 404,
+        message: "导入批次不存在",
+      });
+      expect(
+        await rejection(
+          service.updateMapping(userId, generic.batchId, {
+            ...mapping,
+            amount: "Missing header",
+          }),
+        ),
+      ).toEqual({
+        code: "INVALID_MAPPING",
+        status: 422,
+        message: "字段映射包含未知表头",
+      });
 
       await service.updateMapping(userId, generic.batchId, mapping);
       service.confirm(userId, generic.batchId);
-      await expect(
-        service.updateMapping(userId, generic.batchId, mapping),
-      ).rejects.toMatchObject({ code: "BATCH_NOT_EDITABLE", status: 409 });
+      expect(
+        await rejection(service.updateMapping(userId, generic.batchId, mapping)),
+      ).toEqual({
+        code: "BATCH_NOT_EDITABLE",
+        status: 409,
+        message: "该批次不能修改字段映射",
+      });
       expect(
         database.db
           .select({ status: importBatches.status })
@@ -495,6 +551,17 @@ describe("import staging", () => {
           )
           .get(),
       ).toEqual({ status: "completed" });
+    });
+
+    it("accepts mapped headers of 1 to 160 characters after trimming", () => {
+      const header160 = "H".repeat(160);
+
+      expect(
+        fieldMappingSchema.parse({ amount: "  Amount  ", merchantName: header160 }),
+      ).toEqual({ amount: "Amount", merchantName: header160 });
+      for (const header of ["", "   ", "H".repeat(161)]) {
+        expect(fieldMappingSchema.safeParse({ amount: header }).success).toBe(false);
+      }
     });
   });
 });
