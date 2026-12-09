@@ -1,0 +1,611 @@
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+
+import { eq, isNotNull } from "drizzle-orm";
+import { migrate } from "drizzle-orm/better-sqlite3/migrator";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+
+import { createDatabase } from "@/db/client";
+import {
+  categories,
+  importBatches,
+  importItems,
+  postingConfirmations,
+  transactionRevisions,
+  transactions,
+  users,
+} from "@/db/schema";
+import { createTransactionFingerprint } from "@/lib/fingerprint";
+import { localizeServerMessage } from "@/lib/i18n/server-messages";
+import { createLocalFileStorage } from "@/services/file-storage-service";
+import {
+  createImportService,
+  ImportServiceError,
+} from "@/services/import-service";
+
+const userId = "posting-user";
+const otherUserId = "other-posting-user";
+
+function alipayCsv(rows: string[]) {
+  return [
+    "Alipay transaction details",
+    "Alipay transaction ID,Transaction creation time,Counterparty,Item name,Amount (CNY),Income/Expense,Transaction status,Payment method",
+    ...rows,
+  ].join("\n");
+}
+
+function validRow(id: string, time: string, merchant: string, amount: string) {
+  return `${id},${time},${merchant},Item,${amount},Expense,Transaction successful,Alipay balance`;
+}
+
+describe("import posting confirmation", () => {
+  let database: ReturnType<typeof createDatabase>;
+  let storageRoot: string;
+  let service: ReturnType<typeof createImportService>;
+
+  beforeEach(async () => {
+    database = createDatabase(":memory:");
+    migrate(database.db, {
+      migrationsFolder: path.resolve(process.cwd(), "drizzle"),
+    });
+    const now = "2026-07-15T00:00:00.000Z";
+    database.db
+      .insert(users)
+      .values(
+        [userId, otherUserId].map((id) => ({
+          id,
+          email: `${id}@example.com`,
+          passwordHash: "test",
+          displayName: id,
+          timezone: "Asia/Shanghai",
+          createdAt: now,
+          updatedAt: now,
+        })),
+      )
+      .run();
+    database.db
+      .insert(categories)
+      .values([
+        { id: "food", userId, name: "Food", kind: "expense", isSystem: true, sortOrder: 0, createdAt: now, updatedAt: now },
+        { id: "other", userId, name: "Other", kind: "both", isSystem: true, sortOrder: 1, createdAt: now, updatedAt: now },
+        { id: "hobby", userId, name: "Hobby", kind: "expense", isSystem: false, sortOrder: 2, createdAt: now, updatedAt: now },
+      ])
+      .run();
+    storageRoot = await mkdtemp(path.join(tmpdir(), "zowl-posting-"));
+    process.env.FILE_STORAGE_ROOT = storageRoot;
+    service = createImportService(
+      database.db,
+      createLocalFileStorage(database.db),
+    );
+  });
+
+  afterEach(async () => {
+    database.sqlite.close();
+    await rm(storageRoot, { recursive: true, force: true });
+    delete process.env.FILE_STORAGE_ROOT;
+  });
+
+  async function stage(rows: string[]) {
+    const staged = await service.upload(
+      userId,
+      new File([alipayCsv(rows)], "statement.csv", { type: "text/csv" }),
+    );
+    const items = service.getReview(userId, staged.batchId).items;
+    return { batchId: staged.batchId, items };
+  }
+
+  function insertTransaction(
+    id: string,
+    facts: {
+      source: "alipay" | "wechat" | "manual";
+      amountMinor: number;
+      merchantName: string | null;
+      transactionTime: string;
+      platformTransactionId?: string;
+    },
+  ) {
+    const fingerprintInput = {
+      source: facts.source,
+      type: "expense" as const,
+      amountMinor: facts.amountMinor,
+      currency: "CNY",
+      merchantName: facts.merchantName,
+      transactionTime: facts.transactionTime,
+    };
+    database.db
+      .insert(transactions)
+      .values({
+        id,
+        userId,
+        ...fingerprintInput,
+        platformTransactionId: facts.platformTransactionId ?? null,
+        categoryId: "food",
+        createdAt: facts.transactionTime,
+        updatedAt: facts.transactionTime,
+        fingerprint: createTransactionFingerprint(fingerprintInput),
+        duplicateStatus: "unique",
+        needsReview: false,
+      })
+      .run();
+  }
+
+  function batchRow(batchId: string) {
+    return database.db
+      .select()
+      .from(importBatches)
+      .where(eq(importBatches.id, batchId))
+      .get()!;
+  }
+
+  function importedTransactions() {
+    return database.db
+      .select()
+      .from(transactions)
+      .where(isNotNull(transactions.importBatchId))
+      .all();
+  }
+
+  function confirmError(batchId: string, owner = userId) {
+    try {
+      service.confirm(owner, batchId);
+    } catch (error) {
+      expect(error).toBeInstanceOf(ImportServiceError);
+      return error as ImportServiceError;
+    }
+    throw new Error("expected confirm to fail");
+  }
+
+  describe("posting", () => {
+    it("posts approved rows with file provenance and completes the batch", async () => {
+      const { batchId, items } = await stage([
+        validRow("ALI-POST-1", "2026-07-16 09:00:00", "Cedar Coffee", "18.00"),
+        "ALI-POST-2,2026-07-16 10:00:00,Maple Bookshop,Notebook,25.50,Expense,Paid,Credit card",
+      ]);
+      const { fileId } = batchRow(batchId);
+
+      const review = service.confirm(userId, batchId);
+
+      expect(review.batch).toMatchObject({
+        status: "completed",
+        completedAt: expect.any(String),
+        importedCount: 2,
+        createdCount: 2,
+        duplicateCount: 0,
+        skippedCount: 0,
+        failedCount: 0,
+      });
+      expect(batchRow(batchId)).toMatchObject({
+        status: "completed",
+        createdCount: 2,
+        confirmationVersion: 1,
+      });
+      const posted = database.db
+        .select()
+        .from(transactions)
+        .where(eq(transactions.platformTransactionId, "ALI-POST-2"))
+        .get()!;
+      expect(posted).toMatchObject({
+        userId,
+        type: "expense",
+        amountMinor: 2_550,
+        currency: "CNY",
+        merchantName: "Maple Bookshop",
+        description: "Notebook",
+        categoryId: "other",
+        transactionTime: "2026-07-16T02:00:00.000Z",
+        paymentMethod: "Credit card",
+        source: "alipay",
+        status: "Paid",
+        originalFileId: fileId,
+        importBatchId: batchId,
+        duplicateStatus: "unique",
+        revisionNumber: 1,
+      });
+      expect(
+        database.db
+          .select()
+          .from(transactionRevisions)
+          .where(eq(transactionRevisions.transactionId, posted.id))
+          .get(),
+      ).toMatchObject({
+        kind: "posting",
+        provenanceSnapshot: {
+          kind: "file_import",
+          importItemId: items[1]!.id,
+          batchId,
+          fileId,
+          platform: "alipay",
+          platformTransactionId: "ALI-POST-2",
+          platformStatus: "Paid",
+        },
+      });
+      expect(review.items[1]).toMatchObject({
+        resultCode: "IMPORTED",
+        resultTransactionId: posted.id,
+      });
+      expect(database.db.select().from(postingConfirmations).all()).toEqual([
+        expect.objectContaining({
+          confirmationId: `file-import:${batchId}`,
+          version: 1,
+          status: "completed",
+          postedCount: 2,
+        }),
+      ]);
+    });
+
+    it("counts each confirmation outcome on the completed batch", async () => {
+      insertTransaction("existing-exact", {
+        source: "alipay",
+        amountMinor: 4_200,
+        merchantName: "Harbor Bakery",
+        transactionTime: "2026-07-16T02:00:00.000Z",
+        platformTransactionId: "ALI-MIX-DUP",
+      });
+      insertTransaction("existing-near", {
+        source: "manual",
+        amountMinor: 2_500,
+        merchantName: "Maple Bookshop",
+        transactionTime: "2026-07-16T03:00:00.000Z",
+      });
+      const { batchId, items } = await stage([
+        validRow("ALI-MIX-OK", "2026-07-16 09:00:00", "Cedar Coffee", "18.00"),
+        validRow("ALI-MIX-DUP", "2026-07-16 10:00:00", "Harbor Bakery", "42.00"),
+        validRow("ALI-MIX-NEAR-1", "2026-07-16 11:02:00", "Maple Bookshop", "25.00"),
+        validRow("ALI-MIX-NEAR-2", "2026-07-16 11:04:00", "Maple Bookshop", "25.00"),
+        validRow("ALI-MIX-USER", "2026-07-16 12:00:00", "Pine Diner", "30.00"),
+        `ALI-MIX-BAD,2026-07-16 13:00:00,Broken shop,Item,9.00,Unknown,Transaction successful,Alipay balance`,
+      ]);
+      expect(batchRow(batchId)).toMatchObject({
+        totalCount: 6,
+        validCount: 5,
+        createdCount: 0,
+        enrichedCount: 0,
+        duplicateCount: 3,
+        skippedCount: 1,
+        failedCount: 1,
+      });
+      service.setItemDecision(userId, batchId, items[2]!.id, "skip");
+      service.setItemDecision(userId, batchId, items[3]!.id, "import_anyway");
+      service.setItemDecision(userId, batchId, items[4]!.id, "skip");
+      service.setItemDecision(userId, batchId, items[5]!.id, "skip");
+
+      const review = service.confirm(userId, batchId);
+
+      expect(review.items.map((item) => item.resultCode)).toEqual([
+        "IMPORTED",
+        "SKIPPED_DUPLICATE",
+        "SKIPPED_POSSIBLE_DUPLICATE",
+        "IMPORTED",
+        "SKIPPED_BY_USER",
+        "SKIPPED_INVALID",
+      ]);
+      expect(review.batch).toMatchObject({
+        totalCount: 6,
+        validCount: 5,
+        importedCount: 2,
+        createdCount: 2,
+        enrichedCount: 0,
+        duplicateCount: 2,
+        skippedCount: 1,
+        failedCount: 1,
+      });
+      expect(batchRow(batchId)).toMatchObject({
+        importedCount: 2,
+        duplicateCount: 2,
+        skippedCount: 1,
+        failedCount: 1,
+      });
+    });
+
+    it("completes with no new transactions when every row is skipped", async () => {
+      const { batchId, items } = await stage([
+        validRow("ALI-ALL-SKIP", "2026-07-16 09:00:00", "Cedar Coffee", "18.00"),
+      ]);
+      service.setItemDecision(userId, batchId, items[0]!.id, "skip");
+
+      const review = service.confirm(userId, batchId);
+
+      expect(review.batch).toMatchObject({
+        status: "completed",
+        importedCount: 0,
+        skippedCount: 1,
+      });
+      expect(review.items[0]).toMatchObject({
+        resultCode: "SKIPPED_BY_USER",
+        resultTransactionId: null,
+      });
+      expect(importedTransactions()).toEqual([]);
+    });
+  });
+
+  describe("refusals", () => {
+    it("refuses unknown batches, other users and batches that are not in review", async () => {
+      const { batchId } = await stage([
+        validRow("ALI-REF", "2026-07-16 09:00:00", "Cedar Coffee", "18.00"),
+      ]);
+
+      expect(confirmError("missing-batch")).toMatchObject({
+        code: "BATCH_NOT_FOUND",
+        status: 404,
+      });
+      expect(confirmError(batchId, otherUserId)).toMatchObject({
+        code: "BATCH_NOT_FOUND",
+        status: 404,
+      });
+
+      for (const status of ["parsing", "committing"] as const) {
+        database.db
+          .update(importBatches)
+          .set({ status })
+          .where(eq(importBatches.id, batchId))
+          .run();
+        expect(confirmError(batchId)).toMatchObject({
+          code: "BATCH_NOT_CONFIRMABLE",
+          status: 409,
+        });
+      }
+      expect(importedTransactions()).toEqual([]);
+    });
+
+    it("lists up to three unresolved invalid rows and counts the rest", async () => {
+      const invalid = (id: string, time: string) =>
+        `${id},${time},Broken shop,Item,9.00,Unknown,Transaction successful,Alipay balance`;
+      const { batchId, items } = await stage([
+        `ALI-INV-1,not a time,Broken shop,Item,9.00,Unknown,Transaction successful,Alipay balance`,
+        invalid("ALI-INV-2", "2026-07-16 10:00:00"),
+        invalid("ALI-INV-3", "2026-07-16 11:00:00"),
+        invalid("ALI-INV-4", "2026-07-16 12:00:00"),
+        validRow("ALI-INV-OK", "2026-07-16 13:00:00", "Cedar Coffee", "18.00"),
+      ]);
+
+      const fourRows = confirmError(batchId);
+      expect(fourRows).toMatchObject({
+        code: "UNRESOLVED_INVALID_ITEMS",
+        status: 422,
+      });
+      expect(localizeServerMessage(fourRows.message, "zh")).toBe(
+        "第 3 行：无法判断交易类型，交易时间缺失或格式不正确；第 4 行：无法判断交易类型；第 5 行：无法判断交易类型；另有 1 行。请手动修正或选择跳过",
+      );
+
+      service.setItemDecision(userId, batchId, items[0]!.id, "skip");
+      expect(localizeServerMessage(confirmError(batchId).message, "zh")).toBe(
+        "第 4 行：无法判断交易类型；第 5 行：无法判断交易类型；第 6 行：无法判断交易类型。请手动修正或选择跳过",
+      );
+
+      for (const item of items.slice(1, 4)) {
+        service.setItemDecision(userId, batchId, item.id, "skip");
+      }
+      expect(service.confirm(userId, batchId).batch).toMatchObject({
+        status: "completed",
+        importedCount: 1,
+        failedCount: 4,
+      });
+    });
+
+    it("refuses rows whose enrichment conflict or staged facts were never resolved", async () => {
+      const { batchId, items } = await stage([
+        validRow("ALI-GUARD", "2026-07-16 09:00:00", "Cedar Coffee", "18.00"),
+      ]);
+      const itemId = items[0]!.id;
+
+      database.db
+        .update(importItems)
+        .set({
+          enrichmentData: {
+            status: "conflict",
+            targetKind: "transaction",
+            targetId: "some-transaction",
+            captureId: "some-capture",
+            targetVersion: "some-revision",
+            immutable: {
+              amountMinor: 1_800,
+              currency: "CNY",
+              transactionTime: "2026-07-16T01:00:00.000Z",
+            },
+            current: { merchantName: "Mine", description: null, paymentMethod: null, categoryId: null },
+            proposed: { merchantName: "Cedar Coffee", description: null, paymentMethod: null, categoryId: null },
+            conflicts: ["merchantName"],
+            resolutions: {},
+          },
+        })
+        .where(eq(importItems.id, itemId))
+        .run();
+      expect(confirmError(batchId)).toMatchObject({
+        code: "UNRESOLVED_ENRICHMENT_CONFLICT",
+        status: 409,
+      });
+
+      database.db
+        .update(importItems)
+        .set({
+          enrichmentData: null,
+          normalizedData: {
+            ...(items[0]!.normalizedData as Record<string, unknown>),
+            amountMinor: 0,
+          },
+        })
+        .where(eq(importItems.id, itemId))
+        .run();
+      expect(confirmError(batchId)).toMatchObject({
+        code: "ITEM_HAS_ERRORS",
+        status: 422,
+      });
+      expect(importedTransactions()).toEqual([]);
+      expect(batchRow(batchId).status).toBe("reviewing");
+    });
+  });
+
+  describe("final duplicate review", () => {
+    it("returns rows that became possible duplicates to review with the reason and bumps the confirmation version", async () => {
+      const { batchId, items } = await stage([
+        validRow("ALI-FINAL-1", "2026-07-16 09:00:00", "Cedar Coffee", "18.00"),
+        validRow("ALI-FINAL-2", "2026-07-16 10:00:00", "Maple Bookshop", "25.00"),
+      ]);
+      insertTransaction("late-near", {
+        source: "manual",
+        amountMinor: 2_500,
+        merchantName: "Maple Bookshop",
+        transactionTime: "2026-07-16T02:05:00.000Z",
+      });
+
+      const error = confirmError(batchId);
+      expect(error).toMatchObject({ code: "UNRESOLVED_DUPLICATES", status: 409 });
+      expect(localizeServerMessage(error.message, "zh")).toBe(
+        "最终核对发现新的疑似重复，请重新选择处理方式",
+      );
+      expect(batchRow(batchId)).toMatchObject({
+        status: "reviewing",
+        confirmationVersion: 2,
+      });
+      expect(importedTransactions()).toEqual([]);
+      expect(database.db.select().from(postingConfirmations).all()).toEqual([]);
+      const reviewed = service.getReview(userId, batchId).items;
+      expect(reviewed[0]).toMatchObject({
+        decision: "import",
+        duplicateStatus: "unique",
+        warnings: [],
+      });
+      expect(reviewed[1]).toMatchObject({
+        id: items[1]!.id,
+        decision: "pending",
+        duplicateStatus: "possible_duplicate",
+        duplicateTransactionId: "late-near",
+        duplicateAssessmentDigest: expect.stringMatching(/^[a-f0-9]{64}$/u),
+      });
+      expect(
+        reviewed[1]!.warnings.map((warning) => ({
+          ...warning,
+          message: localizeServerMessage(warning.message, "zh"),
+        })),
+      ).toEqual([
+        {
+          code: "DUPLICATE_MATCH",
+          message: "金额和商户相同，交易时间相差不超过 5 分钟",
+        },
+      ]);
+
+      service.setItemDecision(userId, batchId, items[1]!.id, "import_anyway");
+      const review = service.confirm(userId, batchId);
+
+      expect(review.batch).toMatchObject({ status: "completed", createdCount: 2 });
+      expect(database.db.select().from(postingConfirmations).all()).toEqual([
+        expect.objectContaining({ version: 2, postedCount: 2 }),
+      ]);
+      const overridden = database.db
+        .select()
+        .from(transactions)
+        .where(eq(transactions.platformTransactionId, "ALI-FINAL-2"))
+        .get()!;
+      expect(overridden.duplicateStatus).toBe("possible_duplicate");
+      expect(
+        database.db
+          .select()
+          .from(transactionRevisions)
+          .where(eq(transactionRevisions.transactionId, overridden.id))
+          .get(),
+      ).toMatchObject({
+        duplicateOverride: {
+          assessmentDigest: reviewed[1]!.duplicateAssessmentDigest,
+        },
+        duplicateAssessment: {
+          status: "possible_duplicate",
+          matchedTransactionId: "late-near",
+          reasonCode: "same_amount_merchant_near_time",
+        },
+      });
+    });
+
+    it("explains a platform transaction ID already posted from another source", async () => {
+      const { batchId } = await stage([
+        validRow("ALI-SHARED-ID", "2026-07-16 09:00:00", "Cedar Coffee", "18.00"),
+      ]);
+      insertTransaction("wechat-same-id", {
+        source: "wechat",
+        amountMinor: 9_900,
+        merchantName: "Elsewhere",
+        transactionTime: "2026-07-10T00:00:00.000Z",
+        platformTransactionId: "ALI-SHARED-ID",
+      });
+
+      expect(confirmError(batchId).code).toBe("UNRESOLVED_DUPLICATES");
+
+      const reviewed = service.getReview(userId, batchId).items;
+      expect(reviewed[0]).toMatchObject({
+        duplicateStatus: "possible_duplicate",
+        duplicateTransactionId: "wechat-same-id",
+        decision: "pending",
+      });
+      expect(
+        reviewed[0]!.warnings.map((warning) =>
+          localizeServerMessage(warning.message, "zh"),
+        ),
+      ).toEqual(["平台交易号相同，但来自不同的导入来源"]);
+    });
+
+    it("keeps a row's own warnings and falls back to a generic reason", async () => {
+      const { batchId } = await stage([
+        "ALI-NO-MERCHANT,2026-07-16 10:00:00,,Item,25.00,Expense,Transaction successful,Alipay balance",
+      ]);
+      insertTransaction("near-no-merchant", {
+        source: "manual",
+        amountMinor: 2_500,
+        merchantName: "Pine Diner",
+        transactionTime: "2026-07-16T02:00:20.000Z",
+      });
+
+      expect(confirmError(batchId).code).toBe("UNRESOLVED_DUPLICATES");
+
+      const [item] = service.getReview(userId, batchId).items;
+      expect(item).toMatchObject({
+        duplicateStatus: "possible_duplicate",
+        duplicateTransactionId: "near-no-merchant",
+        decision: "pending",
+      });
+      expect(
+        item!.warnings.map((warning) => [
+          warning.code,
+          localizeServerMessage(warning.message, "zh"),
+        ]),
+      ).toEqual([
+        ["MISSING_MERCHANT", "商户名称为空，建议导入前补充"],
+        ["DUPLICATE_MATCH", "最终核对发现疑似重复"],
+      ]);
+    });
+
+    it("blocks confirmation without posting when a staged category no longer fits the row", async () => {
+      const { batchId, items } = await stage([
+        validRow("ALI-HOBBY", "2026-07-16 09:00:00", "Cedar Coffee", "18.00"),
+      ]);
+      service.updateItem(userId, batchId, items[0]!.id, {
+        type: "expense",
+        amount: "18.00",
+        currency: "CNY",
+        merchantName: "Cedar Coffee",
+        description: "Item",
+        categoryId: "hobby",
+        transactionTime: "2026-07-16T01:00:00.000Z",
+        paymentMethod: "Alipay balance",
+        platformTransactionId: "ALI-HOBBY",
+        status: "Transaction successful",
+        decision: "import",
+      });
+      database.db
+        .update(categories)
+        .set({ kind: "income" })
+        .where(eq(categories.id, "hobby"))
+        .run();
+
+      expect(confirmError(batchId).code).toBe("UNRESOLVED_DUPLICATES");
+      expect(importedTransactions()).toEqual([]);
+      expect(batchRow(batchId)).toMatchObject({
+        status: "reviewing",
+        confirmationVersion: 2,
+      });
+      expect(service.getReview(userId, batchId).items[0]).toMatchObject({
+        decision: "import",
+        duplicateStatus: "unique",
+      });
+    });
+  });
+});
