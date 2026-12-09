@@ -238,6 +238,8 @@ describe("China local transaction time", () => {
     ["2026-07-15 12:30:00 +08:00", "2026-07-15T04:30:00.000Z"],
     ["2026-07-15T12:30+08:00", "2026-07-15T04:30:00.000Z"],
     ["Wed Jul 15 2026 12:30:00 GMT+0800", "2026-07-15T04:30:00.000Z"],
+    ["2026-07-15T12:30:00.250+08:00", "2026-07-15T04:30:00.250Z"],
+    ["2026-07-15 12:30:00.5 +0800", "2026-07-15T04:30:00.500Z"],
   ])("keeps the offset written in %s", (value, expected) => {
     expect(parseChinaTransactionTime(value)).toBe(expected);
   });
