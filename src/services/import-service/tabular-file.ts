@@ -42,10 +42,7 @@ function decodeCsv(bytes: Buffer) {
 }
 
 function parseCsvRows(bytes: Buffer) {
-  const result = Papa.parse<string[]>(decodeCsv(bytes), {
-    header: false,
-    skipEmptyLines: false,
-  });
+  const result = Papa.parse<string[]>(decodeCsv(bytes));
   const fatalErrors = result.errors.filter(
     (error) => error.code !== "UndetectableDelimiter",
   );
@@ -58,7 +55,7 @@ function parseCsvRows(bytes: Buffer) {
     );
   }
 
-  return result.data.map((row) => row.map((value) => String(value ?? "")));
+  return result.data;
 }
 
 function parseXlsxRows(bytes: Buffer) {
@@ -90,10 +87,7 @@ function parseXlsxRows(bytes: Buffer) {
       throw new TabularFileError("XLSX_TOO_COMPLEX", "Currently unsupported: ZIP64 workbook");
     }
     totalUncompressedBytes += uncompressedBytes;
-    if (
-      uncompressedBytes > MAX_XLSX_UNCOMPRESSED_BYTES ||
-      totalUncompressedBytes > MAX_XLSX_UNCOMPRESSED_BYTES
-    ) {
+    if (totalUncompressedBytes > MAX_XLSX_UNCOMPRESSED_BYTES) {
       throw new TabularFileError(
         "XLSX_EXPANSION_LIMIT",
         "XLSX Uncompressed content exceeds the safety limit",
@@ -112,8 +106,6 @@ function parseXlsxRows(bytes: Buffer) {
       cellDates: true,
       dense: true,
       sheets: 0,
-      bookVBA: false,
-      WTF: false,
     });
   } catch {
     throw new TabularFileError("INVALID_XLSX", "XLSX File is corrupted or its format is unsupported");
