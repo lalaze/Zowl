@@ -84,6 +84,38 @@ The token is never stored in the database, and setup closes permanently once any
 `secrets/` directory itself, because the container mounts it. The administrator creates the other accounts from
 the web or mobile settings.
 
+## Manage read-only API tokens
+
+A token can read everything its owner can access with GET or HEAD, including stored statements and
+screenshots. An administrator's token can also read the account list. Choose the account whose ledger
+the client needs. See [ADR-0015](adr/0015-read-only-api-tokens.md) for the access rules.
+
+Create a separate token for each client. Replace the example email with the account's email.
+The command prints the secret once. Store it in the client's secret store and keep it out of logs.
+
+```bash
+docker exec zowl-app-1 npx tsx scripts/api-token.ts create --email reader@example.com --name MausBot
+```
+
+Send the token over HTTPS in the `Authorization: Bearer <token>` header. A successful
+`GET /api/auth/session` returns the owner. Methods other than GET and HEAD return
+`403 READ_ONLY_TOKEN`, including logout.
+
+List tokens to find their IDs, names, creation times, and revocation times. A null `revokedAt`
+means the token has not been revoked.
+
+```bash
+docker exec zowl-app-1 npx tsx scripts/api-token.ts list --email reader@example.com
+```
+
+Tokens have no expiry. To revoke one, replace `TOKEN_ID` with its ID from the list.
+
+```bash
+docker exec zowl-app-1 npx tsx scripts/api-token.ts revoke --id TOKEN_ID
+```
+
+Revocation takes effect on the next request. If you lose a token, revoke it and create a replacement.
+
 ## Upgrade
 
 Take a backup first (see below), then rebuild and replace the container:
