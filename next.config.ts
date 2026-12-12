@@ -18,6 +18,9 @@ const nextConfig: NextConfig = {
   poweredByHeader: false,
   experimental: {
     typedEnv: true,
+    // src/proxy.ts makes Next copy each non-GET request body before routing, and the copy stops
+    // at this size (10 MiB by default). It must exceed the largest upload: a screenshot job.
+    proxyClientMaxBodySize: 42 * 1024 * 1024,
   },
   async headers() {
     return [
