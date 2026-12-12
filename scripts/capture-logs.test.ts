@@ -411,6 +411,55 @@ describe("capture-logs scan", () => {
     expect(result.suspiciousFlows).toHaveLength(0);
   });
 
+  it("marks a flow strong when a cashier showed an amount and asked for the fingerprint and nothing was captured", () => {
+    const dir = createTempDir();
+    writeFileSync(
+      path.join(dir, "2026-11-21.log"),
+      [
+        // Flow 1: Xianyu's embedded cashier, the fingerprint prompt, the overlay, back to Xianyu.
+        "11-21 10:00:00.000 window-state xianyu window=101 class=FishFlutterBoostTransparencyActivity",
+        "11-21 10:00:00.300 window-state xianyu window=102 class=MiniProgressDialog",
+        "11-21 10:00:00.500 ocr xianyu window=102 role=CASHIER",
+        "11-21 10:00:01.000 window-state xianyu window=103 class=MspContainerActivity",
+        "11-21 10:00:01.200 cashier-text xianyu window=103 lines=8 amounts=1 offers=1",
+        "11-21 10:00:01.210 cashier amount read xianyu parser=xianyu_payment_page_ocr_v1",
+        "11-21 10:00:01.300 window-state xianyu window=104 class=FpFullViewCompatDialog",
+        "11-21 10:00:01.700 window-state xianyu window=105 class=Dialog",
+        "11-21 10:00:02.700 window-state xianyu window=101 class=FishFlutterBoostActivity",
+        // Flow 2: the same, captured.
+        "11-21 12:00:00.000 cashier-text taobao window=201 lines=8 amounts=1 offers=0",
+        "11-21 12:00:00.010 cashier amount read taobao parser=taobao_payment_page_ocr_v1",
+        "11-21 12:00:00.500 window-state taobao window=202 class=FpFullViewCompatDialog",
+        "11-21 12:00:02.000 captured taobao parser=taobao_payment_page_v1 merchant=false",
+        // Flow 3: Alipay's cashier asks for the fingerprint first, then shows the amount.
+        "11-21 14:00:00.000 window-state alipay window=301 class=FpFullViewCompatDialog",
+        "11-21 14:00:01.000 cashier-text alipay window=302 lines=8 amounts=1 offers=0 frame=amount",
+        "11-21 14:00:01.010 cashier amount read alipay parser=alipay_payment_page_v1",
+      ].join("\n") + "\n",
+    );
+
+    const { suspiciousFlows } = scanMirror({ dir, gapSeconds: 180 });
+    expect(suspiciousFlows.map((flow) => [flow.strong, flow.signals])).toEqual([
+      [
+        true,
+        [
+          { id: "cashier-text", count: 1 },
+          { id: "cashier-amount", count: 1 },
+          { id: "ocr-attempt", count: 1 },
+          { id: "uncaptured-identity-check", count: 1 },
+        ],
+      ],
+      [
+        true,
+        [
+          { id: "cashier-text", count: 1 },
+          { id: "cashier-amount", count: 1 },
+          { id: "uncaptured-identity-check", count: 1 },
+        ],
+      ],
+    ]);
+  });
+
   it("counts multiple uncaptured cashier windows in a captured flow and ignores flows where every window is captured", () => {
     const dir = createTempDir();
     writeFileSync(

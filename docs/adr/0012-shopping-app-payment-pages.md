@@ -132,3 +132,17 @@ ADR-0011 之后 Android 只读支付宝和微信的支付成功页。在购物�
 - 闲鱼结果页版式**尚无真机样本**。仅在有待确认金额期间，采集日志才记录不含正文的结构行 `page xianyu window=<id> kind=<paid|failed|other> …` 与 `xianyu result page: confirmed|no amount waiting`，浏览闲鱼时不刷屏。
 
 已知风险：闲鱼结果页版式未经真机验证，实际文案若与保守规则不符会漏记（或需按后续真机日志校正）；面容验证等调用相机时系统可能杀掉 Zowl 进程，内存中的待确认金额会随之丢失；3 分钟内另一笔没付完的支付宝收银台金额也可能被闲鱼的成功页确认，记成闲鱼的一笔（默认仍需人工确认）；支付宝先记下后，闲鱼内嵌收银台若再显示成功，会多出一条，服务端按跨渠道疑似重复交人工核对；服务端必须先部署，否则旧服务端不认识 `xianyu` 平台，会以 `INVALID_EVENT` 拒收并令客户端删掉本地队列中的该条候选。
+
+## 内嵌收银台里的支付宝窗口 — 2026-12-12
+
+真机漏记一笔闲鱼付款，银行扣款通知证实钱已付出。采集日志里的顺序：内嵌收银台读到唯一金额，接着是支付宝的指纹弹窗 `FpFullViewCompatDialog`，再是没有节点文字的 `android.app.Dialog`，最后回到闲鱼自己的页面，没有采集。指纹弹窗的类不在 `.msp.` 包下（日志对它写的是 `page xianyu`，不是 `cashier-text`），上文“指纹弹窗同样在 `.msp.` 包下”与真机不符。`CashierOverlayDialogs` 把它当成闲鱼自己的页面，提前结束了收银台流程，后面的遮罩没有关联上（日志里没有 `cashier dialog xianyu`）。淘宝另一笔也是这个形状：收银台隔几分钟重新显示并读到金额，接着是 `MiniLaucherActivity`，再是无字遮罩，最后回到 `TMSActivity`。
+
+- 淘宝和闲鱼里，类名以 `com.alipay.` 开头、又不是 `.msp.` 收银台的窗口（支付宝 SDK 的指纹弹窗等）不再结束收银台流程。其后 30 秒内的系统弹窗仍关联为遮罩；遮罩无字关闭、回到 App 自己的页面时，照常确认收银台等待中的金额。
+- 这样的窗口出现在遮罩之后时，作废这次遮罩，与支付宝自己的收银台相同：遮罩出现时付款还没结束，后面可能是指纹验证，也可能是失败提示。以前这个窗口会被当成 App 自己的页面，直接确认一笔可能没付成的付款。
+- 确认的金额仍是 `ShoppingCashierFlow` 里收银台最近读到的金额。收银台隔几分钟重新显示时，重新读到的同一金额会刷新等待时间（淘宝 30 秒，闲鱼 3 分钟）；没有重新读到就不确认。
+- 支付宝 App 自己的收银台规则不变。
+- 扫描器新增强信号 `uncaptured-identity-check`：同一流程里既有收银台读到金额（`cashier amount read`），又有指纹弹窗的 `window-state`，整个流程却没有 `captured` 行。不看先后：支付宝自己的收银台可能先要指纹，再显示扣款金额。
+
+日志只记简单类名，完整类名从真机安装包查到：闲鱼指纹弹窗是 `com.alipay.android.phone.seauthenticator.iotauth.fingerprint.FpFullViewCompatDialog`，淘宝和闲鱼都声明了 `com.alipay.android.app.pay.MiniLaucherActivity`。
+
+已知风险：支付宝 SDK 改包名后仍会漏记。规则生效时，遮罩会在日志里留下 `cashier dialog <平台>` 行。遮罩还必须在 App 页面回来之前被本机识别至少一次。

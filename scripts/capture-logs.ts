@@ -43,6 +43,7 @@ export interface PullPlan {
 }
 
 const UNCAPTURED_CASHIER_SIGNAL_ID = "uncaptured-cashier";
+const UNCAPTURED_IDENTITY_CHECK_SIGNAL_ID = "uncaptured-identity-check";
 
 export interface PaymentSignal {
   id: string;
@@ -139,6 +140,12 @@ export const PAYMENT_SIGNALS: readonly PaymentSignal[] = [
   {
     id: UNCAPTURED_CASHIER_SIGNAL_ID,
     description: "Cashier window had no capture in a flow with another capture",
+  },
+  {
+    // Alipay's own cashier may ask for the fingerprint before it shows the amount it charges.
+    id: UNCAPTURED_IDENTITY_CHECK_SIGNAL_ID,
+    description: "Identity check and a cashier amount, with no capture",
+    strong: true,
   },
 ];
 
@@ -427,6 +434,9 @@ const WINDOW_CLASS_PATTERN = /^window-state \S+ window=\S+ class=(\S+)/u;
 const CASHIER_TEXT_WINDOW_PATTERN = /^cashier-text (\S+) window=(\S+)/u;
 const CASHIER_AMOUNTS_PATTERN = /\bamounts=(\d+)/u;
 const CAPTURED_PATTERN = /^captured \S+/u;
+const CASHIER_AMOUNT_PATTERN = /^cashier amount read /u;
+const IDENTITY_CHECK_PATTERN =
+  /^window-state \S+ window=\S+ class=FpFullViewCompatDialog$/u;
 const PROCESS_START_VERSION_PATTERN =
   /^process start .*?\bversion=(\S+(?:\s+\(\d+\))?)/u;
 const PREVIOUS_PROCESS_EXIT_PATTERN =
@@ -594,6 +604,8 @@ export function analyzeEntries(
 
   for (const flow of flows) {
     let hasCaptured = false;
+    let amountRead = false;
+    let identityChecks = 0;
     const signalCounts = new Map<string, number>();
     const platforms: string[] = [];
     const seenPlatforms = new Set<string>();
@@ -603,6 +615,11 @@ export function analyzeEntries(
     for (const entry of flow) {
       if (CAPTURED_PATTERN.test(entry.message)) {
         hasCaptured = true;
+      }
+      if (CASHIER_AMOUNT_PATTERN.test(entry.message)) {
+        amountRead = true;
+      } else if (IDENTITY_CHECK_PATTERN.test(entry.message)) {
+        identityChecks += 1;
       }
       for (const signal of PAYMENT_SIGNALS) {
         if (signal.pattern?.test(entry.message)) {
@@ -628,6 +645,9 @@ export function analyzeEntries(
       : 0;
     if (uncapturedCashierCount > 0) {
       signalCounts.set(UNCAPTURED_CASHIER_SIGNAL_ID, uncapturedCashierCount);
+    }
+    if (!hasCaptured && amountRead && identityChecks > 0) {
+      signalCounts.set(UNCAPTURED_IDENTITY_CHECK_SIGNAL_ID, identityChecks);
     }
 
     if (

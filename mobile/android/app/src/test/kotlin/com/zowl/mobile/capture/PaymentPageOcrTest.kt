@@ -717,6 +717,32 @@ class PaymentPageOcrTest {
         assertFalse(dialogs.onWindowState(10761, tms))
     }
 
+    @Test fun anAlipayWindowOverTaobaosCashierKeepsItsFlowForTheOverlay() {
+        // Device order of a later order: the cashier shown again minutes later and its amount
+        // read again, Alipay's launcher, the text-free overlay, then the mini-program.
+        var now = 0L
+        val dialogs = CashierOverlayDialogs("taobao") { now }
+        val cashier = ShoppingCashierFlow(PaymentPageParser.confirmWindow("taobao")) { now }
+        fun state(windowId: Int, className: String): Long? =
+            if (dialogs.onWindowState(windowId, className)) cashier.onResultSuccess()?.amountMinor else null
+        state(10755, tms)
+        state(10756, cashDesk)
+        state(10759, msp)
+        cashier.onCashierAmount(10759, 9_600L)
+        now += 4 * 60_000
+        state(10759, msp)
+        cashier.onCashierAmount(10759, 9_600L)
+        now += 500
+        assertNull(state(10760, "com.alipay.android.app.pay.MiniLaucherActivity"))
+        now += 600
+        assertNull(state(10761, "android.app.Dialog"))
+        assertTrue(dialogs.isResultWindow(10761))
+        now += 400
+        dialogs.onWindowRead(10761, 0, recognised = true)
+        now += 1_400
+        assertEquals(9_600L, state(10755, tms))
+    }
+
     @Test fun taobaoCashierThatOutlivesItsOverlayIsNoProofOfPayment() {
         var now = 0L
         val dialogs = CashierOverlayDialogs("taobao") { now }

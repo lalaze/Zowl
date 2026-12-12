@@ -579,7 +579,9 @@ class WechatLiteWindows(
  * dialog (class `android.app.Dialog`, empty accessibility tree, nothing to recognise) while the
  * payment runs. A dialog counts as a result window, which only confirms the amount the cashier
  * showed and is never a source of amounts, when it opens after a cashier window with no other
- * Taobao screen in between, within [AFTER_CASHIER].
+ * Taobao screen in between, within [AFTER_CASHIER]. Windows of Alipay's SDK inside the app
+ * (`com.alipay.`, its fingerprint prompt among them) are not its screens; as on Alipay's own
+ * cashier below, one after the overlay voids it.
  *
  * The overlay also removes the cashier from the accessibility window list, so the cashier's own
  * success state cannot be read under it. What can be seen is how it ends: after a payment the
@@ -612,6 +614,13 @@ class CashierOverlayDialogs(private val platform: String, private val now: () ->
         else -> false
     }
 
+    /** Alipay's own window that is not its cashier: a dialog in Alipay, any SDK window in a shopping app. */
+    private fun isAlipayWindow(className: String?, screen: Boolean): Boolean = when {
+        PaymentPageParser.usesEmbeddedCashier(platform) -> className?.startsWith("com.alipay.") == true
+        platform == "alipay" -> !screen
+        else -> false
+    }
+
     /**
      * Every window-state event of the app, whatever its class. [screen] is false when an app class
      * is not one of the app's Activities (a dialog or popup); only Alipay's flow tells them apart.
@@ -641,9 +650,10 @@ class CashierOverlayDialogs(private val platform: String, private val now: () ->
                     }
                 }
             }
-            // A dialog of Alipay's own after the overlay (a failure notice, say) may be how the
-            // payment ended, so the overlay alone no longer says it went through.
-            platform == "alipay" && !screen -> overlay = null
+            // Alipay's own windows (its identity check) do not end the cashier's flow. One after the
+            // overlay (a failure notice, say) may be how the payment ended, so the overlay alone no
+            // longer says it went through.
+            isAlipayWindow(className, screen) -> overlay = null
             PaymentPageOcrGate.isAppClass(className) -> {
                 cashierAt = null
                 cashierWindow = null

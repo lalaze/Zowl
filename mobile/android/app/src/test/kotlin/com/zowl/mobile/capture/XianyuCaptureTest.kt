@@ -10,7 +10,9 @@ import org.junit.Test
  */
 class XianyuCaptureTest {
     private val msp = "com.alipay.android.msp.ui.views.MspContainerActivity"
-    private val fingerprint = "com.alipay.android.msp.ui.widget.FpFullViewCompatDialog"
+    private val progress = "com.alipay.android.msp.ui.widget.MiniProgressDialog"
+    // As found in Xianyu's APK: not under .msp., so not a cashier.
+    private val fingerprint = "com.alipay.android.phone.seauthenticator.iotauth.fingerprint.FpFullViewCompatDialog"
     private val flutter = "com.idlefish.flutterbridge.flutterboost.boost.FishFlutterBoostActivity"
     private val flutterTransparent = "com.idlefish.flutterbridge.flutterboost.boost.FishFlutterBoostTransparencyActivity"
     private val cashierDialog = "com.idlefish.flutterbridge.AIOService.ApiService.handlers.cashier.CashierDialogActivity"
@@ -170,8 +172,7 @@ class XianyuCaptureTest {
         ))
         // OCR gate admits only the embedded Alipay cashier, never Xianyu's Flutter or app screens.
         assertEquals(PaymentPageOcrGate.Role.CASHIER, PaymentPageOcrGate.role("xianyu", msp))
-        assertEquals(PaymentPageOcrGate.Role.CASHIER, PaymentPageOcrGate.role("xianyu", fingerprint))
-        listOf(flutter, flutterTransparent, cashierDialog, mainActivity, detailActivity, null).forEach {
+        listOf(fingerprint, flutter, flutterTransparent, cashierDialog, mainActivity, detailActivity, null).forEach {
             assertNull(it.toString(), PaymentPageOcrGate.role("xianyu", it))
             assertFalse(it.toString(), PaymentPageOcrGate.allows("xianyu", it))
         }
@@ -196,25 +197,46 @@ class XianyuCaptureTest {
     }
 
     @Test fun embeddedCashierClosingWithTextFreeOverlayCapturesOnce() {
+        // Device order: the buy panel, Alipay's progress dialog and cashier, Alipay's fingerprint
+        // prompt, the overlay with no node text, then a Xianyu screen.
         val flow = Flow(alipayActivities)
         with(flow) {
-            state("xianyu", 20, flutter)
-            state("xianyu", 21, msp)
-            nodes("xianyu", 21, cashierText.lines())
-            now += 500
-            state("xianyu", 22, fingerprint)
-            nodes("xianyu", 22, listOf("请验证指纹", "使用密码"))
-            now += 900
-            state("xianyu", 23, dialog)
-            assertTrue(xianyuDialogs.isResultWindow(23))
-            nodes("xianyu", 23, emptyList())
-            recognised("xianyu", 23, "")
-            now += 1_400
-            state("xianyu", 20, flutter)
+            state("xianyu", 20, flutterTransparent)
+            state("xianyu", 21, progress)
+            now += 700
+            state("xianyu", 22, msp)
+            nodes("xianyu", 22, cashierText.lines())
+            now += 300
+            state("xianyu", 23, fingerprint)
+            nodes("xianyu", 23, listOf("请验证指纹", "使用密码", "取消"))
+            now += 400
+            state("xianyu", 24, dialog)
+            assertTrue(xianyuDialogs.isResultWindow(24))
+            nodes("xianyu", 24, emptyList())
+            recognised("xianyu", 24, "")
+            now += 1_000
+            state("xianyu", 25, flutter)
             // Result page arriving right after does not duplicate the capture.
-            nodes("xianyu", 20, listOf("支付成功", "查看订单"))
+            nodes("xianyu", 25, listOf("支付成功", "查看订单"))
         }
         assertEquals(listOf(Recorded("xianyu", 3_500L, "xianyu_payment_page_v1")), flow.recorded)
+    }
+
+    @Test fun anAlipayWindowAfterTheOverlayIsNoProofOfPayment() {
+        // A text-free loading dialog, then the fingerprint prompt the user cancels.
+        val flow = Flow(alipayActivities)
+        with(flow) {
+            state("xianyu", 26, msp)
+            nodes("xianyu", 26, cashierText.lines())
+            now += 300
+            state("xianyu", 27, dialog)
+            recognised("xianyu", 27, "")
+            now += 400
+            state("xianyu", 28, fingerprint)
+            now += 1_500
+            state("xianyu", 29, flutter)
+        }
+        assertTrue(flow.recorded.isEmpty())
     }
 
     @Test fun detourThroughAlipayAppCashierConfirmedByXianyuPaidPageWithin180Seconds() {
