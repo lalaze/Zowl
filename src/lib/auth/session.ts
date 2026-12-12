@@ -5,6 +5,8 @@ import { redirect } from "next/navigation";
 import { cache } from "react";
 
 import { db } from "@/db/client";
+import { createApiTokenStore } from "@/lib/auth/api-token-store";
+import { API_TOKEN_PREFIX } from "@/lib/auth/bearer";
 import {
   createSessionStore,
   type IssuedSession,
@@ -14,11 +16,12 @@ import {
 // Kept from the zeMoney name: renaming it would sign existing users out.
 const SESSION_COOKIE = "zemoney_session";
 const sessionStore = createSessionStore(db);
+const apiTokenStore = createApiTokenStore(db);
 
 export type { SessionUser } from "@/lib/auth/session-store";
 
 type RequestSessionToken =
-  | { source: "bearer" | "cookie"; token: string }
+  | { source: "bearer" | "cookie" | "api_token"; token: string }
   | { source: "invalid_bearer"; token: null }
   | { source: "none"; token: null };
 
@@ -31,9 +34,11 @@ async function requestSessionToken(): Promise<RequestSessionToken> {
   const authorization = (await headers()).get("authorization");
   if (authorization !== null) {
     const token = parseBearer(authorization);
-    return token
-      ? { source: "bearer", token }
-      : { source: "invalid_bearer", token: null };
+    if (!token) return { source: "invalid_bearer", token: null };
+    return {
+      source: token.startsWith(API_TOKEN_PREFIX) ? "api_token" : "bearer",
+      token,
+    };
   }
 
   const token = (await cookies()).get(SESSION_COOKIE)?.value ?? null;
@@ -61,6 +66,7 @@ export function issueBearerSession(userId: string): IssuedSession {
 
 export async function clearSession() {
   const credentials = await requestSessionToken();
+  if (credentials.source === "api_token") return;
   if (credentials.token) sessionStore.revoke(credentials.token);
   if (credentials.source === "cookie") {
     (await cookies()).delete(SESSION_COOKIE);
@@ -69,6 +75,9 @@ export async function clearSession() {
 
 export async function getCurrentUser(): Promise<SessionUser | null> {
   const credentials = await requestSessionToken();
+  if (credentials.source === "api_token") {
+    return apiTokenStore.findUser(credentials.token);
+  }
   return credentials.token ? sessionStore.findUser(credentials.token) : null;
 }
 

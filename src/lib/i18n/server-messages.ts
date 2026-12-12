@@ -14,6 +14,7 @@ const exactMessages: Record<string, string> = {
   "Check your entries": "请检查填写的内容",
   "Service temporarily unavailable. Try again later": "服务暂时不可用，请稍后重试",
   "Sign in first": "请先登录",
+  "This API token only allows GET and HEAD requests": "此 API 令牌仅允许 GET 和 HEAD 请求",
   "Please log in first": "请先登录",
   "Untrusted request origin": "请求来源不受信任",
   "Only administrators can manage accounts": "仅管理员可以管理账号",
