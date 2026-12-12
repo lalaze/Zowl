@@ -4,16 +4,20 @@ import { and, eq, gt, isNull, lte } from "drizzle-orm";
 
 import type { Database } from "@/db/client";
 import { sessions, users } from "@/db/schema";
-import type { AvatarPreset } from "@/lib/avatar-presets";
 
-export type SessionUser = {
-  id: string;
-  email: string;
-  displayName: string;
-  role: "admin" | "member";
-  avatarPreset: AvatarPreset;
-  timezone: string;
+export const sessionUserColumns = {
+  id: users.id,
+  email: users.email,
+  displayName: users.displayName,
+  role: users.role,
+  avatarPreset: users.avatarPreset,
+  timezone: users.timezone,
 };
+
+export type SessionUser = Pick<
+  typeof users.$inferSelect,
+  keyof typeof sessionUserColumns
+>;
 
 export type IssuedSession = {
   token: string;
@@ -68,14 +72,7 @@ export function createSessionStore(database: Database) {
   function findUser(token: string): SessionUser | null {
     return (
       database
-        .select({
-          id: users.id,
-          email: users.email,
-          displayName: users.displayName,
-          role: users.role,
-          avatarPreset: users.avatarPreset,
-          timezone: users.timezone,
-        })
+        .select(sessionUserColumns)
         .from(sessions)
         .innerJoin(users, eq(sessions.userId, users.id))
         .where(
