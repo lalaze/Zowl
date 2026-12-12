@@ -4,6 +4,9 @@ Zowl (originally zeMoney) turns user-provided financial facts into posted transa
 
 ## Language
 
+**Read-only API Token**:
+A named bearer credential that lets a client read everything its owner can access with GET or HEAD. It has no expiry. An operator can revoke it independently of login sessions. See ADR-0015.
+
 **Posting**:
 The final act of turning a valid candidate into a posted transaction. Saving staged data, recognition results, or review choices is not posting.
 _Avoid_: save, import (when referring to the final ledger write)
