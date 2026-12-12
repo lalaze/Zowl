@@ -175,11 +175,11 @@ export const sessions = sqliteTable(
 export const apiTokens = sqliteTable(
   "api_tokens",
   {
-    id: text("id").primaryKey(),
+    id: text().primaryKey(),
     userId: text("user_id")
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
-    name: text("name").notNull(),
+    name: text().notNull(),
     tokenHash: text("token_hash").notNull().unique(),
     createdAt: text("created_at").notNull(),
     revokedAt: text("revoked_at"),
