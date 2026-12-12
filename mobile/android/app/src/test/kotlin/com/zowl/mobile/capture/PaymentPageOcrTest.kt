@@ -743,6 +743,32 @@ class PaymentPageOcrTest {
         assertEquals(9_600L, state(10755, tms))
     }
 
+    @Test fun aDialogAnAlipayWindowVoidedIsNoOverlayWhenItComesBack() {
+        // The dialog over the cashier shows text, the fingerprint prompt voids it, then the same
+        // dialog comes back text-free and the app's screen returns: nothing shows the payment ended.
+        val screens = mapOf(
+            "taobao" to tms,
+            "xianyu" to "com.idlefish.flutterbridge.flutterboost.boost.FishFlutterBoostActivity",
+        )
+        for ((platform, screen) in screens) {
+            var now = 0L
+            val dialogs = CashierOverlayDialogs(platform) { now }
+            dialogs.onWindowState(1, screen)
+            dialogs.onWindowState(2, msp)
+            now += 500
+            dialogs.onWindowState(3, "android.app.Dialog")
+            dialogs.onWindowRead(3, 12, recognised = true)
+            now += 400
+            dialogs.onWindowState(4, "com.alipay.android.phone.seauthenticator.iotauth.fingerprint.FpFullViewCompatDialog")
+            now += 600
+            dialogs.onWindowState(3, "android.app.Dialog")
+            now += 400
+            dialogs.onWindowRead(3, 0, recognised = true)
+            now += 1_000
+            assertFalse(platform, dialogs.onWindowState(1, screen))
+        }
+    }
+
     @Test fun taobaoCashierThatOutlivesItsOverlayIsNoProofOfPayment() {
         var now = 0L
         val dialogs = CashierOverlayDialogs("taobao") { now }

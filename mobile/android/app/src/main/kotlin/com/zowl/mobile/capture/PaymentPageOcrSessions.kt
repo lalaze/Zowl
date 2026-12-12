@@ -581,7 +581,7 @@ class WechatLiteWindows(
  * showed and is never a source of amounts, when it opens after a cashier window with no other
  * Taobao screen in between, within [AFTER_CASHIER]. Windows of Alipay's SDK inside the app
  * (`com.alipay.`, its fingerprint prompt among them) are not its screens; as on Alipay's own
- * cashier below, one after the overlay voids it.
+ * cashier below, one after the overlay voids it, and that dialog coming back is no new overlay.
  *
  * The overlay also removes the cashier from the accessibility window list, so the cashier's own
  * success state cannot be read under it. What can be seen is how it ends: after a payment the
@@ -606,6 +606,8 @@ class CashierOverlayDialogs(private val platform: String, private val now: () ->
     private var overlayAt = 0L
     private var overlayRecognised = 0
     private var overlayHasText = false
+    // Overlays an Alipay window voided in this flow: their windows coming back prove nothing new.
+    private val voided = LinkedHashSet<Int>()
 
     private fun isCashier(className: String?, screen: Boolean): Boolean = when {
         PaymentPageParser.usesEmbeddedCashier(platform) ->
@@ -642,7 +644,9 @@ class CashierOverlayDialogs(private val platform: String, private val now: () ->
                     linked.remove(windowId)
                     linked.add(windowId)
                     while (linked.size > MAX_WINDOWS) linked.remove(linked.first())
-                    if (overlay != windowId) {
+                    if (windowId in voided) {
+                        overlay = null
+                    } else if (overlay != windowId) {
                         overlay = windowId
                         overlayAt = now()
                         overlayRecognised = 0
@@ -653,10 +657,15 @@ class CashierOverlayDialogs(private val platform: String, private val now: () ->
             // Alipay's own windows (its identity check) do not end the cashier's flow. One after the
             // overlay (a failure notice, say) may be how the payment ended, so the overlay alone no
             // longer says it went through.
-            isAlipayWindow(className, screen) -> overlay = null
+            isAlipayWindow(className, screen) -> {
+                overlay?.let { voided.add(it) }
+                while (voided.size > MAX_WINDOWS) voided.remove(voided.first())
+                overlay = null
+            }
             PaymentPageOcrGate.isAppClass(className) -> {
                 cashierAt = null
                 cashierWindow = null
+                voided.clear()
                 val closed = screensKnown && overlay != null && overlayRecognised > 0 && !overlayHasText &&
                     now() - overlayAt <= OVERLAY_MAX
                 overlay = null

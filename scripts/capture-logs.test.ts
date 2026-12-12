@@ -411,7 +411,7 @@ describe("capture-logs scan", () => {
     expect(result.suspiciousFlows).toHaveLength(0);
   });
 
-  it("marks a flow strong when a cashier showed an amount and asked for the fingerprint and nothing was captured", () => {
+  it("marks a flow strong when one app's cashier showed an amount and asked for the fingerprint and nothing was captured", () => {
     const dir = createTempDir();
     writeFileSync(
       path.join(dir, "2026-11-21.log"),
@@ -435,6 +435,9 @@ describe("capture-logs scan", () => {
         "11-21 14:00:00.000 window-state alipay window=301 class=FpFullViewCompatDialog",
         "11-21 14:00:01.000 cashier-text alipay window=302 lines=8 amounts=1 offers=0 frame=amount",
         "11-21 14:00:01.010 cashier amount read alipay parser=alipay_payment_page_v1",
+        // Flow 4: an amount in one app and a fingerprint prompt in another are not one payment.
+        "11-21 16:00:00.000 cashier amount read pupu parser=pupu_payment_page_v1",
+        "11-21 16:00:30.000 window-state xianyu window=401 class=FpFullViewCompatDialog",
       ].join("\n") + "\n",
     );
 
@@ -457,6 +460,7 @@ describe("capture-logs scan", () => {
           { id: "uncaptured-identity-check", count: 1 },
         ],
       ],
+      [false, [{ id: "cashier-amount", count: 1 }]],
     ]);
   });
 
