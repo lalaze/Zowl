@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 
 import { eq } from "drizzle-orm";
 import { migrate } from "drizzle-orm/better-sqlite3/migrator";
+import { getTableConfig } from "drizzle-orm/sqlite-core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { createDatabase } from "@/db/client";
@@ -40,6 +41,22 @@ describe("read-only API tokens", () => {
   afterEach(() => {
     vi.useRealTimers();
     database.sqlite.close();
+  });
+
+  it("keeps the owner index and delete policy in sync with the migration", () => {
+    const { indexes, foreignKeys } = getTableConfig(apiTokens);
+    const ownerIndexes = database.sqlite.prepare(
+      `SELECT name FROM pragma_index_list('api_tokens') WHERE "unique" = 0`,
+    ).all();
+    expect(ownerIndexes).toEqual(indexes.map(({ config }) => ({ name: config.name })));
+    expect(database.sqlite.pragma("foreign_key_list(api_tokens)")).toMatchObject([
+      {
+        table: "users",
+        from: "user_id",
+        to: "id",
+        on_delete: foreignKeys[0].onDelete?.toUpperCase(),
+      },
+    ]);
   });
 
   it("stores only a SHA-256 hash and lists only the owner's token metadata", () => {
