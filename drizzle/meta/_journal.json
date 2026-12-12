@@ -148,6 +148,13 @@
       "when": 1795687865939,
       "tag": "0021_capture-lookup-indexes",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "6",
+      "when": 1797048495978,
+      "tag": "0022_read-only-api-tokens",
+      "breakpoints": true
     }
   ]
 }

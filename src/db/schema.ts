@@ -172,6 +172,21 @@ export const sessions = sqliteTable(
   ],
 );
 
+export const apiTokens = sqliteTable(
+  "api_tokens",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    tokenHash: text("token_hash").notNull().unique(),
+    createdAt: text("created_at").notNull(),
+    revokedAt: text("revoked_at"),
+  },
+  (table) => [index("api_tokens_user_id_idx").on(table.userId)],
+);
+
 export const aiCategorizationSettings = sqliteTable(
   "ai_categorization_settings",
   {
