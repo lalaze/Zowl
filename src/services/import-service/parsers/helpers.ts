@@ -130,7 +130,9 @@ export function valueByAliases(
 export function isDataRow(row: string[]) {
   if (!row.some((value) => value.trim())) return false;
   const joined = row.join("").trim();
-  return !/^(导出信息|共\d+笔|合计|说明[:：])/u.test(joined);
+  return !/^(导出信息|导出时间[:：]|共\d+笔|合计|说明[:：]|[已待](收入|支出)[:：]\d+笔|-{3,})/u.test(
+    joined,
+  );
 }
 
 export function parserMetadata(

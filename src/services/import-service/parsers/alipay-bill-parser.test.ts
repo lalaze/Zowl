@@ -343,6 +343,41 @@ describe("Alipay rows", () => {
     ]);
   });
 
+  it("skips the separator and totals that close a legacy export", async () => {
+    const items = await parser.parse(
+      fileOf([
+        ["支付宝交易记录明细查询"],
+        ["---------------------------------交易记录明细列表------------------------------------"],
+        headers,
+        ["2026-07-15 12:29:00", "2026-07-15 12:30:00", "", "支出", "35.80", "Mountain Cafe", "", "A1"],
+        ["------------------------------------------------------------------------------------"],
+        ["共1笔记录"],
+        ["已收入:0笔", "0.00元"],
+        ["待收入：0笔", "0.00元"],
+        ["已支出:12笔", "35.80元"],
+        ["待支出:0笔", "0.00元"],
+        ["导出时间:[2026-07-16 09:00:00]    用户:example"],
+      ]),
+    );
+
+    expect(items.map((item) => [item.rowNumber, item.platformTransactionId])).toEqual([
+      [4, "A1"],
+    ]);
+  });
+
+  it("keeps rows that only start like a footer line", async () => {
+    const items = await parser.parse(
+      fileOf([
+        headers,
+        ["--", "2026-07-15 12:30:00", "", "支出", "35.80", "Shop", "", "A1"],
+        ["已收入", "2026-07-15 12:31:00", "", "收入", "1.00", "Shop", "", "A2"],
+        ["导出时间", "2026-07-15 12:32:00", "", "支出", "2.00", "Shop", "", "A3"],
+      ]),
+    );
+
+    expect(items.map((item) => item.platformTransactionId)).toEqual(["A1", "A2", "A3"]);
+  });
+
   it("reads blank cells as missing values", async () => {
     const [item] = await parser.parse(
       fileOf([headers, ["", " ", "", "支出", "35.80", "  ", "", "A1"]]),
