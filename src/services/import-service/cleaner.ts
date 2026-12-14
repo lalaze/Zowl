@@ -54,15 +54,42 @@ function normalizeAmount(value: string | undefined, currency: string) {
   }
 }
 
-const endsWithTimeOfDayAndZone = /\d:\d{2}(?:\.\d+)?\D*(?:[zZ]|[+-]\d{2}:?\d{2})$/u;
+const endsWithTimeOfDayAndZone =
+  /\d:\d{2}(?:\.\d+)?\D*(?:[zZ]|([+-])(\d{2}):?(\d{2}))$/u;
+const startsWithNumericDateAndTime = /^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})[ T](\d{1,2}):(\d{2})/u;
+const chinaOffsetMinutes = 8 * 60;
+
+// Date parsing rolls an impossible date or time (Feb 30, 24:00) into a real one,
+// so an instant is valid only if its wall clock reads back as written.
+function readsBackAs(instant: number, offsetMinutes: number, written: number[]) {
+  const wallClock = new Date(instant + offsetMinutes * 60_000);
+  const readBack = [
+    wallClock.getUTCFullYear(),
+    wallClock.getUTCMonth() + 1,
+    wallClock.getUTCDate(),
+    wallClock.getUTCHours(),
+    wallClock.getUTCMinutes(),
+    wallClock.getUTCSeconds(),
+  ];
+  return readBack.slice(0, written.length).join() === written.join();
+}
 
 export function parseChinaTransactionTime(value: string | undefined) {
   if (!value) return null;
   const normalized = value.normalize("NFKC").trim();
 
-  if (endsWithTimeOfDayAndZone.test(normalized)) {
-    const parsed = new Date(normalized);
-    return Number.isNaN(parsed.getTime()) ? null : parsed.toISOString();
+  const zone = endsWithTimeOfDayAndZone.exec(normalized);
+  if (zone) {
+    const instant = new Date(normalized).getTime();
+    if (Number.isNaN(instant)) return null;
+    const written = startsWithNumericDateAndTime.exec(normalized);
+    const [, sign, hours, minutes] = zone;
+    const offsetMinutes =
+      (sign === "-" ? -1 : 1) * (Number(hours ?? 0) * 60 + Number(minutes ?? 0));
+    if (written && !readsBackAs(instant, offsetMinutes, written.slice(1).map(Number))) {
+      return null;
+    }
+    return new Date(instant).toISOString();
   }
 
   const match = /^(\d{4})[-/.年](\d{1,2})[-/.月](\d{1,2})日?[ T](\d{1,2}):?(\d{2})(?::?(\d{2}))?$/u.exec(
@@ -78,22 +105,11 @@ export function parseChinaTransactionTime(value: string | undefined) {
   const minute = Number(minuteValue);
   const second = Number(secondValue);
 
-  const localAsUtc = Date.UTC(year, month - 1, day, hour, minute, second);
-  const roundTrip = new Date(localAsUtc);
-  const readBack = [
-    roundTrip.getUTCFullYear(),
-    roundTrip.getUTCMonth() + 1,
-    roundTrip.getUTCDate(),
-    roundTrip.getUTCHours(),
-    roundTrip.getUTCMinutes(),
-    roundTrip.getUTCSeconds(),
-  ];
-  // Date.UTC rolls an impossible date or time (Feb 30, 12:60) into a real one.
-  if (readBack.join() !== [year, month, day, hour, minute, second].join()) {
-    return null;
-  }
-
-  return new Date(localAsUtc - 8 * 60 * 60 * 1000).toISOString();
+  const instant =
+    Date.UTC(year, month - 1, day, hour, minute, second) - chinaOffsetMinutes * 60_000;
+  return readsBackAs(instant, chinaOffsetMinutes, [year, month, day, hour, minute, second])
+    ? new Date(instant).toISOString()
+    : null;
 }
 
 export function cleanParsedTransaction(parsed: ParsedTransaction) {
