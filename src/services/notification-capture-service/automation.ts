@@ -10,7 +10,6 @@ import {
   duplicateColumns,
   getCaptureRow,
   parseFacts,
-  resolvedFieldOrigins,
   type DeduplicateCapture,
 } from "@/services/notification-capture-service/projection";
 import type { NotificationCaptureSettings } from "@/services/notification-capture-service/settings";
@@ -67,7 +66,8 @@ export function createNotificationCaptureAutomation(
     const capture = getCaptureRow(database, userId, captureId);
     if (
       !capture ||
-      Object.values(resolvedFieldOrigins(capture)).includes("manual_edit")
+      capture.status !== "reviewing" ||
+      capture.confirmationVersion !== 1
     ) {
       return;
     }

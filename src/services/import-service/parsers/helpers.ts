@@ -131,9 +131,10 @@ export function firstValueByAliases(
   record: Record<string, string>,
   aliases: string[],
 ) {
+  const keys = Object.keys(record);
   for (const alias of aliases) {
-    const value = valueByAliases(record, [alias]);
-    if (value) return value;
+    const header = keys.find((candidate) => headerMatches(candidate, [alias]));
+    if (header && record[header]) return record[header];
   }
   return undefined;
 }
@@ -141,7 +142,7 @@ export function firstValueByAliases(
 export function isDataRow(row: string[]) {
   if (!row.some((value) => value.trim())) return false;
   const joined = row.join("").trim();
-  return !/^(导出信息|导出时间[:：]|共\d+笔|合计|说明[:：]|[已待](收入|支出)[:：]\d+笔|-{3,})/u.test(
+  return !/^(导出信息|导出时间[:：]|共\d+笔|合计|说明[:：]|[已待](收入|支出)[:：]\d+笔|-{3,}$)/u.test(
     joined,
   );
 }

@@ -379,6 +379,48 @@ describe("automatic posting on receipt", () => {
       expect(postedCount()).toBe(0);
     });
 
+    it("leaves a candidate the user already confirmed or skipped untouched when the model returns", async () => {
+      service.updateSettings("user-a", { autoPostAlipay: true, autoPostMaxAmountMinor: 2_000 });
+      const sibling = await receive({
+        amountMinor: 3_000,
+        postedAt: "2026-07-01T09:00:00.000Z",
+      });
+
+      service = serviceWithModel(() => {
+        const pending = service
+          .list("user-a", {})
+          .items.find((item) => item.id !== sibling.captureId)!;
+        service.confirm("user-a", pending.id, { decision: "skip" });
+        service.confirm("user-a", sibling.captureId, { decision: "post" });
+      });
+
+      const skipped = await receive({
+        amountMinor: 3_000,
+        postedAt: "2026-07-01T09:02:00.000Z",
+      });
+      expect(skipped).toMatchObject({ reviewStatus: "completed", resultCode: "SKIPPED_BY_USER" });
+      expect(service.get("user-a", skipped.captureId)).toMatchObject({
+        status: "completed",
+        decision: "skip",
+        resultCode: "SKIPPED_BY_USER",
+        confirmationVersion: 1,
+      });
+
+      service = serviceWithModel(() => {
+        const pending = service.list("user-a", {}).items[0]!;
+        service.confirm("user-a", pending.id, { decision: "post" });
+      });
+      const confirmed = await receive({ amountMinor: 1_600, postedAt: "2026-07-01T10:00:00.000Z" });
+      expect(confirmed).toMatchObject({ reviewStatus: "completed", resultCode: "IMPORTED" });
+      expect(service.get("user-a", confirmed.captureId)).toMatchObject({
+        status: "completed",
+        decision: "import",
+        resultCode: "IMPORTED",
+        confirmationVersion: 1,
+      });
+      expect(postedCount()).toBe(2);
+    });
+
     it("holds an over-limit candidate whose matching transaction was voided", async () => {
       const original = event({ amountMinor: 9_000, merchantName: "Lantern Gift House" });
       const first = (await service.ingest("user-a", { events: [original] })).items[0] as { captureId: string };

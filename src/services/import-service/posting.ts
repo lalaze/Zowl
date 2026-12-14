@@ -11,6 +11,10 @@ import {
 } from "@/db/schema";
 import type { AiCategorizationRuntimeResolver } from "@/services/ai-categorization-service";
 import type { createImportAiCategorizationWorkflow } from "@/services/import-service/ai-categorization";
+import {
+  isTargetEnrichment,
+  type TargetEnrichment,
+} from "@/services/import-service/alipay-enrichment";
 import { ImportServiceError } from "@/services/import-service/error";
 import type { createImportReviewQueries } from "@/services/import-service/review-query";
 import { confirmableNormalizedSchema } from "@/services/import-service/schema";
@@ -19,7 +23,6 @@ import {
   refreshImportBatchCounts,
 } from "@/services/import-service/state";
 import type {
-  BillEnrichmentData,
   BillEnrichmentField,
   BillEnrichmentValues,
 } from "@/services/import-service/types";
@@ -37,24 +40,11 @@ type AiCategorizationWorkflow = ReturnType<
 >;
 type GetReview = ReturnType<typeof createImportReviewQueries>["getReview"];
 type StagedItem = typeof importItems.$inferSelect;
-type TargetEnrichment = Extract<
-  BillEnrichmentData,
-  { targetKind: "notification_capture" | "transaction" }
->;
 
 class ImportNeedsReviewSignal extends Error {
   constructor(readonly items: NeedsReviewItem[]) {
     super("Import needs review");
   }
-}
-
-function isTargetEnrichment(
-  value: BillEnrichmentData | null,
-): value is TargetEnrichment {
-  return (
-    value?.status === "ready" ||
-    value?.status === "conflict"
-  );
 }
 
 function resolvedValues(enrichment: TargetEnrichment) {
@@ -165,6 +155,13 @@ function unresolvedInvalidItemsError(invalidItems: StagedItem[]) {
   );
 }
 
+const validationIssueMeta: Record<
+  NeedsReviewItem["validationIssues"][number]["code"],
+  { field: string; code: string }
+> = {
+  invalid_category: { field: "categoryId", code: "INVALID_CATEGORY" },
+};
+
 function recordValidationIssues(
   database: Database,
   userId: string,
@@ -176,17 +173,17 @@ function recordValidationIssues(
   const issuesByItemId = new Map(
     reviews.map((review) => [review.sourceItemRef, review.validationIssues]),
   );
-  const invalidItems = database.transaction((tx) =>
-    stagedItems.flatMap((item) => {
+  return database.transaction((tx) => {
+    const transactionalDatabase = tx as unknown as Database;
+    const invalidItems = stagedItems.flatMap((item) => {
       const issues = issuesByItemId.get(item.id);
       if (!issues) return [];
       const validationErrors = issues.map((issue) => ({
-        field: "categoryId",
-        code: "INVALID_CATEGORY",
+        ...validationIssueMeta[issue.code],
         message: issue.message,
       }));
       tx.update(importItems)
-        .set({ validationErrors, updatedAt: now })
+        .set({ validationErrors, decision: "pending", updatedAt: now })
         .where(
           and(
             eq(importItems.id, item.id),
@@ -195,11 +192,11 @@ function recordValidationIssues(
           ),
         )
         .run();
-      return [{ ...item, validationErrors }];
-    }),
-  );
-  refreshImportBatchCounts(database, userId, batchId);
-  return invalidItems;
+      return [{ ...item, validationErrors, decision: "pending" as const }];
+    });
+    refreshImportBatchCounts(transactionalDatabase, userId, batchId);
+    return invalidItems;
+  });
 }
 
 function assertStagedItemsConfirmable(stagedItems: StagedItem[]) {

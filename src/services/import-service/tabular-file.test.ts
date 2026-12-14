@@ -368,8 +368,17 @@ describe("XLSX worksheets", () => {
         { t: "n", v: morning, z: "yyyy-mm-dd" },
         { t: "n", v: morning, z: "[$-x-sysdate]dddd, mmmm dd, yyyy" },
         { t: "n", v: morning, z: 'm/d/yyyy" (ship date)"' },
+        { t: "n", v: morning, z: "dd\\t\\h\\ mmm\\ yyyy" },
+        { t: "n", v: morning, z: "yyyy-mm-dd_h;yyyy-mm-dd h:mm" },
       ]),
-    ).toEqual(["2026-07-15", "2026-07-15", "2026-07-15", "2026-07-15"]);
+    ).toEqual([
+      "2026-07-15",
+      "2026-07-15",
+      "2026-07-15",
+      "2026-07-15",
+      "2026-07-15",
+      "2026-07-15",
+    ]);
   });
 
   it("leaves time-only, text, and out-of-range cells as displayed", () => {

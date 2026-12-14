@@ -59,9 +59,9 @@ function parseCsvRows(bytes: Buffer) {
 const pad = (value: number) => String(value).padStart(2, "0");
 
 function excelDateText(cell: CellObject, date1904: boolean | undefined) {
-  const format = String(cell.z ?? "");
+  const format = String(cell.z ?? "").split(";")[0]!;
   if (cell.t !== "n" || !SSF.is_date(format)) return undefined;
-  const codes = format.replace(/"[^"]*"|\[[^\]]*\]/gu, "");
+  const codes = format.replace(/"[^"]*"|\[[^\]]*\]|\\.|[_*]./gu, "");
   if (!/[yd]/iu.test(codes)) return undefined;
 
   const parts = SSF.parse_date_code(cell.v, { date1904 });

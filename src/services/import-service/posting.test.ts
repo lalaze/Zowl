@@ -798,9 +798,12 @@ describe("import posting confirmation", () => {
         totalCount: 2,
         validCount: 1,
       });
-      const [flagged, untouched] = service.getReview(userId, batchId).items;
+      const reviewAfter = service.getReview(userId, batchId);
+      const [flagged, untouched] = reviewAfter.items;
+      expect(reviewAfter.issueCounts.unresolvedInvalid).toBe(1);
+      expect(service.getNextUnresolvedError(userId, batchId)?.id).toBe(flagged!.id);
       expect(flagged).toMatchObject({
-        decision: "import",
+        decision: "pending",
         duplicateStatus: "unique",
         validationErrors: [
           {

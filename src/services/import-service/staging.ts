@@ -6,7 +6,13 @@ import type { Database } from "@/db/client";
 import { importBatches, importItems } from "@/db/schema";
 import { createCategorizationService } from "@/services/categorization-service";
 import { createDeduplicationService } from "@/services/deduplication-service";
-import { createAlipayBillEnrichmentMatcher } from "@/services/import-service/alipay-enrichment";
+import {
+  AMBIGUOUS_ROWS_REASON,
+  AMBIGUOUS_TARGETS_REASON,
+  ambiguousEnrichment,
+  createAlipayBillEnrichmentMatcher,
+  isTargetEnrichment,
+} from "@/services/import-service/alipay-enrichment";
 import {
   duplicateAssessmentDigest,
   toDuplicateAssessment,
@@ -85,7 +91,7 @@ export function createImportStagingWorkflow(
           ? null
           : enrichmentMatcher.match(userId, data);
         if (enrichmentData?.status === "ambiguous") {
-          ambiguityReason = "Multiple notification targets share the amount and time window; automatic enrichment is unavailable";
+          ambiguityReason = AMBIGUOUS_TARGETS_REASON;
         }
       }
       return { parsed, cleaned, data, requiredFacts, enrichmentData, ambiguityReason };
@@ -93,8 +99,8 @@ export function createImportStagingWorkflow(
 
     const enrichmentClaims = new Map<string, typeof rows>();
     for (const row of rows) {
-      const targetId = row.enrichmentData?.targetId;
-      if (targetId) {
+      if (isTargetEnrichment(row.enrichmentData)) {
+        const targetId = row.enrichmentData.targetId;
         const claimed = enrichmentClaims.get(targetId) ?? [];
         claimed.push(row);
         enrichmentClaims.set(targetId, claimed);
@@ -103,19 +109,10 @@ export function createImportStagingWorkflow(
     for (const [targetId, claimed] of enrichmentClaims) {
       if (claimed.length < 2) continue;
       for (const row of claimed) {
-        row.enrichmentData = {
-          status: "ambiguous",
-          targetKind: null,
-          targetId: null,
-          captureId: null,
-          targetVersion: null,
-          current: null,
-          proposed: row.enrichmentData!.proposed,
-          conflicts: [],
-          resolutions: {},
-          candidateTargetIds: [targetId],
-        };
-        row.ambiguityReason = "Multiple statement rows match the same notification target; automatic enrichment is unavailable";
+        row.enrichmentData = ambiguousEnrichment(row.enrichmentData!.proposed, [
+          targetId,
+        ]);
+        row.ambiguityReason = AMBIGUOUS_ROWS_REASON;
       }
     }
 
@@ -126,7 +123,7 @@ export function createImportStagingWorkflow(
       let duplicateReason: string | null = null;
       let assessmentDigest: string | null = null;
 
-      if (requiredFacts && !enrichmentData?.targetId) {
+      if (requiredFacts && !isTargetEnrichment(enrichmentData)) {
         const result = deduplication.check(userId, {
           ...requiredFacts,
           currency: data.currency,

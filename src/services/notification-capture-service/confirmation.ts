@@ -290,68 +290,71 @@ export function createNotificationCaptureConfirmation(
       >;
     },
   ) {
-    const current = getCaptureRow(database, userId, captureId);
-    if (
-      !current ||
-      current.status !== "reviewing" ||
-      current.confirmationVersion !== input.expectedConfirmationVersion
-    ) {
-      throw new NotificationCaptureServiceError(
-        "NOTIFICATION_CAPTURE_TARGET_CHANGED",
-        "Notification candidate changed. Review the statement again",
-        409,
+    return database.transaction((transaction) => {
+      const source = transaction as unknown as Database;
+      const current = getCaptureRow(source, userId, captureId);
+      if (
+        !current ||
+        current.status !== "reviewing" ||
+        current.confirmationVersion !== input.expectedConfirmationVersion
+      ) {
+        throw new NotificationCaptureServiceError(
+          "NOTIFICATION_CAPTURE_TARGET_CHANGED",
+          "Notification candidate changed. Review the statement again",
+          409,
+        );
+      }
+      assertLedgerCategory(
+        source,
+        userId,
+        input.values.categoryId,
+        "expense",
       );
-    }
-    assertLedgerCategory(
-      database,
-      userId,
-      input.values.categoryId,
-      "expense",
-    );
-    const currentFacts = parseFacts(current.normalizedData);
-    const facts = ledgerFactsSchema.parse({
-      ...currentFacts,
-      ...input.values,
-    });
-    const previousOrigins = resolvedFieldOrigins(current);
-    const adopted = new Set(input.adoptedFields);
-    const duplicate = deduplicate(userId, current.platform, facts);
-    database
-      .update(notificationCaptures)
-      .set({
-        normalizedData: facts,
-        fieldOrigins: {
-          merchantName: adopted.has("merchantName")
-            ? "bill_enrichment"
-            : previousOrigins.merchantName,
-          description: adopted.has("description")
-            ? "bill_enrichment"
-            : previousOrigins.description,
-          paymentMethod: adopted.has("paymentMethod")
-            ? "bill_enrichment"
-            : previousOrigins.paymentMethod,
-          categoryId: adopted.has("categoryId")
-            ? "bill_enrichment"
-            : previousOrigins.categoryId,
-        },
-        validationErrors: [],
-        ...duplicateColumns(duplicate),
-        decision: "pending",
-        updatedAt: new Date().toISOString(),
-      })
-      .where(
-        and(
-          eq(notificationCaptures.id, captureId),
-          eq(notificationCaptures.userId, userId),
-          eq(notificationCaptures.status, "reviewing"),
-          eq(
-            notificationCaptures.confirmationVersion,
-            input.expectedConfirmationVersion,
+      const currentFacts = parseFacts(current.normalizedData);
+      const facts = ledgerFactsSchema.parse({
+        ...currentFacts,
+        ...input.values,
+      });
+      const previousOrigins = resolvedFieldOrigins(current);
+      const adopted = new Set(input.adoptedFields);
+      const duplicate = deduplicate(userId, current.platform, facts, source);
+      source
+        .update(notificationCaptures)
+        .set({
+          normalizedData: facts,
+          fieldOrigins: {
+            merchantName: adopted.has("merchantName")
+              ? "bill_enrichment"
+              : previousOrigins.merchantName,
+            description: adopted.has("description")
+              ? "bill_enrichment"
+              : previousOrigins.description,
+            paymentMethod: adopted.has("paymentMethod")
+              ? "bill_enrichment"
+              : previousOrigins.paymentMethod,
+            categoryId: adopted.has("categoryId")
+              ? "bill_enrichment"
+              : previousOrigins.categoryId,
+          },
+          validationErrors: [],
+          ...duplicateColumns(duplicate),
+          decision: "pending",
+          updatedAt: new Date().toISOString(),
+        })
+        .where(
+          and(
+            eq(notificationCaptures.id, captureId),
+            eq(notificationCaptures.userId, userId),
+            eq(notificationCaptures.status, "reviewing"),
+            eq(
+              notificationCaptures.confirmationVersion,
+              input.expectedConfirmationVersion,
+            ),
           ),
-        ),
-      )
-      .run();
-    return confirmParsedOn(database, userId, captureId, { decision: "post" });
+        )
+        .run();
+      return confirmParsedOn(source, userId, captureId, { decision: "post" });
+    });
   }
 
   return {

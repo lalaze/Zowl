@@ -374,12 +374,20 @@ describe("Alipay rows", () => {
       fileOf([
         headers,
         ["--", "2026-07-15 12:30:00", "", "支出", "35.80", "Shop", "", "A1"],
+        ["---", "2026-07-15 12:30:30", "", "支出", "12.00", "Shop", "", "A4"],
+        ["-", "-", "-", "支出", "9.90", "Shop", "", "A5"],
         ["已收入", "2026-07-15 12:31:00", "", "收入", "1.00", "Shop", "", "A2"],
         ["导出时间", "2026-07-15 12:32:00", "", "支出", "2.00", "Shop", "", "A3"],
       ]),
     );
 
-    expect(items.map((item) => item.platformTransactionId)).toEqual(["A1", "A2", "A3"]);
+    expect(items.map((item) => item.platformTransactionId)).toEqual([
+      "A1",
+      "A4",
+      "A5",
+      "A2",
+      "A3",
+    ]);
   });
 
   it("falls back to the next time column when the payment time is blank", async () => {
