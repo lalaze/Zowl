@@ -24,7 +24,6 @@ import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { requestApi } from "@/lib/client-api";
-import { localizeServerMessage } from "@/lib/i18n/server-messages";
 import { transactionTypeLabel } from "@/lib/transaction-display";
 import { cn } from "@/lib/utils";
 
@@ -282,7 +281,7 @@ export function ReceiptEditor({
           {item.errorMessage ? (
             <p className="flex items-start gap-2 rounded-2xl border-2 border-divider bg-tint-berry p-3 text-xs font-semibold leading-5 text-danger">
               <XCircle className="mt-0.5 size-3.5 shrink-0" />
-              {localizeServerMessage(item.errorMessage, locale)}
+              {item.errorMessage}
               {t(
                 ". Use the original image to fill in the fields manually and continue.",
                 "。你可以对照原图手动填写后继续。",
