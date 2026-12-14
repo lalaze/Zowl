@@ -353,11 +353,11 @@ describe("automatic posting on receipt", () => {
       });
     }
 
-    it("checks the limit against the amount the user corrected", async () => {
+    it("leaves a candidate the user edited for the user to confirm, even within the limit", async () => {
       service = serviceWithModel(() => {
         const pending = service.list("user-a", {}).items[0]!;
         service.edit("user-a", pending.id, {
-          amountMinor: 9_000,
+          amountMinor: 1_800,
           merchantName: pending.merchantName,
           description: pending.description,
           categoryId: null,
@@ -370,7 +370,12 @@ describe("automatic posting on receipt", () => {
       const held = await receive({ amountMinor: 1_500 });
 
       expect(held).toMatchObject({ reviewStatus: "reviewing", resultCode: null });
-      expect(service.get("user-a", held.captureId)).toMatchObject({ amountMinor: 9_000, status: "reviewing" });
+      expect(service.get("user-a", held.captureId)).toMatchObject({
+        amountMinor: 1_800,
+        status: "reviewing",
+        decision: "pending",
+        confirmationVersion: 2,
+      });
       expect(postedCount()).toBe(0);
     });
 
