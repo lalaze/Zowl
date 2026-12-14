@@ -6,7 +6,8 @@ import { TransactionFilters } from "@/components/transactions/transaction-filter
 import { TransactionList } from "@/components/transactions/transaction-list";
 import { PagerNav } from "@/components/ui/pager-nav";
 import { requireCurrentUserForRender } from "@/lib/auth/session";
-import { getTForRender } from "@/lib/i18n/server";
+import { getLocaleForRender, getTForRender } from "@/lib/i18n/server";
+import { localizeServerData } from "@/lib/i18n/server-messages";
 import { screenshotRecognitionService } from "@/services/screenshot-recognition-service";
 import { transactionService } from "@/services/transaction-service";
 import {
@@ -65,7 +66,10 @@ export default async function TransactionsPage({
     : transactionListQuerySchema.parse({});
   const result = transactionService.listPage(user.id, query);
   const categories = transactionService.listCategories(user.id);
-  const recognitionProvider = screenshotRecognitionService.providerInfo();
+  const recognitionProvider = localizeServerData(
+    screenshotRecognitionService.providerInfo(),
+    await getLocaleForRender(),
+  );
   const hasFilters = Boolean(
     query.dateFrom ||
       query.dateTo ||

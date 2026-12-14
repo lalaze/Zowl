@@ -14,11 +14,10 @@ import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
-import { useLocale, useT } from "@/components/i18n/i18n-provider";
+import { useT } from "@/components/i18n/i18n-provider";
 import { Button } from "@/components/ui/button";
 import { ApiRequestError, requestApi } from "@/lib/client-api";
 import type { Translate } from "@/lib/i18n/locale";
-import { localizeServerMessage } from "@/lib/i18n/server-messages";
 import { cn } from "@/lib/utils";
 
 const MAX_FILES = 10;
@@ -76,7 +75,6 @@ export function ScreenshotUploadForm({
 }) {
   const router = useRouter();
   const t = useT();
-  const locale = useLocale();
   const inputRef = useRef<HTMLInputElement>(null);
   const selectedRef = useRef<SelectedImage[]>([]);
   const [images, setImages] = useState<SelectedImage[]>([]);
@@ -197,10 +195,6 @@ export function ScreenshotUploadForm({
 
   const thirdParty = providerMode === "third-party";
   const unavailable = providerMode === "unavailable";
-  // Provider copy comes from the recognition service in English.
-  const localProviderLabel = providerLabel
-    ? localizeServerMessage(providerLabel, locale)
-    : providerLabel;
 
   return (
     <div className="space-y-5">
@@ -320,17 +314,16 @@ export function ScreenshotUploadForm({
             <p className="text-sm font-bold">
               {thirdParty
                 ? t(
-                    `Processed by ${localProviderLabel || 'a third-party recognition service'}`,
-                    `将由${localProviderLabel || "第三方识别服务"}处理`,
+                    `Processed by ${providerLabel || 'a third-party recognition service'}`,
+                    `将由${providerLabel || "第三方识别服务"}处理`,
                   )
                 : unavailable
-                  ? localProviderLabel ?? t("Automatic recognition is unavailable", "自动识别暂不可用")
+                  ? providerLabel ?? t("Automatic recognition is unavailable", "自动识别暂不可用")
                   : t("Currently in Mock demo mode", "当前为 Mock 演示模式")}
             </p>
             <p className="mt-1 text-xs leading-5 opacity-80">
-              {disclosure
-                ? localizeServerMessage(disclosure, locale)
-                : thirdParty
+              {disclosure ||
+                (thirdParty
                   ? t(
                       "Selected originals will be sent to the configured multimodal service to extract transaction fields. Avoid unrelated sensitive images. Review every result manually.",
                       "所选原图会发送给已配置的多模态服务来识别交易字段，请避免上传与记账无关的敏感图片。识别结果仍需逐条人工确认。",
@@ -338,10 +331,10 @@ export function ScreenshotUploadForm({
                   : t(
                       "Images are not sent to an external recognition service.Mock returns empty fields. Complete them from the original image in the next step.",
                       "图片不会发送给外部识别服务。Mock 会返回空字段，请在下一步对照原图手动补全。",
-                    )}
+                    ))}
             </p>
             {retentionPolicy ? (
-              <p className="mt-1 text-xs leading-5 opacity-80">{t("Retention policy:", "留存说明：")}{localizeServerMessage(retentionPolicy, locale)}</p>
+              <p className="mt-1 text-xs leading-5 opacity-80">{t("Retention policy:", "留存说明：")}{retentionPolicy}</p>
             ) : null}
           </div>
         </div>

@@ -13,11 +13,10 @@ import Image from "next/image";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { useLocale, useT } from "@/components/i18n/i18n-provider";
+import { useT } from "@/components/i18n/i18n-provider";
 import { Button } from "@/components/ui/button";
 import { ApiRequestError, requestApi } from "@/lib/client-api";
 import type { Translate } from "@/lib/i18n/locale";
-import { localizeServerMessage } from "@/lib/i18n/server-messages";
 import { cn } from "@/lib/utils";
 
 const MAX_FILE_BYTES = 8 * 1024 * 1024;
@@ -88,8 +87,6 @@ export function QuickScreenshotEntry({
   onPendingChange?: (pending: boolean) => void;
 }) {
   const t = useT();
-  const locale = useLocale();
-  const providerLabel = localizeServerMessage(provider.label, locale);
   const inputRef = useRef<HTMLInputElement>(null);
   const previewUrlRef = useRef<string | null>(null);
   const submissionRef = useRef<{ file: File; id: string } | null>(null);
@@ -324,16 +321,16 @@ export function QuickScreenshotEntry({
               : mockProvider
                 ? t("Mock mode leaves fields blank. The screenshot will go to manual review.", "Mock 模式不会自动填写字段，截图会转入人工核对。")
                 : t(
-                    `${providerLabel} processes screenshots. Only high-confidence results without warnings or possible duplicates are posted automatically.`,
-                    `${providerLabel} 会处理截图；仅高置信、无警告且非疑似重复的结果会自动入账。`,
+                    `${provider.label} processes screenshots. Only high-confidence results without warnings or possible duplicates are posted automatically.`,
+                    `${provider.label} 会处理截图；仅高置信、无警告且非疑似重复的结果会自动入账。`,
                   )}
           </span>
         </p>
         {provider.sendsImagesToThirdParty ? (
           <p className="mt-2 opacity-80">
-            {localizeServerMessage(provider.disclosure, locale)}
+            {provider.disclosure}
             {t(" Retention policy:", " 留存说明：")}
-            {localizeServerMessage(provider.retentionPolicy, locale)}
+            {provider.retentionPolicy}
           </p>
         ) : null}
         {provider.sendsImagesToThirdParty ? (
@@ -345,8 +342,8 @@ export function QuickScreenshotEntry({
               onChange={(event) => setConsented(event.target.checked)}
             />
             {t(
-              `I agree to send this screenshot to ${providerLabel} Recognize`,
-              `我同意将这张截图发送给 ${providerLabel} 识别`,
+              `I agree to send this screenshot to ${provider.label} Recognize`,
+              `我同意将这张截图发送给 ${provider.label} 识别`,
             )}
           </label>
         ) : null}
