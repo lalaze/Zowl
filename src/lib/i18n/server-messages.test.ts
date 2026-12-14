@@ -137,6 +137,7 @@ describe("localizeServerData", () => {
       disclosure: "Screenshots are not sent externally. Complete missing fields using the original image.",
       retentionPolicy: "Mock No third-party copies are created.",
     },
+    aiMetadata: { providerLabel: "AI categorization is disabled", enabled: false },
   };
 
   it("returns the same data for English requesters", () => {
@@ -169,6 +170,7 @@ describe("localizeServerData", () => {
       disclosure: "截图不会发送到外部。请对照原图补全缺失的字段。",
       retentionPolicy: "Mock 模式不会产生第三方副本。",
     });
+    expect(localized.aiMetadata).toEqual({ providerLabel: "AI 分类未启用", enabled: false });
     expect(review.items[1]!.warnings[0]).toBe(
       "Identical to an earlier original screenshot in this batch",
     );
