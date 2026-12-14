@@ -17,6 +17,11 @@ export function useAiCategorizationSettings(
 ) {
   const t = useT();
   const [state, setState] = useState(initialState);
+  const [syncedInitial, setSyncedInitial] = useState(initialState);
+  if (syncedInitial !== initialState) {
+    setSyncedInitial(initialState);
+    setState(initialState);
+  }
   const [form, setForm] = useState(() =>
     aiSettingsFormFromState(initialState),
   );

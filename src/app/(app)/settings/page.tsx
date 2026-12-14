@@ -133,7 +133,7 @@ export default async function SettingsPage({
           </CardContent>
         </Card>
         <ProviderPrivacyCard metadata={providerMetadata} locale={locale} />
-        <AiCategorizationPrivacyCard initialState={aiCategorizationState} key={locale} />
+        <AiCategorizationPrivacyCard initialState={aiCategorizationState} />
         <StoredFilesManager
           initialFiles={files.items}
           key={`${files.pagination.page}:${files.items.map((file) => file.id).join(":")}`}
