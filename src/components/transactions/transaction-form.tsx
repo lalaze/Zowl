@@ -9,8 +9,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useForm, useWatch } from "react-hook-form";
 
-import { useLocale, useT } from "@/components/i18n/i18n-provider";
-import { localizeServerMessage } from "@/lib/i18n/server-messages";
+import { useT } from "@/components/i18n/i18n-provider";
 
 import {
   TransactionFormActions,
@@ -60,7 +59,6 @@ export function TransactionForm({
 }) {
   const router = useRouter();
   const t = useT();
-  const locale = useLocale();
   const schema = useMemo(() => createTransactionFormSchema(t), [t]);
   const [postedId, setPostedId] = useState<string | null>(null);
   const [expanded, setExpanded] = useState(false);
@@ -189,9 +187,7 @@ export function TransactionForm({
       } else {
         const issue = review?.validationIssues[0]?.message;
         setServerError(
-          issue
-            ? localizeServerMessage(issue, locale)
-            : t("Check transaction details and try again", "请检查交易信息后重试"),
+          issue || t("Check transaction details and try again", "请检查交易信息后重试"),
         );
       }
       return;
