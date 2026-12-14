@@ -17,6 +17,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { requireCurrentUserForRender } from "@/lib/auth/session";
 import { translator } from "@/lib/i18n/locale";
 import { getLocaleForRender, getTForRender } from "@/lib/i18n/server";
+import { localizeServerData } from "@/lib/i18n/server-messages";
 import { importSourceLabel } from "@/lib/import-display";
 import { importService } from "@/services/import-service";
 import { transactionService } from "@/services/transaction-service";
@@ -222,7 +223,7 @@ export default async function ImportReviewPage({
         </div>
       ) : null}
 
-      <ImportReviewList batchId={batchId} items={review.items} categories={categories} pagination={review.pagination} />
+      <ImportReviewList batchId={batchId} items={localizeServerData(review.items, locale)} categories={categories} pagination={review.pagination} />
 
       <Card className="sticky bottom-20 z-10 lg:bottom-4">
         <CardContent className="flex flex-col gap-4 p-4 sm:flex-row sm:items-center sm:justify-between">
@@ -238,7 +239,7 @@ export default async function ImportReviewPage({
         <ImportErrorReviewDialog
           key={nextError?.id ?? "complete"}
           batchId={batchId}
-          item={nextError}
+          item={localizeServerData(nextError, locale)}
           categories={categories}
           remainingCount={review.issueCounts.unresolvedInvalid}
         />
@@ -248,7 +249,7 @@ export default async function ImportReviewPage({
         <ImportDuplicateReviewDialog
           key={nextDuplicate?.item.id ?? "complete"}
           batchId={batchId}
-          item={nextDuplicate?.item ?? null}
+          item={localizeServerData(nextDuplicate?.item ?? null, locale)}
           matchedItem={nextDuplicate?.matchedItem ?? null}
           matchedTransaction={matchedTransaction}
           categories={categories}

@@ -17,7 +17,6 @@ import { useState } from "react";
 import { AiCategorySuggestionNotice } from "@/components/categories/ai-category-suggestion-notice";
 import { useLocale, useT } from "@/components/i18n/i18n-provider";
 import { Button } from "@/components/ui/button";
-import { localizeServerMessage } from "@/lib/i18n/server-messages";
 import { formatMoney } from "@/lib/money";
 import { formatTransactionDate } from "@/lib/transaction-display";
 import { cn } from "@/lib/utils";
@@ -139,8 +138,8 @@ function ReviewRow({
 
           {item.validationErrors.length || item.warnings.length ? (
             <div className="mt-3 space-y-1.5">
-              {item.validationErrors.map((issue) => <p key={`${issue.field}-${issue.code}`} className="flex items-start gap-1.5 text-xs font-semibold text-danger"><XCircle className="mt-0.5 size-3.5 shrink-0" />{localizeServerMessage(issue.message, locale)}</p>)}
-              {item.warnings.map((warning) => <p key={warning.code} className="flex items-start gap-1.5 text-xs font-semibold text-amber-700 dark:text-amber-300"><AlertTriangle className="mt-0.5 size-3.5 shrink-0" />{localizeServerMessage(warning.message, locale)}</p>)}
+              {item.validationErrors.map((issue) => <p key={`${issue.field}-${issue.code}`} className="flex items-start gap-1.5 text-xs font-semibold text-danger"><XCircle className="mt-0.5 size-3.5 shrink-0" />{issue.message}</p>)}
+              {item.warnings.map((warning) => <p key={warning.code} className="flex items-start gap-1.5 text-xs font-semibold text-amber-700 dark:text-amber-300"><AlertTriangle className="mt-0.5 size-3.5 shrink-0" />{warning.message}</p>)}
             </div>
           ) : null}
 

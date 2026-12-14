@@ -13,7 +13,6 @@ import { Owl } from "@/components/brand/owl";
 import { useLocale, useT } from "@/components/i18n/i18n-provider";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { localizeServerMessage } from "@/lib/i18n/server-messages";
 import { formatMoney } from "@/lib/money";
 import { formatTransactionDate } from "@/lib/transaction-display";
 import { cn } from "@/lib/utils";
@@ -155,7 +154,7 @@ export function ImportErrorReviewDialog({
                   key={`${issue.field}-${issue.code}`}
                   className="text-sm font-semibold text-danger"
                 >
-                  {localizeServerMessage(issue.message, locale)}
+                  {issue.message}
                 </p>
               ))}
             </div>
