@@ -1,16 +1,13 @@
 "use client";
 
 import {
-  ArrowLeft,
   CheckCircle2,
   ImageOff,
   LoaderCircle,
   RefreshCw,
   ShieldAlert,
   Sparkles,
-  XCircle,
 } from "lucide-react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
@@ -54,33 +51,39 @@ function isProcessing(status: string) {
   return PROCESSING_STATUSES.has(status.toLowerCase());
 }
 
-function LoadingReview() {
-  const t = useT();
-  return (
-    <div className="space-y-4" aria-busy="true" aria-label={t("Loading recognition results", "正在加载识别结果")}>
-      {[0, 1].map((index) => <div key={index} className="h-80 animate-pulse rounded-[24px] border-2 border-divider bg-surface" />)}
-    </div>
-  );
-}
-
 export function ReceiptReviewClient({
   jobId,
   aiEnabled,
+  initialReview,
+  initialCategories,
 }: {
   jobId: string;
   aiEnabled: boolean;
+  initialReview: ReceiptRecognitionReview;
+  initialCategories: ReceiptCategory[];
 }) {
   const router = useRouter();
   const t = useT();
-  const [review, setReview] = useState<ReceiptRecognitionReview | null>(null);
-  const [categories, setCategories] = useState<ReceiptCategory[]>([]);
+  const [review, setReview] = useState<ReceiptRecognitionReview>(initialReview);
+  const [syncedInitialReview, setSyncedInitialReview] =
+    useState<ReceiptRecognitionReview>(initialReview);
+  if (syncedInitialReview !== initialReview) {
+    setSyncedInitialReview(initialReview);
+    setReview(initialReview);
+  }
+  const [categories, setCategories] =
+    useState<ReceiptCategory[]>(initialCategories);
+  const [syncedInitialCategories, setSyncedInitialCategories] =
+    useState<ReceiptCategory[]>(initialCategories);
+  if (syncedInitialCategories !== initialCategories) {
+    setSyncedInitialCategories(initialCategories);
+    setCategories(initialCategories);
+  }
   const [dirtyIds, setDirtyIds] = useState<Set<string>>(() => new Set());
-  const [loading, setLoading] = useState(true);
   const [confirming, setConfirming] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const load = useCallback(async (quiet = false) => {
-    if (!quiet) setLoading(true);
+  const load = useCallback(async () => {
     setError(null);
     try {
       const [reviewResponse, categoriesResponse] = await Promise.all([
@@ -105,35 +108,32 @@ export function ReceiptReviewClient({
       if (categoriesResponse.ok) {
         setCategories(unwrapApiData<ReceiptCategory[]>(categoriesPayload) ?? []);
       }
+      if (!isProcessing(nextReview.job.status)) {
+        router.refresh();
+      }
     } catch (caught) {
       setError(
         caught instanceof Error
           ? caught.message
           : t("Network connection failed. Try again later", "网络连接失败，请稍后重试"),
       );
-    } finally {
-      if (!quiet) setLoading(false);
     }
-  }, [jobId, t]);
+  }, [jobId, router, t]);
 
-  useEffect(() => {
-    const timer = window.setTimeout(() => void load(), 0);
-    return () => window.clearTimeout(timer);
-  }, [load]);
-
-  const processing = review ? isProcessing(review.job.status) : false;
+  const processing = isProcessing(review.job.status);
   useEffect(() => {
     if (!processing) return;
-    const timer = window.setInterval(() => void load(true), 2_000);
+    const timer = window.setInterval(() => void load(), 2_000);
     return () => window.clearInterval(timer);
   }, [load, processing]);
 
   const updateItem = useCallback((itemId: string, patch: Partial<ReceiptRecognitionItem>) => {
-    setReview((current) => current ? {
+    setReview((current) => ({
       ...current,
       items: current.items.map((item) => item.id === itemId ? { ...item, ...patch } : item),
-    } : current);
-  }, []);
+    }));
+    router.refresh();
+  }, [router]);
 
   const updateDirty = useCallback((itemId: string, dirty: boolean) => {
     setDirtyIds((current) => {
@@ -145,7 +145,7 @@ export function ReceiptReviewClient({
   }, []);
 
   const summary = useMemo(() => {
-    const items = review?.items ?? [];
+    const items = review.items;
     let importCount = 0;
     let skipCount = 0;
     let unresolvedCount = 0;
@@ -165,7 +165,7 @@ export function ReceiptReviewClient({
   }, [review]);
 
   async function confirm() {
-    if (!review || confirming || dirtyIds.size || summary.unresolvedCount) return;
+    if (confirming || dirtyIds.size || summary.unresolvedCount) return;
     setConfirming(true);
     setError(null);
     try {
@@ -194,29 +194,10 @@ export function ReceiptReviewClient({
           ? caught.message
           : t("Network connection failed. Try again later", "网络连接失败，请稍后重试"),
       );
-      await load(true);
+      await load();
     } finally {
       setConfirming(false);
     }
-  }
-
-  if (loading && !review) return <LoadingReview />;
-
-  if (!review) {
-    return (
-      <Card>
-        <CardContent className="flex flex-col items-center p-8 text-center">
-          <Owl className="w-20" />
-          <span className="mt-3 grid size-11 place-items-center rounded-2xl border-2 border-divider bg-tint-berry text-danger"><XCircle className="size-5" /></span>
-          <h2 className="mt-4 font-black text-foreground">{t("Cannot load recognition task", "无法加载识别任务")}</h2>
-          <p role="alert" className="mt-2 text-sm font-semibold text-muted">{error ?? t("Task not found or temporarily unavailable", "任务不存在或暂时不可用")}</p>
-          <div className="mt-5 flex gap-2">
-            <Button asChild variant="ghost"><Link href="/imports/screenshots"><ArrowLeft className="size-4" />{t("Upload again", "重新上传")}</Link></Button>
-            <Button type="button" onClick={() => void load()}><RefreshCw className="size-4" />{t("Retry", "重试")}</Button>
-          </div>
-        </CardContent>
-      </Card>
-    );
   }
 
   const mockProvider = review.job.providerId.toLowerCase().includes("mock");
@@ -266,7 +247,7 @@ export function ReceiptReviewClient({
         <AiClassificationRunner
           endpoint={`/api/imports/screenshots/${jobId}/ai-classify`}
           enabled={aiEnabled}
-          onCompleted={() => load(true)}
+          onCompleted={() => load()}
         />
       ) : null}
 
