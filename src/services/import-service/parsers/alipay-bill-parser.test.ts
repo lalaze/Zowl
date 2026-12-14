@@ -109,6 +109,7 @@ describe("Alipay GB18030 export", () => {
       rowNumber: 6,
       type: "支出",
       amount: "99.00",
+      transactionTime: "2026-07-13 09:00:00",
       status: "交易关闭",
     });
   });
@@ -126,9 +127,12 @@ describe("Alipay GB18030 export", () => {
     expect(cleaned.map(({ data }) => data.amountMinor)).toEqual([
       3580, 1_850_000, 9900,
     ]);
-    expect(cleaned.slice(0, 2).map(({ data }) => data.transactionTime)).toEqual(
-      ["2026-07-15T04:30:05.000Z", "2026-07-14T10:20:10.000Z"],
-    );
+    expect(cleaned.map(({ data }) => data.transactionTime)).toEqual([
+      "2026-07-15T04:30:05.000Z",
+      "2026-07-14T10:20:10.000Z",
+      "2026-07-13T01:00:00.000Z",
+    ]);
+    expect(cleaned.map(({ errors }) => errors)).toEqual([[], [], []]);
     expect(cleaned.map(({ shouldSkip }) => shouldSkip)).toEqual([
       false,
       false,
@@ -376,6 +380,24 @@ describe("Alipay rows", () => {
     );
 
     expect(items.map((item) => item.platformTransactionId)).toEqual(["A1", "A2", "A3"]);
+  });
+
+  it("falls back to the next time column when the payment time is blank", async () => {
+    const timeHeaders = ["付款时间", "交易时间", "交易创建时间", "金额", "支付宝交易号"];
+    const items = await parser.parse(
+      fileOf([
+        timeHeaders,
+        ["", "2026-07-15 12:30:00", "2026-07-15 12:29:00", "35.80", "A1"],
+        [" ", "", "2026-07-15 12:29:00", "35.80", "A2"],
+        ["2026-07-15 12:31:00", "2026-07-15 12:30:00", "2026-07-15 12:29:00", "35.80", "A3"],
+      ]),
+    );
+
+    expect(items.map((item) => item.transactionTime)).toEqual([
+      "2026-07-15 12:30:00",
+      "2026-07-15 12:29:00",
+      "2026-07-15 12:31:00",
+    ]);
   });
 
   it("reads blank cells as missing values", async () => {

@@ -127,6 +127,17 @@ export function valueByAliases(
   return header ? record[header] || undefined : undefined;
 }
 
+export function firstValueByAliases(
+  record: Record<string, string>,
+  aliases: string[],
+) {
+  for (const alias of aliases) {
+    const value = valueByAliases(record, [alias]);
+    if (value) return value;
+  }
+  return undefined;
+}
+
 export function isDataRow(row: string[]) {
   if (!row.some((value) => value.trim())) return false;
   const joined = row.join("").trim();

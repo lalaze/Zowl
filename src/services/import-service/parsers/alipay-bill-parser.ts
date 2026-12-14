@@ -7,6 +7,7 @@ import type {
 import {
   buildRecord,
   findHeaderRow,
+  firstValueByAliases,
   headerByPriority,
   headerMatches,
   isDataRow,
@@ -83,7 +84,7 @@ export class AlipayBillParser implements BillParser {
           currency: valueByAliases(rawData, alipayAliases.currency),
           merchantName: valueByAliases(rawData, alipayAliases.merchantName),
           description: valueByAliases(rawData, alipayAliases.description),
-          transactionTime: valueByAliases(rawData, alipayAliases.transactionTime),
+          transactionTime: firstValueByAliases(rawData, alipayAliases.transactionTime),
           paymentMethod: valueByAliases(rawData, alipayAliases.paymentMethod),
           platformTransactionId: valueByAliases(
             rawData,
