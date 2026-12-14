@@ -525,7 +525,11 @@ class PaymentPageOcrTest {
 
     private val pinduoduoPay = "com.xunmeng.pinduoduo.app_pay.core.PayActivity"
 
-    @Test fun taobaoScreenshotsOnlyItsEmbeddedCashierAndResultPage() {
+    @Test fun taobaoScreenshotsOnlyItsSkuPanelEmbeddedCashierAndResultPage() {
+        val panel = "SkuDialogFragment\$1"
+        assertEquals(PaymentPageOcrGate.Role.ORDER_PANEL, PaymentPageOcrGate.role("taobao", panel))
+        assertEquals(PaymentPageOcrGate.Role.ORDER_PANEL, PaymentPageOcrGate.role("taobao", "com.taobao.example.$panel"))
+        assertNull(PaymentPageOcrGate.role("xianyu", "com.taobao.example.$panel"))
         assertEquals(PaymentPageOcrGate.Role.CASHIER,
             PaymentPageOcrGate.role("taobao", "com.alipay.android.msp.ui.views.MspContainerActivity"))
         assertEquals(PaymentPageOcrGate.Role.RESULT, PaymentPageOcrGate.role("taobao",
@@ -585,6 +589,51 @@ class PaymentPageOcrTest {
         // Other offers seen on cashiers.
         listOf("红包抵扣¥5.00", "满20减3元", "使用优惠券 -¥2.00", "返现1.00元")
             .forEach { assertEquals(it, "12.00", PaymentOcrText.singleAmount(PaymentOcrText.withoutOffers("¥12.00\n$it"))) }
+    }
+
+    @Test fun taobaoPasswordlessPaymentNeedsThePanelAndResultAndIsCapturedOnce() {
+        var now = 0L
+        val flow = ShoppingCashierFlow(PaymentPageParser.confirmWindow("taobao")) { now }
+        val dialogs = CashierOverlayDialogs("taobao") { now }
+        val sessions = PaymentPageOcrSessions { now }
+        fun panel(text: String) {
+            sessions.began(51)
+            when (val page = PaymentPageParser.orderPage("taobao", text.lines())) {
+                is PaymentPageParser.PinduoduoPage.OrderPanel -> flow.onCashierAmount(51, page.amountMinor)
+                PaymentPageParser.PinduoduoPage.Ambiguous -> flow.onCashierAmbiguous(51)
+                else -> Unit
+            }
+            assertTrue(sessions.shouldChain(51))
+        }
+        fun result(): CapturedPayment? {
+            val text = "支付成功\n查看订单\n红包\n¥11\n¥13"
+            if (!PaymentOcrText.hasSuccessHeading(text)) return null
+            val confirmed = flow.onResultSuccess() ?: return null
+            return PaymentPageOcrFacts.candidate(PaymentPageOcrFacts.fields(confirmed.amountMinor), text,
+                "taobao", PaymentPageParser.TAOBAO_PACKAGE, "install-1", 3, confirmed.windowId, 0, now)
+        }
+
+        assertNull(result())
+        assertFalse(dialogs.onWindowState(51, "com.taobao.example.SkuDialogFragment\$1"))
+        panel("免密支付 ¥36")
+        now += 800
+        panel("免密支付 ¥36 ¥39")
+        assertNull(result())
+        now += 800
+        panel("免密支付 ¥36")
+        now += 800
+        panel("免密支付\n¥72.30")
+        now += 800
+        panel("免密支付中…\n免密支付 ¥36")
+        assertFalse(dialogs.onWindowState(52, "com.taobao.example.vvl"))
+        assertFalse(dialogs.onWindowState(53, cashDesk))
+        assertFalse(dialogs.onWindowState(54, "com.taobao.example.UltronTradeHybridActivity"))
+        now += 1_000
+        val payment = result()
+        assertNotNull(payment)
+        assertEquals(7_230L, payment!!.amountMinor)
+        assertEquals("taobao_payment_page_ocr_v1", payment.parserId)
+        assertNull(result())
     }
 
     @Test fun taobaoResultPageConfirmsTheCashierAmountOnceAndOnlySoonAfter() {

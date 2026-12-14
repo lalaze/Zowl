@@ -159,10 +159,8 @@ object PaymentPageOcrFacts {
 }
 
 /**
- * Taobao pays through an Alipay cashier embedded in its own app, and splits the facts across two
- * windows: the cashier shows the amount (and, for about half a second, "付款成功"), while the
- * unreadable result page that follows shows "支付成功" but only prices of other goods. A payment is
- * therefore the cashier's amount confirmed by either window. Amounts stay in memory only.
+ * An order panel or cashier shows the amount. A later success heading can confirm it even
+ * when the result page only lists prices of other goods. Amounts stay in memory only.
  */
 class ShoppingCashierFlow(private val confirmWindow: Long = CONFIRM_WINDOW, private val now: () -> Long) {
     /** [yuan] is whether the page stated the amount as yuan, rather than as a bare number. */
@@ -298,6 +296,8 @@ object PaymentPageOcrGate {
         PAYMENT,
         /** The Alipay cashier embedded in Taobao: the amount, and briefly the outcome. */
         CASHIER,
+        /** Taobao's SKU panel can show the amount on its passwordless pay button. */
+        ORDER_PANEL,
         /** Taobao's result page: the outcome only; amounts on it belong to other goods. */
         RESULT,
         /**
@@ -317,9 +317,10 @@ object PaymentPageOcrGate {
         return when (platform) {
             "wechat" -> Role.PAYMENT.takeIf { wechat.any(name::contains) }
             "alipay" -> Role.PAYMENT.takeIf { alipay.any(name::contains) }
-            // Only these two windows of Taobao; its trade pages share the result page's Activity.
+            // Taobao's trade pages share the result page's Activity.
             "taobao" -> when {
                 name.contains(".msp.") -> Role.CASHIER
+                name.contains("skudialogfragment") -> Role.ORDER_PANEL
                 name.endsWith(".ultrontradehybridactivity") -> Role.RESULT
                 else -> null
             }

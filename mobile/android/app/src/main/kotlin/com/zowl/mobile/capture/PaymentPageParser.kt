@@ -61,7 +61,7 @@ object PaymentPageParser {
      */
     fun readsPageText(platform: String): Boolean = !usesEmbeddedCashier(platform)
 
-    /** The order panel's amount, confirmed by the paid notice (see [pinduoduoPage], [pupuPage]). */
+    /** Platforms that read order panels from accessibility nodes. Taobao uses OCR on its SKU window. */
     fun usesOrderPanel(platform: String): Boolean = platform == "pinduoduo" || platform == "pupu"
 
     /** How long a pending amount waits for confirmation. Pupu and Xianyu may detour through Alipay or WeChat. */
@@ -98,13 +98,19 @@ object PaymentPageParser {
     fun readBudget(platform: String): ReadBudget =
         if (platform == "pupu") ReadBudget(1_200, 12_000, 80) else ReadBudget(320, 6_000, 32)
 
-    /** What a page of a platform that [usesOrderPanel] contributes. */
-    fun orderPage(platform: String, texts: List<String>): PinduoduoPage =
-        if (platform == "pupu") pupuPage(texts) else pinduoduoPage(texts)
+    /** What an order page contributes, from nodes or a recognised SKU panel. */
+    fun orderPage(platform: String, texts: List<String>): PinduoduoPage = when (platform) {
+        "taobao" -> taobaoPage(texts)
+        "pupu" -> pupuPage(texts)
+        else -> pinduoduoPage(texts)
+    }
 
     /** Content-free outline of what [orderPage] looked at, for developer tracing only. */
-    fun orderPageShape(platform: String, texts: List<String>): String =
-        if (platform == "pupu") pupuShape(texts) else pinduoduoShape(texts)
+    fun orderPageShape(platform: String, texts: List<String>): String = when (platform) {
+        "taobao" -> "lines=${texts.size} buttons=${taobaoButtons(texts)} paying=${taobaoPaying(texts)}"
+        "pupu" -> pupuShape(texts)
+        else -> pinduoduoShape(texts)
+    }
 
     fun isCheckout(texts: List<String>, platform: String? = null): Boolean {
         val lines = normalized(texts)
@@ -223,17 +229,43 @@ object PaymentPageParser {
         )
     }
 
-    /** What an order page contributes: Pinduoduo's, from device samples, and Pupu's (ADR-0012). */
+    /** What an order page contributes (ADR-0012). */
     sealed interface PinduoduoPage {
-        /** The order panel; the amount is the first one above zero on its submit button. */
+        /** The amount shown by the order panel's submit button. */
         data class OrderPanel(val amountMinor: Long) : PinduoduoPage
         /** The same panel while it reports the order as done, before the notice replaces it. */
         data class PaidPanel(val amountMinor: Long) : PinduoduoPage
         /** The notice shown once the order has gone through. It carries no usable amount. */
         data object Paid : PinduoduoPage
-        /** A pay button with several amounts by it: what it charges is not known. Pupu only. */
+        /** Multiple pay buttons or amounts make the charge ambiguous. */
         data object Ambiguous : PinduoduoPage
         data object Other : PinduoduoPage
+    }
+
+    private val taobaoButton = Regex("""免密支付(?=\s*(?:[¥￥Yy]|$))""")
+
+    private fun taobaoButtons(lines: List<String>) = lines.sumOf { taobaoButton.findAll(it).count() }
+    private fun taobaoPaying(lines: List<String>) = lines.any { it.trimStart().startsWith("免密支付中") }
+
+    /** Only the passwordless button gives the total. Other rows price options and discounts. */
+    private fun taobaoPage(texts: List<String>): PinduoduoPage {
+        if (taobaoPaying(texts)) return PinduoduoPage.Other
+        val lines = texts.map(String::trim).filter(String::isNotEmpty)
+        val button = lines.indexOfFirst { taobaoButton.matchesAt(it, 0) }
+        if (button < 0) return PinduoduoPage.Other
+        if (taobaoButtons(lines) > 1) return PinduoduoPage.Ambiguous
+
+        // OCR may draw the sign, whole part and fraction separately, or read the sign as Y.
+        val inline = lines[button].removePrefix("免密支付").trim()
+        val parts = (listOf(inline) + lines.drop(button + 1).take(3)).filter(String::isNotEmpty)
+            .map { it.replace('Y', '¥', ignoreCase = true) }
+        val price = joinSplitAmounts(parts).firstOrNull() ?: return PinduoduoPage.Other
+        val page = panelAmount(PaymentParserSupport.amountTokens(price))
+        // A neighbouring option label or a stray digit makes a lone price unsafe to use.
+        if (page is PinduoduoPage.OrderPanel && PaymentParserSupport.amountPattern.replace(price, "").isNotBlank()) {
+            return PinduoduoPage.Other
+        }
+        return page
     }
 
     private const val PINDUODUO_METHOD_LINE = "更换支付方式"
@@ -298,12 +330,15 @@ object PaymentPageParser {
         }
         // Unpaid orders in a list each have their own button.
         if (lines.count { it in pupuPayButton } > 1) return PinduoduoPage.Ambiguous
-        return when (val amount = PaymentParserSupport.evaluateAmounts(bar.flatMap(PaymentParserSupport::amountTokens))) {
+        return panelAmount(bar.flatMap(PaymentParserSupport::amountTokens))
+    }
+
+    private fun panelAmount(tokens: List<String>): PinduoduoPage =
+        when (val amount = PaymentParserSupport.evaluateAmounts(tokens)) {
             is AmountEvaluation.Valid -> PinduoduoPage.OrderPanel(amount.amountMinor)
             AmountEvaluation.Multiple -> PinduoduoPage.Ambiguous
             else -> PinduoduoPage.Other
         }
-    }
 
     /** Content-free outline of what [pupuPage] looked at, for developer tracing only. */
     fun pupuShape(texts: List<String>): String {

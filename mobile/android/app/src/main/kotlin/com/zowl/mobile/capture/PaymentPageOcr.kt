@@ -112,8 +112,26 @@ object PaymentPageOcr {
                             recognised(text)
                             // Only whether the overlay has text, which [recognised] has reported.
                             if (role == PaymentPageOcrGate.Role.OVERLAY) return@recognize finish()
+                            if (role == PaymentPageOcrGate.Role.ORDER_PANEL) {
+                                val lines = text.lines()
+                                val kind = when (val page = PaymentPageParser.orderPage(platform, lines)) {
+                                    is PaymentPageParser.PinduoduoPage.OrderPanel -> {
+                                        onOrderPanelAmount(service, platform, windowId, page.amountMinor,
+                                            PaymentPageOcrFacts.parserId(platform))
+                                        "order-panel"
+                                    }
+                                    PaymentPageParser.PinduoduoPage.Ambiguous -> {
+                                        onOrderPanelAmbiguous(platform, windowId)
+                                        "ambiguous"
+                                    }
+                                    else -> "other"
+                                }
+                                CaptureTrace.d { "page $platform window=$windowId kind=$kind ${PaymentPageParser.orderPageShape(platform, lines)}" }
+                                sessions.onOtherPage(windowId)
+                                return@recognize finish()
+                            }
                             if (role == PaymentPageOcrGate.Role.RESULT) {
-                                // Never a source of amounts: it only confirms what the cashier showed.
+                                // The result confirms the amount from the cashier or order panel.
                                 sessions.onOtherPage(windowId)
                                 val confirmed = if (PaymentOcrText.hasSuccessHeading(text)) cashier(platform).onResultSuccess() else null
                                 val payment = confirmed?.let {
@@ -230,12 +248,18 @@ object PaymentPageOcr {
         if (windowId == null) cashier.clear() else cashier.onPageCaptured(windowId)
     }
 
-    /** An order panel whose pay button shows what is about to be paid. Text only, no screenshot. */
-    fun onOrderPanelAmount(service: AccessibilityService, platform: String, windowId: Int, amountMinor: Long) {
+    /** An order panel whose pay button shows what is about to be paid. */
+    fun onOrderPanelAmount(
+        service: AccessibilityService,
+        platform: String,
+        windowId: Int,
+        amountMinor: Long,
+        parserId: String = "${platform}_payment_page_v1",
+    ) {
         cashier(platform).onCashierAmount(windowId, amountMinor)
         if (cashierAmountReported != windowId) {
             cashierAmountReported = windowId
-            CaptureDiagnosticsStore(service).recordCashierAmount(platform, "${platform}_payment_page_v1")
+            CaptureDiagnosticsStore(service).recordCashierAmount(platform, parserId)
         }
     }
 

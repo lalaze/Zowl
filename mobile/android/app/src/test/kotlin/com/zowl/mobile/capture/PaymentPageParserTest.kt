@@ -104,6 +104,35 @@ class PaymentPageParserTest {
         assertNull(shop(PaymentPageParser.PINDUODUO_PACKAGE, listOf("支付成功", "¥23.5", "查看订单")))
     }
 
+    private val taobaoOptions = listOf(
+        "收货信息", "配送提示", "实付 ¥ 32 | 优惠前 ¥47", "共减¥15 | 会员减¥3.50",
+        "- 2 +", "选择款式（4）", "晴空 ¥32", "晚霞 ¥35", "云朵 ¥31", "星光 ¥39", "更多选项",
+    )
+
+    @Test fun taobaoUsesOnlyThePasswordlessButtonAmount() {
+        val page = { button: String -> PaymentPageParser.orderPage("taobao", taobaoOptions + button.lines()) }
+        assertEquals(PaymentPageParser.PinduoduoPage.OrderPanel(6_400L), page("免密支付 ¥64"))
+        assertEquals(PaymentPageParser.PinduoduoPage.OrderPanel(6_400L), page("免密支付¥64\n¥99"))
+        assertEquals(PaymentPageParser.PinduoduoPage.OrderPanel(6_400L), page("免密支付 ¥64 ¥64.00"))
+        for (button in listOf("免密支付\n￥64.75", "免密支付 ¥\n64.75", "免密支付\n¥\n64\n.75", "免密支付 Y 64.75")) {
+            assertEquals(PaymentPageParser.PinduoduoPage.OrderPanel(6_475L), page(button))
+        }
+        val shape = PaymentPageParser.orderPageShape("taobao", taobaoOptions + "免密支付 ¥64.75")
+        assertFalse(shape.contains("64.75"))
+        assertFalse(shape.contains("晴空"))
+    }
+
+    @Test fun taobaoRejectsAmbiguousButtonsAndIgnoresOtherPanelStates() {
+        val page = { button: String -> PaymentPageParser.orderPage("taobao", taobaoOptions + button.lines()) }
+        assertEquals(PaymentPageParser.PinduoduoPage.Ambiguous, page("免密支付 ¥64 ¥70"))
+        assertEquals(PaymentPageParser.PinduoduoPage.Ambiguous, page("免密支付\n¥64 | ¥70"))
+        assertEquals(PaymentPageParser.PinduoduoPage.Ambiguous, page("免密支付 ¥64\n免密支付 ¥64"))
+        for (button in listOf("立即购买 ¥64", "确定", "加入购物车", "免密支付中…\n¥64", "免密支付",
+            "免密支付 ¥0", "免密支付\n晴空 ¥32", "免密支付\n更多选项\n¥64", "免密支付 ¥6 4")) {
+            assertEquals(PaymentPageParser.PinduoduoPage.Other, page(button))
+        }
+    }
+
     // The order panel as accessibility exposes it; goods and prices are made up.
     private val pinduoduoPanel = listOf(
         "#早于99%同类商品送达", "关闭", "退货包运费", "现在下单，承诺最晚周三(3月18日)送达", "商品主图",
