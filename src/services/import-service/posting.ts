@@ -147,26 +147,67 @@ function recordNeedsReview(
   });
 }
 
+function unresolvedInvalidItemsError(invalidItems: StagedItem[]) {
+  const visibleIssues = invalidItems
+    .slice(0, 3)
+    .map(
+      (item) =>
+        `Row ${item.rowNumber}: ${item.validationErrors
+          .map((issue) => issue.message)
+          .join(", ")}`,
+    )
+    .join("; ");
+  const remainingCount = invalidItems.length - 3;
+  return new ImportServiceError(
+    "UNRESOLVED_INVALID_ITEMS",
+    `${visibleIssues}${remainingCount > 0 ? `; Also ${remainingCount} rows` : ""}. Correct it manually or skip`,
+    422,
+  );
+}
+
+function recordValidationIssues(
+  database: Database,
+  userId: string,
+  batchId: string,
+  stagedItems: StagedItem[],
+  reviews: NeedsReviewItem[],
+) {
+  const now = new Date().toISOString();
+  const issuesByItemId = new Map(
+    reviews.map((review) => [review.sourceItemRef, review.validationIssues]),
+  );
+  const invalidItems = database.transaction((tx) =>
+    stagedItems.flatMap((item) => {
+      const issues = issuesByItemId.get(item.id);
+      if (!issues) return [];
+      const validationErrors = issues.map((issue) => ({
+        field: "categoryId",
+        code: "INVALID_CATEGORY",
+        message: issue.message,
+      }));
+      tx.update(importItems)
+        .set({ validationErrors, updatedAt: now })
+        .where(
+          and(
+            eq(importItems.id, item.id),
+            eq(importItems.batchId, batchId),
+            eq(importItems.userId, userId),
+          ),
+        )
+        .run();
+      return [{ ...item, validationErrors }];
+    }),
+  );
+  refreshImportBatchCounts(database, userId, batchId);
+  return invalidItems;
+}
+
 function assertStagedItemsConfirmable(stagedItems: StagedItem[]) {
   const unresolvedInvalidItems = stagedItems.filter(
     (item) => item.validationErrors.length > 0 && item.decision !== "skip",
   );
   if (unresolvedInvalidItems.length) {
-    const visibleIssues = unresolvedInvalidItems
-      .slice(0, 3)
-      .map(
-        (item) =>
-          `Row ${item.rowNumber}: ${item.validationErrors
-            .map((issue) => issue.message)
-            .join(", ")}`,
-      )
-      .join("; ");
-    const remainingCount = unresolvedInvalidItems.length - 3;
-    throw new ImportServiceError(
-      "UNRESOLVED_INVALID_ITEMS",
-      `${visibleIssues}${remainingCount > 0 ? `; Also ${remainingCount} rows` : ""}. Correct it manually or skip`,
-      422,
-    );
+    throw unresolvedInvalidItemsError(unresolvedInvalidItems);
   }
   if (
     stagedItems.some(
@@ -499,22 +540,28 @@ export function createImportPostingWorkflow(
           .run();
       });
     } catch (error) {
-      if (error instanceof ImportNeedsReviewSignal) {
-        recordNeedsReview(
-          database,
-          userId,
-          batchId,
-          batch.confirmationVersion,
-          stagedItems,
-          error.items,
-        );
-        throw new ImportServiceError(
-          "UNRESOLVED_DUPLICATES",
-          "Final review found new possible duplicates. Choose an action again",
-          409,
+      if (!(error instanceof ImportNeedsReviewSignal)) throw error;
+      const invalidReviews = error.items.filter(
+        (review) => review.validationIssues.length > 0,
+      );
+      if (invalidReviews.length) {
+        throw unresolvedInvalidItemsError(
+          recordValidationIssues(database, userId, batchId, stagedItems, invalidReviews),
         );
       }
-      throw error;
+      recordNeedsReview(
+        database,
+        userId,
+        batchId,
+        batch.confirmationVersion,
+        stagedItems,
+        error.items,
+      );
+      throw new ImportServiceError(
+        "UNRESOLVED_DUPLICATES",
+        "Final review found new possible duplicates. Choose an action again",
+        409,
+      );
     }
 
     return getReview(userId, batchId);
