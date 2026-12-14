@@ -168,13 +168,6 @@ function assertStagedItemsConfirmable(stagedItems: StagedItem[]) {
       422,
     );
   }
-  if (stagedItems.some((item) => item.decision === "pending")) {
-    throw new ImportServiceError(
-      "UNRESOLVED_DUPLICATES",
-      "Some possible duplicates still need a decision",
-      409,
-    );
-  }
   if (
     stagedItems.some(
       (item) =>
@@ -184,6 +177,13 @@ function assertStagedItemsConfirmable(stagedItems: StagedItem[]) {
     throw new ImportServiceError(
       "UNRESOLVED_ENRICHMENT_CONFLICT",
       "Bill enrichment conflicts still need individual decisions",
+      409,
+    );
+  }
+  if (stagedItems.some((item) => item.decision === "pending")) {
+    throw new ImportServiceError(
+      "UNRESOLVED_DUPLICATES",
+      "Some possible duplicates still need a decision",
       409,
     );
   }
