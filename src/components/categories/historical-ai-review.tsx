@@ -9,7 +9,7 @@ import {
   Sparkles,
 } from "lucide-react";
 
-import { useLocale, useT } from "@/components/i18n/i18n-provider";
+import { useT } from "@/components/i18n/i18n-provider";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -18,7 +18,6 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import { localizeServerMessage } from "@/lib/i18n/server-messages";
 import type { AiCategorizationProviderMetadata } from "@/services/ai-categorization-service";
 
 import { HistoricalAiGroupCard } from "./historical-ai-group-card";
@@ -33,7 +32,6 @@ export function HistoricalAiReview({
   metadata: AiCategorizationProviderMetadata;
 }) {
   const t = useT();
-  const locale = useLocale();
   const review = useHistoricalAiReview();
 
   if (!metadata.enabled) {
@@ -53,9 +51,9 @@ export function HistoricalAiReview({
             <ShieldCheck className="mt-0.5 size-5 shrink-0 text-muted" />
             <div>
               <p className="text-sm font-bold text-foreground">
-                {localizeServerMessage(metadata.providerLabel, locale)}
+                {metadata.providerLabel}
               </p>
-              <p className="mt-1 text-sm leading-6">{localizeServerMessage(metadata.disclosure, locale)}</p>
+              <p className="mt-1 text-sm leading-6">{metadata.disclosure}</p>
             </div>
           </div>
         </CardContent>

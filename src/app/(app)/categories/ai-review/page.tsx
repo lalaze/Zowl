@@ -6,7 +6,9 @@ import { HistoricalAiReview } from "@/components/categories/historical-ai-review
 import { PageHeader } from "@/components/layout/page-header";
 import { Button } from "@/components/ui/button";
 import { requireCurrentUserForRender } from "@/lib/auth/session";
-import { getTForRender } from "@/lib/i18n/server";
+import { translator } from "@/lib/i18n/locale";
+import { getLocaleForRender, getTForRender } from "@/lib/i18n/server";
+import { localizeServerData } from "@/lib/i18n/server-messages";
 import { historicalAiReclassificationService } from "@/services/ai-categorization-service";
 import { categoryManagementService } from "@/services/category-management-service";
 
@@ -17,7 +19,8 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function HistoricalAiReviewPage() {
   const user = await requireCurrentUserForRender();
-  const t = await getTForRender();
+  const locale = await getLocaleForRender();
+  const t = translator(locale);
   const categories = categoryManagementService.list(user.id).map((category) => ({
     id: category.id,
     name: category.name,
@@ -44,7 +47,10 @@ export default async function HistoricalAiReviewPage() {
       />
       <HistoricalAiReview
         categories={categories}
-        metadata={historicalAiReclassificationService.getMetadata(user.id)}
+        metadata={localizeServerData(
+          historicalAiReclassificationService.getMetadata(user.id),
+          locale,
+        )}
       />
     </div>
   );
