@@ -272,6 +272,10 @@ describe("automatic posting on receipt", () => {
         expect.objectContaining({ status: "accepted", reviewStatus: "completed", resultCode: "AUTO_POSTED" }),
       ]);
       expect(database.db.select().from(transactions).all().map((row) => row.amountMinor)).toEqual([1_400]);
+      expect(service.get("user-a", (result.items[0] as { captureId: string }).captureId)).toMatchObject({
+        status: "reviewing",
+        decision: "pending",
+      });
       expect(logged.mock.calls).toEqual([[expect.any(String), "SqliteError"]]);
     } finally {
       logged.mockRestore();
