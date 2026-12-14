@@ -117,7 +117,8 @@ export function createImportReviewCommands(database: Database) {
       status: input.status,
     };
     const enrichmentData = enrichmentMatcher.match(userId, data);
-    const duplicate = enrichmentData
+    const ambiguous = enrichmentData?.status === "ambiguous";
+    const duplicate = enrichmentData?.targetId
       ? null
       : deduplication.check(userId, {
           type: input.type,
@@ -129,28 +130,23 @@ export function createImportReviewCommands(database: Database) {
           source: data.source,
           platformTransactionId: data.platformTransactionId,
         });
-    const duplicateStatus =
-      enrichmentData?.status === "ambiguous"
+    const duplicateStatus = !duplicate
+      ? "unique"
+      : ambiguous && duplicate.status === "unique"
         ? "possible_duplicate"
-        : enrichmentData
-          ? "unique"
-          : duplicate!.status;
-    const warnings =
-      enrichmentData?.status === "ambiguous"
-        ? [
-            {
-              code: "DUPLICATE_MATCH",
-              message: "Multiple notification targets share the amount and time window; automatic enrichment is unavailable",
-            },
-          ]
-        : duplicate?.reason
-          ? [{ code: "DUPLICATE_MATCH", message: duplicate.reason }]
-          : [];
+        : duplicate.status;
+    const duplicateReason =
+      duplicate?.reason ??
+      (ambiguous
+        ? "Multiple notification targets share the amount and time window; automatic enrichment is unavailable"
+        : null);
+    const warnings = duplicateReason
+      ? [{ code: "DUPLICATE_MATCH", message: duplicateReason }]
+      : [];
     const decision =
       input.decision === "skip"
         ? "skip"
-        : enrichmentData?.status === "conflict" ||
-            enrichmentData?.status === "ambiguous"
+        : enrichmentData?.status === "conflict"
           ? "pending"
           : duplicateStatus === "duplicate"
             ? "skip"
