@@ -954,6 +954,46 @@ describe("Alipay bill enrichment", () => {
           localizeServerMessage(warning.message, "zh"),
         ]),
       ).toEqual([["DUPLICATE_MATCH", "同一金额和时间段内有多条通知记录，无法自动补全"]]);
+
+      const fingerprintInput = {
+        source: "alipay" as const,
+        type: "expense" as const,
+        amountMinor: 3_580,
+        currency: "CNY",
+        merchantName: "Mountain Cafe",
+        transactionTime: "2026-07-10T04:30:00.000Z",
+      };
+      database.db
+        .insert(transactions)
+        .values({
+          id: "alipay-posted",
+          userId,
+          ...fingerprintInput,
+          platformTransactionId: "ALI-POSTED",
+          createdAt: fingerprintInput.transactionTime,
+          updatedAt: fingerprintInput.transactionTime,
+          fingerprint: createTransactionFingerprint(fingerprintInput),
+          duplicateStatus: "unique",
+          needsReview: false,
+        })
+        .run();
+      expect(
+        service.updateItem(
+          userId,
+          batchId,
+          itemId,
+          edit({
+            transactionTime: "2026-07-15T08:01:00.000Z",
+            platformTransactionId: "ALI-POSTED",
+            decision: "import_anyway",
+          }),
+        ),
+      ).toMatchObject({
+        decision: "skip",
+        duplicateStatus: "duplicate",
+        duplicateTransactionId: "alipay-posted",
+        enrichmentData: { status: "ambiguous" },
+      });
     });
 
     it("keeps an edited row pending while its enrichment has a conflict", async () => {
