@@ -1,5 +1,5 @@
 import Papa from "papaparse";
-import { read, utils } from "xlsx";
+import { read, SSF, utils, type CellObject } from "xlsx";
 
 import type { ParsedFile } from "@/services/import-service/types";
 
@@ -56,6 +56,21 @@ function parseCsvRows(bytes: Buffer) {
   return result.data;
 }
 
+const pad = (value: number) => String(value).padStart(2, "0");
+
+function excelDateText(cell: CellObject, date1904: boolean | undefined) {
+  const format = String(cell.z ?? "");
+  if (cell.t !== "n" || !SSF.is_date(format)) return undefined;
+  const codes = format.replace(/"[^"]*"|\[[^\]]*\]/gu, "");
+  if (!/[yd]/iu.test(codes)) return undefined;
+
+  const parts = SSF.parse_date_code(cell.v, { date1904 });
+  if (!parts) return undefined;
+  const { y, m, d, H, M, S } = parts;
+  const date = `${y}-${pad(m)}-${pad(d)}`;
+  return /[hs]/iu.test(codes) ? `${date} ${pad(H)}:${pad(M)}:${pad(S)}` : date;
+}
+
 function parseXlsxRows(bytes: Buffer) {
   const endSignature = Buffer.from([0x50, 0x4b, 0x05, 0x06]);
   const endOffset = bytes.lastIndexOf(endSignature);
@@ -101,7 +116,7 @@ function parseXlsxRows(bytes: Buffer) {
   try {
     workbook = read(bytes, {
       type: "buffer",
-      cellDates: true,
+      cellNF: true,
       dense: true,
       sheets: 0,
     });
@@ -131,10 +146,16 @@ function parseXlsxRows(bytes: Buffer) {
     }
   }
 
+  const date1904 = workbook.Workbook?.WBProps?.date1904;
+  for (const row of sheet["!data"] ?? []) {
+    for (const cell of row ?? []) {
+      if (cell) cell.w = excelDateText(cell, date1904) ?? cell.w;
+    }
+  }
+
   return utils.sheet_to_json<unknown[]>(sheet, {
     header: 1,
     raw: false,
-    dateNF: "yyyy-mm-dd hh:mm:ss",
     defval: "",
     blankrows: true,
   }).map((row) => row.map((value) => String(value ?? "")));
