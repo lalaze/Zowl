@@ -18,14 +18,16 @@ export function useAiCategorizationSettings(
 ) {
   const locale = useLocale();
   const localeRef = useRef(locale);
-  useEffect(() => {
-    localeRef.current = locale;
-  }, [locale]);
+  const stateLocaleRef = useRef(locale);
+  const fetchSeqRef = useRef(0);
   const [state, setState] = useState(initialState);
   const [syncedInitial, setSyncedInitial] = useState(initialState);
+  const [mutationCount, setMutationCount] = useState(0);
   if (syncedInitial !== initialState) {
     setSyncedInitial(initialState);
-    setState(initialState);
+    if (mutationCount === 0) {
+      setState(initialState);
+    }
   }
   const [form, setForm] = useState(() =>
     aiSettingsFormFromState(initialState),
@@ -33,6 +35,32 @@ export function useAiCategorizationSettings(
   const [pending, setPending] = useState<AiSettingsPending>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    localeRef.current = locale;
+    if (mutationCount === 0) {
+      stateLocaleRef.current = locale;
+      return;
+    }
+    if (stateLocaleRef.current === locale) return;
+    const seq = ++fetchSeqRef.current;
+    const targetLocale = locale;
+    void requestApi<AiCategorizationSettingsState>(
+      "/api/settings/ai-categorization",
+      { fallbackError: "" },
+    )
+      .then((refreshed) => {
+        if (
+          refreshed &&
+          fetchSeqRef.current === seq &&
+          localeRef.current === targetLocale
+        ) {
+          stateLocaleRef.current = targetLocale;
+          setState(refreshed);
+        }
+      })
+      .catch(() => {});
+  }, [locale, mutationCount]);
 
   function updateForm<K extends keyof AiSettingsFormState>(
     key: K,
@@ -63,32 +91,15 @@ export function useAiCategorizationSettings(
     setError(null);
   }
 
-  function acceptState(next: AiCategorizationSettingsState) {
-    setState(next);
-    setForm(aiSettingsFormFromState(next));
-  }
-
-  async function acceptMutationState(
+  function acceptMutationState(
     next: AiCategorizationSettingsState,
     requestLocale: Locale,
   ) {
-    if (localeRef.current === requestLocale) {
-      acceptState(next);
-      return;
-    }
+    fetchSeqRef.current += 1;
+    stateLocaleRef.current = requestLocale;
+    setState(next);
     setForm(aiSettingsFormFromState(next));
-    const currentLocale = localeRef.current;
-    try {
-      const refreshed = await requestApi<AiCategorizationSettingsState>(
-        "/api/settings/ai-categorization",
-        { fallbackError: "" },
-      );
-      if (refreshed && localeRef.current === currentLocale) {
-        setState(refreshed);
-      }
-    } catch {
-      // Keep the already-localized server state rather than reverting to stale copy.
-    }
+    setMutationCount((count) => count + 1);
   }
 
   async function save() {
@@ -117,7 +128,7 @@ export function useAiCategorizationSettings(
           ),
         );
       }
-      await acceptMutationState(next, requestLocale);
+      acceptMutationState(next, requestLocale);
       setMessage(
         next.userConfig?.enabled
           ? t()(
@@ -223,7 +234,7 @@ export function useAiCategorizationSettings(
           ),
         );
       }
-      await acceptMutationState(next, requestLocale);
+      acceptMutationState(next, requestLocale);
       setMessage(
         t()(
           "Personal configuration deleted. Deployment defaults are now active.",
