@@ -1,6 +1,5 @@
 import { toDatetimeLocal } from "@/lib/date-time";
 import { translator, type Locale } from "@/lib/i18n/locale";
-import { localizeServerMessage } from "@/lib/i18n/server-messages";
 import { decimalToMinor, minorToDecimal } from "@/lib/money";
 
 import {
@@ -73,14 +72,13 @@ export function confidenceLabel(confidence: number | null, locale: Locale) {
   return translator(locale)(`${value}% Confidence`, `置信度 ${value}%`);
 }
 
-/** Recognition warnings come from the server in English. */
 export function warningMessage(
   warning: ReceiptRecognitionItem["warnings"][number],
   locale: Locale,
 ) {
-  if (typeof warning === "string") return localizeServerMessage(warning, locale);
+  if (typeof warning === "string") return warning;
   const message = warning.message?.trim();
-  if (message) return localizeServerMessage(message, locale);
+  if (message) return message;
   return (
     warning.code?.trim() ||
     translator(locale)("Recognition results need review", "识别结果需要检查")

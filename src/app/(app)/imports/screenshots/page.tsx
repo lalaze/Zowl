@@ -10,7 +10,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { requireCurrentUserForRender } from "@/lib/auth/session";
 import { translator } from "@/lib/i18n/locale";
 import { getLocaleForRender, getTForRender } from "@/lib/i18n/server";
-import { localizeServerMessage } from "@/lib/i18n/server-messages";
+import { localizeServerData } from "@/lib/i18n/server-messages";
 import { screenshotRecognitionService } from "@/services/screenshot-recognition-service";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -28,7 +28,7 @@ export default async function ScreenshotImportPage() {
   await requireCurrentUserForRender();
   const locale = await getLocaleForRender();
   const t = translator(locale);
-  const provider = screenshotRecognitionService.providerInfo();
+  const provider = localizeServerData(screenshotRecognitionService.providerInfo(), locale);
   const providerMode = provider.sendsImagesToThirdParty
     ? "third-party"
     : provider.id === "unavailable"
@@ -51,9 +51,9 @@ export default async function ScreenshotImportPage() {
         <CardContent>
           <ScreenshotUploadForm
             providerMode={providerMode}
-            providerLabel={localizeServerMessage(provider.label, locale)}
-            disclosure={localizeServerMessage(provider.disclosure, locale)}
-            retentionPolicy={localizeServerMessage(provider.retentionPolicy, locale)}
+            providerLabel={provider.label}
+            disclosure={provider.disclosure}
+            retentionPolicy={provider.retentionPolicy}
           />
         </CardContent>
       </Card>

@@ -1,8 +1,5 @@
-"use client";
-
 import { Cloud, HardDrive, ShieldCheck, ShieldOff } from "lucide-react";
 
-import { useLocale, useT } from "@/components/i18n/i18n-provider";
 import { Badge } from "@/components/ui/badge";
 import {
   Card,
@@ -11,7 +8,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import { localizeServerMessage } from "@/lib/i18n/server-messages";
+import { translator, type Locale } from "@/lib/i18n/locale";
 
 export type RecognitionProviderMetadata = {
   mode: "mock" | "third-party" | "unavailable";
@@ -24,11 +21,12 @@ export type RecognitionProviderMetadata = {
 
 export function ProviderPrivacyCard({
   metadata,
+  locale,
 }: {
   metadata: RecognitionProviderMetadata;
+  locale: Locale;
 }) {
-  const t = useT();
-  const locale = useLocale();
+  const t = translator(locale);
   const Icon = metadata.sendsImagesToThirdParty
     ? Cloud
     : metadata.configured
@@ -70,15 +68,15 @@ export function ProviderPrivacyCard({
         >
           <Icon className="mt-0.5 size-5 shrink-0" />
           <div className="min-w-0 space-y-1">
-            <p className="text-sm font-bold">{localizeServerMessage(metadata.providerLabel, locale)}</p>
-            <p className="text-sm leading-6">{localizeServerMessage(metadata.disclosure, locale)}</p>
+            <p className="text-sm font-bold">{metadata.providerLabel}</p>
+            <p className="text-sm leading-6">{metadata.disclosure}</p>
           </div>
         </div>
         <div className="flex gap-3 rounded-2xl border-2 border-divider bg-surface p-4 text-muted">
           <HardDrive className="mt-0.5 size-5 shrink-0 text-subtle" />
           <div>
             <p className="text-sm font-bold text-foreground">{t("Third-party retention policy", "第三方留存说明")}</p>
-            <p className="mt-1 text-sm leading-6">{localizeServerMessage(metadata.retentionPolicy, locale)}</p>
+            <p className="mt-1 text-sm leading-6">{metadata.retentionPolicy}</p>
           </div>
         </div>
       </CardContent>

@@ -24,7 +24,9 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { requireCurrentUserForRender } from "@/lib/auth/session";
-import { getTForRender } from "@/lib/i18n/server";
+import { translator } from "@/lib/i18n/locale";
+import { getLocaleForRender, getTForRender } from "@/lib/i18n/server";
+import { localizeServerData } from "@/lib/i18n/server-messages";
 import {
   accountSettingsService,
   getRecognitionProviderMetadata,
@@ -43,7 +45,8 @@ export default async function SettingsPage({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const user = await requireCurrentUserForRender();
-  const t = await getTForRender();
+  const locale = await getLocaleForRender();
+  const t = translator(locale);
   const params = await searchParams;
   const pageValue = Array.isArray(params.page) ? params.page[0] : params.page;
   const parsedQuery = storedFilesQuerySchema.safeParse({ page: pageValue });
@@ -51,9 +54,11 @@ export default async function SettingsPage({
     user.id,
     parsedQuery.success ? parsedQuery.data : storedFilesQuerySchema.parse({}),
   );
-  const providerMetadata = getRecognitionProviderMetadata();
-  const aiCategorizationState =
-    aiCategorizationSettingsService.getState(user.id);
+  const providerMetadata = localizeServerData(getRecognitionProviderMetadata(), locale);
+  const aiCategorizationState = localizeServerData(
+    aiCategorizationSettingsService.getState(user.id),
+    locale,
+  );
   const rows = [
     { key: "timezone", icon: Clock3, label: t("Ledger time zone", "账本时区"), value: user.timezone, chip: "bg-tint-amber" },
     { key: "isolation", icon: LockKeyhole, label: t("Data isolation", "数据隔离"), value: t("Enforced by user ID isolation", "按用户 ID 强制隔离"), chip: "bg-tint-leaf" },
@@ -127,7 +132,7 @@ export default async function SettingsPage({
             </div>
           </CardContent>
         </Card>
-        <ProviderPrivacyCard metadata={providerMetadata} />
+        <ProviderPrivacyCard metadata={providerMetadata} locale={locale} />
         <AiCategorizationPrivacyCard initialState={aiCategorizationState} />
         <StoredFilesManager
           initialFiles={files.items}

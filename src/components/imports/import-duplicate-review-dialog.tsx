@@ -14,7 +14,6 @@ import { useState } from "react";
 import { Owl } from "@/components/brand/owl";
 import { useLocale, useT } from "@/components/i18n/i18n-provider";
 import { Button } from "@/components/ui/button";
-import { localizeServerMessage } from "@/lib/i18n/server-messages";
 import { formatMoney } from "@/lib/money";
 import {
   formatTransactionDate,
@@ -172,7 +171,6 @@ export function ImportDuplicateReviewDialog({
 }) {
   const { close, router } = useImportReviewDialog(batchId, "reviewDuplicates");
   const t = useT();
-  const locale = useLocale();
   const [editing, setEditing] = useState(false);
   const [editorSession, setEditorSession] = useState(0);
   const [pendingDecision, setPendingDecision] = useState<
@@ -288,12 +286,11 @@ export function ImportDuplicateReviewDialog({
               {t("Reason for possible duplicate", "疑似重复依据")}
             </p>
             <p className="mt-2 text-sm font-medium text-foreground/80">
-              {duplicateReason
-                ? localizeServerMessage(duplicateReason, locale)
-                : t(
-                    "Key fields in these transactions are very similar",
-                    "两笔交易的关键字段高度相似",
-                  )}
+              {duplicateReason ||
+                t(
+                  "Key fields in these transactions are very similar",
+                  "两笔交易的关键字段高度相似",
+                )}
             </p>
           </div>
 
