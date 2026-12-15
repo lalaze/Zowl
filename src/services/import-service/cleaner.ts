@@ -73,7 +73,7 @@ const monthIndex: Record<string, number> = {
 const zonedNumericPattern =
   /^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})[Tt ](\d{1,2}):(\d{2})(?::(\d{2})(?:\.(\d+))?)?(?: ?(AM|PM))? ?(?:[zZ]|(?:GMT)?([+-])(\d{2}):?(\d{2}))$/iu;
 const zonedNamedMonthPattern =
-  /^(?:(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun),? )?(?:(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) (\d{1,2})|(\d{1,2}) (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)) (\d{4}) (\d{1,2}):(\d{2}):(\d{2}) (?:GMT)?([+-])(\d{2}):?(\d{2})$/iu;
+  /^(?:(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun),? )?(?:(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) (\d{1,2})|(\d{1,2}) (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)) (\d{4}) (\d{1,2}):(\d{2})(?::(\d{2}))? (?:[zZ]|(?:GMT)?([+-])(\d{2}):?(\d{2}))$/iu;
 const chinaLocalPattern =
   /^(\d{4})[-/.年](\d{1,2})[-/.月](\d{1,2})日?[ T](\d{1,2}):?(\d{2})(?::?(\d{2}))?$/u;
 
@@ -180,7 +180,7 @@ export function parseChinaTransactionTime(value: string | undefined) {
         Number(dayValue),
         Number(hourValue),
         Number(minuteValue),
-        Number(secondValue),
+        Number(secondValue ?? 0),
       ],
       0,
       offsetMinutes,
