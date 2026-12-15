@@ -665,5 +665,20 @@ describe("Ledger posting confirmation", () => {
         confirmations: 0,
       });
     });
+
+    it("skips a candidate whose category no longer fits without sending it back to review", () => {
+      const result = confirmCompleted(
+        "user-a",
+        command("category-skip", [
+          manualItem("skipped-item", { categoryId: "missing" }, "skip"),
+          manualItem("posted-item", { amountMinor: 100, merchantName: "Corner Bakery" }),
+        ]),
+      );
+
+      expect(result.items.map((item) => [item.sourceItemRef, item.outcome])).toEqual([
+        ["skipped-item", "skipped"],
+        ["posted-item", "posted"],
+      ]);
+    });
   });
 });

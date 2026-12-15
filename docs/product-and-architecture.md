@@ -347,7 +347,7 @@ The requested `amount: number` becomes `amountMinor: number` in storage and serv
 
 - Merchant: Unicode NFKC, lowercase, trim/collapse whitespace, remove common punctuation. Preserve Chinese content and store numbers.
 - Description: NFKC and whitespace folding; used for explanation, not uniqueness.
-- Time: parse the source time zone and convert to UTC at second precision. Date-only values are errors; never invent a time.
+- Time: parse the source time zone and convert to UTC at second precision. Date-only values are errors; never invent a time. Rule 3 in §6.2 compares times within five minutes, so a filled-in time such as midnight would make two same-day payments of one amount at one merchant look like possible duplicates, and would miss the real duplicate recorded at its true time. An XLSX date cell whose format shows no time counts as date-only. The user enters the time for such a row in review.
 - Amount: strict decimal parsing into minor units; interpret the sign through transaction type and store the absolute value.
 
 ### 6.2 Assessment order

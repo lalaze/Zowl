@@ -109,6 +109,7 @@ describe("Alipay GB18030 export", () => {
       rowNumber: 6,
       type: "支出",
       amount: "99.00",
+      transactionTime: "2026-07-13 09:00:00",
       status: "交易关闭",
     });
   });
@@ -126,9 +127,12 @@ describe("Alipay GB18030 export", () => {
     expect(cleaned.map(({ data }) => data.amountMinor)).toEqual([
       3580, 1_850_000, 9900,
     ]);
-    expect(cleaned.slice(0, 2).map(({ data }) => data.transactionTime)).toEqual(
-      ["2026-07-15T04:30:05.000Z", "2026-07-14T10:20:10.000Z"],
-    );
+    expect(cleaned.map(({ data }) => data.transactionTime)).toEqual([
+      "2026-07-15T04:30:05.000Z",
+      "2026-07-14T10:20:10.000Z",
+      "2026-07-13T01:00:00.000Z",
+    ]);
+    expect(cleaned.map(({ errors }) => errors)).toEqual([[], [], []]);
     expect(cleaned.map(({ shouldSkip }) => shouldSkip)).toEqual([
       false,
       false,
@@ -340,6 +344,67 @@ describe("Alipay rows", () => {
     expect(items.map((item) => [item.rowNumber, item.platformTransactionId])).toEqual([
       [3, "A1"],
       [12, "A2"],
+    ]);
+  });
+
+  it("skips the separator and totals that close a legacy export", async () => {
+    const items = await parser.parse(
+      fileOf([
+        ["支付宝交易记录明细查询"],
+        ["---------------------------------交易记录明细列表------------------------------------"],
+        headers,
+        ["2026-07-15 12:29:00", "2026-07-15 12:30:00", "", "支出", "35.80", "Mountain Cafe", "", "A1"],
+        ["------------------------------------------------------------------------------------"],
+        ["共1笔记录"],
+        ["已收入:0笔", "0.00元"],
+        ["待收入：0笔", "0.00元"],
+        ["已支出:12笔", "35.80元"],
+        ["待支出:0笔", "0.00元"],
+        ["导出时间:[2026-07-16 09:00:00]    用户:example"],
+      ]),
+    );
+
+    expect(items.map((item) => [item.rowNumber, item.platformTransactionId])).toEqual([
+      [4, "A1"],
+    ]);
+  });
+
+  it("keeps rows that only start like a footer line", async () => {
+    const items = await parser.parse(
+      fileOf([
+        headers,
+        ["--", "2026-07-15 12:30:00", "", "支出", "35.80", "Shop", "", "A1"],
+        ["---", "2026-07-15 12:30:30", "", "支出", "12.00", "Shop", "", "A4"],
+        ["-", "-", "-", "支出", "9.90", "Shop", "", "A5"],
+        ["已收入", "2026-07-15 12:31:00", "", "收入", "1.00", "Shop", "", "A2"],
+        ["导出时间", "2026-07-15 12:32:00", "", "支出", "2.00", "Shop", "", "A3"],
+      ]),
+    );
+
+    expect(items.map((item) => item.platformTransactionId)).toEqual([
+      "A1",
+      "A4",
+      "A5",
+      "A2",
+      "A3",
+    ]);
+  });
+
+  it("falls back to the next time column when the payment time is blank", async () => {
+    const timeHeaders = ["付款时间", "交易时间", "交易创建时间", "金额", "支付宝交易号"];
+    const items = await parser.parse(
+      fileOf([
+        timeHeaders,
+        ["", "2026-07-15 12:30:00", "2026-07-15 12:29:00", "35.80", "A1"],
+        [" ", "", "2026-07-15 12:29:00", "35.80", "A2"],
+        ["2026-07-15 12:31:00", "2026-07-15 12:30:00", "2026-07-15 12:29:00", "35.80", "A3"],
+      ]),
+    );
+
+    expect(items.map((item) => item.transactionTime)).toEqual([
+      "2026-07-15 12:30:00",
+      "2026-07-15 12:29:00",
+      "2026-07-15 12:31:00",
     ]);
   });
 

@@ -54,46 +54,155 @@ function normalizeAmount(value: string | undefined, currency: string) {
   }
 }
 
-const endsWithTimeOfDayAndZone = /\d:\d{2}(?:\.\d+)?\D*(?:[zZ]|[+-]\d{2}:?\d{2})$/u;
+const chinaOffsetMinutes = 8 * 60;
+const monthIndex: Record<string, number> = {
+  jan: 1,
+  feb: 2,
+  mar: 3,
+  apr: 4,
+  may: 5,
+  jun: 6,
+  jul: 7,
+  aug: 8,
+  sep: 9,
+  oct: 10,
+  nov: 11,
+  dec: 12,
+};
+
+const zonedNumericPattern =
+  /^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})[Tt ](\d{1,2}):(\d{2})(?::(\d{2})(?:\.(\d+))?)?(?: ?(AM|PM))? ?(?:[zZ]|(?:GMT)?([+-])(\d{2}):?(\d{2}))$/iu;
+const zonedNamedMonthPattern =
+  /^(?:(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun),? )?(?:(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) (\d{1,2})|(\d{1,2}) (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)) (\d{4}) (\d{1,2}):(\d{2})(?::(\d{2}))? (?:[zZ]|(?:GMT)?([+-])(\d{2}):?(\d{2}))$/iu;
+const chinaLocalPattern =
+  /^(\d{4})[-/.年](\d{1,2})[-/.月](\d{1,2})日?[ T](\d{1,2}):?(\d{2})(?::?(\d{2}))?$/u;
+
+function parseOffsetMinutes(
+  sign: string | undefined,
+  hours: string | undefined,
+  minutes: string | undefined,
+) {
+  if (!sign) return 0;
+  const offsetHours = Number(hours);
+  const offsetMinutes = Number(minutes);
+  if (offsetHours > 23 || offsetMinutes > 59) return null;
+  return (sign === "-" ? -1 : 1) * (offsetHours * 60 + offsetMinutes);
+}
+
+// Date.UTC rolls an impossible date or time (Feb 30, 24:00) into a real one,
+// so an instant is valid only if its wall clock reads back as written.
+function buildZonedIso(
+  parts: readonly [number, number, number, number, number, number],
+  ms: number,
+  offsetMinutes: number,
+) {
+  const [year, month, day, hour, minute, second] = parts;
+  const wallAsUtc = Date.UTC(year, month - 1, day, hour, minute, second, ms);
+  const wallClock = new Date(wallAsUtc);
+  const readBack = [
+    wallClock.getUTCFullYear(),
+    wallClock.getUTCMonth() + 1,
+    wallClock.getUTCDate(),
+    wallClock.getUTCHours(),
+    wallClock.getUTCMinutes(),
+    wallClock.getUTCSeconds(),
+  ];
+  if (!parts.every((part, index) => readBack[index] === part)) return null;
+  return new Date(wallAsUtc - offsetMinutes * 60_000).toISOString();
+}
 
 export function parseChinaTransactionTime(value: string | undefined) {
   if (!value) return null;
-  const normalized = value.normalize("NFKC").trim();
+  const normalized = value.normalize("NFKC").trim().replace(/\s+/gu, " ");
 
-  if (endsWithTimeOfDayAndZone.test(normalized)) {
-    const parsed = new Date(normalized);
-    return Number.isNaN(parsed.getTime()) ? null : parsed.toISOString();
+  const zonedNumeric = zonedNumericPattern.exec(normalized);
+  if (zonedNumeric) {
+    const [
+      ,
+      yearValue,
+      monthValue,
+      dayValue,
+      hourValue,
+      minuteValue,
+      secondValue,
+      fraction,
+      meridiem,
+      sign,
+      offsetHours,
+      offsetMinutesValue,
+    ] = zonedNumeric;
+    const offsetMinutes = parseOffsetMinutes(sign, offsetHours, offsetMinutesValue);
+    if (offsetMinutes === null) return null;
+    let hour = Number(hourValue);
+    if (meridiem) {
+      if (hour < 1 || hour > 12) return null;
+      hour = (hour % 12) + (meridiem.toUpperCase() === "PM" ? 12 : 0);
+    }
+    const ms = fraction ? Number(fraction.slice(0, 3).padEnd(3, "0")) : 0;
+    return buildZonedIso(
+      [
+        Number(yearValue),
+        Number(monthValue),
+        Number(dayValue),
+        hour,
+        Number(minuteValue),
+        Number(secondValue ?? 0),
+      ],
+      ms,
+      offsetMinutes,
+    );
   }
 
-  const match = /^(\d{4})[-/.年](\d{1,2})[-/.月](\d{1,2})日?[ T](\d{1,2}):?(\d{2})(?::?(\d{2}))?$/u.exec(
-    normalized,
+  const zonedNamed = zonedNamedMonthPattern.exec(normalized);
+  if (zonedNamed) {
+    const [
+      ,
+      monthFirstName,
+      monthFirstDay,
+      dayFirstDay,
+      dayFirstName,
+      yearValue,
+      hourValue,
+      minuteValue,
+      secondValue,
+      sign,
+      offsetHours,
+      offsetMinutesValue,
+    ] = zonedNamed;
+    const offsetMinutes = parseOffsetMinutes(sign, offsetHours, offsetMinutesValue);
+    if (offsetMinutes === null) return null;
+    const monthName = (monthFirstName ?? dayFirstName)!;
+    const dayValue = (monthFirstDay ?? dayFirstDay)!;
+    return buildZonedIso(
+      [
+        Number(yearValue),
+        monthIndex[monthName.toLowerCase()]!,
+        Number(dayValue),
+        Number(hourValue),
+        Number(minuteValue),
+        Number(secondValue ?? 0),
+      ],
+      0,
+      offsetMinutes,
+    );
+  }
+
+  const local = chinaLocalPattern.exec(normalized);
+  if (!local) return null;
+
+  const [, yearValue, monthValue, dayValue, hourValue, minuteValue, secondValue] = local;
+  return buildZonedIso(
+    [
+      Number(yearValue),
+      Number(monthValue),
+      Number(dayValue),
+      Number(hourValue),
+      Number(minuteValue),
+      Number(secondValue ?? 0),
+    ],
+    0,
+    chinaOffsetMinutes,
   );
-  if (!match) return null;
-
-  const [, yearValue, monthValue, dayValue, hourValue, minuteValue, secondValue = "0"] = match;
-  const year = Number(yearValue);
-  const month = Number(monthValue);
-  const day = Number(dayValue);
-  const hour = Number(hourValue);
-  const minute = Number(minuteValue);
-  const second = Number(secondValue);
-
-  const localAsUtc = Date.UTC(year, month - 1, day, hour, minute, second);
-  const roundTrip = new Date(localAsUtc);
-  const readBack = [
-    roundTrip.getUTCFullYear(),
-    roundTrip.getUTCMonth() + 1,
-    roundTrip.getUTCDate(),
-    roundTrip.getUTCHours(),
-    roundTrip.getUTCMinutes(),
-    roundTrip.getUTCSeconds(),
-  ];
-  // Date.UTC rolls an impossible date or time (Feb 30, 12:60) into a real one.
-  if (readBack.join() !== [year, month, day, hour, minute, second].join()) {
-    return null;
-  }
-
-  return new Date(localAsUtc - 8 * 60 * 60 * 1000).toISOString();
 }
 
 export function cleanParsedTransaction(parsed: ParsedTransaction) {

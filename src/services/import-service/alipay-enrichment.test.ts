@@ -264,6 +264,14 @@ describe("Alipay bill enrichment", () => {
     return refusal(() => service.confirm(userId, batchId));
   }
 
+  function confirmationVersion(batchId: string) {
+    return database.db
+      .select({ version: importBatches.confirmationVersion })
+      .from(importBatches)
+      .where(eq(importBatches.id, batchId))
+      .get()!.version;
+  }
+
   function evidenceRows() {
     return database.db.select().from(transactionSupplementalEvidence).all();
   }
@@ -737,6 +745,136 @@ describe("Alipay bill enrichment", () => {
       ]);
     });
 
+    it("imports an ambiguous row anyway through either review command", async () => {
+      insertCapture("capture-anyway-a", { postedAt: "2026-07-15T04:27:00.000Z" });
+      insertCapture("capture-anyway-b", { postedAt: "2026-07-15T04:33:00.000Z" });
+      insertCapture("capture-anyway-c", { postedAt: "2026-07-15T08:00:00.000Z" });
+      insertCapture("capture-anyway-d", { postedAt: "2026-07-15T08:02:00.000Z" });
+      const { batchId, items } = await stage([
+        cafeRow("ALI-ANYWAY-EDIT"),
+        cafeRow("ALI-ANYWAY-DECIDE", { time: "2026-07-15 16:01:00" }),
+      ]);
+      const [edited, decided] = items;
+
+      expect(
+        service.updateItem(userId, batchId, edited!.id, {
+          type: "expense",
+          amount: "35.80",
+          currency: "CNY",
+          merchantName: "Mountain Cafe",
+          description: "Latte coffee",
+          categoryId: null,
+          transactionTime: "2026-07-15T04:30:00.000Z",
+          paymentMethod: "Alipay balance",
+          platformTransactionId: "ALI-ANYWAY-EDIT",
+          status: "Transaction successful",
+          decision: "import_anyway",
+        }),
+      ).toMatchObject({
+        decision: "import_anyway",
+        duplicateStatus: "possible_duplicate",
+        duplicateAssessmentDigest: null,
+        enrichmentData: { status: "ambiguous" },
+      });
+      expect(service.setItemDecision(userId, batchId, decided!.id, "import")).toBe("pending");
+      expect(service.setItemDecision(userId, batchId, decided!.id, "import_anyway")).toBe(
+        "import_anyway",
+      );
+
+      const review = service.confirm(userId, batchId);
+      expect(review.items.map((item) => item.resultCode)).toEqual(["IMPORTED", "IMPORTED"]);
+      expect(confirmationVersion(batchId)).toBe(1);
+      expect(
+        database.db
+          .select({ status: notificationCaptures.status })
+          .from(notificationCaptures)
+          .all(),
+      ).toEqual(Array.from({ length: 4 }, () => ({ status: "reviewing" })));
+    });
+
+    it("binds importing an ambiguous row anyway to the duplicate it may repeat", async () => {
+      const posted = await postedCaptureTransaction("posted-near");
+      insertCapture("capture-near", { postedAt: "2026-07-15T04:33:00.000Z" });
+      const { batchId, items } = await stage([
+        cafeRow("ALI-AMBIGUOUS-POSTED"),
+        cafeRow("ALI-AMBIGUOUS-EDITED", { time: "2026-07-15 12:30:10" }),
+      ]);
+
+      for (const item of items) {
+        expect(item).toMatchObject({
+          decision: "pending",
+          duplicateStatus: "possible_duplicate",
+          duplicateTransactionId: posted.transactionId,
+          duplicateAssessmentDigest: expect.stringMatching(/^[a-f0-9]{64}$/u),
+          enrichmentData: { status: "ambiguous" },
+        });
+        expect(
+          item.warnings.map((warning) => [
+            warning.code,
+            localizeServerMessage(warning.message, "zh"),
+          ]),
+        ).toEqual([["DUPLICATE_MATCH", "30 秒内金额相同，但商户或支付渠道不同或缺失"]]);
+      }
+      service.setItemDecision(userId, batchId, items[0]!.id, "import_anyway");
+      const edited = service.updateItem(userId, batchId, items[1]!.id, {
+        type: "expense",
+        amount: "35.80",
+        currency: "CNY",
+        merchantName: "Corner Kiosk",
+        description: "Latte coffee",
+        categoryId: null,
+        transactionTime: "2026-07-15T04:30:10.000Z",
+        paymentMethod: "Alipay balance",
+        platformTransactionId: "ALI-AMBIGUOUS-EDITED",
+        status: "Transaction successful",
+        decision: "import_anyway",
+      });
+      expect(edited).toMatchObject({
+        decision: "import_anyway",
+        duplicateStatus: "possible_duplicate",
+        duplicateTransactionId: posted.transactionId,
+        duplicateAssessmentDigest: expect.stringMatching(/^[a-f0-9]{64}$/u),
+      });
+
+      const review = service.confirm(userId, batchId);
+      expect(review.items.map((item) => item.resultCode)).toEqual(["IMPORTED", "IMPORTED"]);
+      expect(confirmationVersion(batchId)).toBe(1);
+      const overrides = database.db
+        .select({ duplicateOverride: transactionRevisions.duplicateOverride })
+        .from(transactionRevisions)
+        .innerJoin(transactions, eq(transactions.id, transactionRevisions.transactionId))
+        .where(eq(transactions.importBatchId, batchId))
+        .all();
+      expect(overrides.map((row) => row.duplicateOverride?.assessmentDigest).sort()).toEqual(
+        [items[0]!.duplicateAssessmentDigest, edited.duplicateAssessmentDigest].sort(),
+      );
+    });
+
+    it("lets rows that claim the same target carry their own duplicate assessment", async () => {
+      const posted = await postedCaptureTransaction("posted-shared");
+
+      const { items } = await stage([
+        cafeRow("ALI-SHARED-POSTED-1"),
+        cafeRow("ALI-SHARED-POSTED-2", { time: "2026-07-15 12:34:00" }),
+      ]);
+
+      expect(items[0]).toMatchObject({
+        duplicateStatus: "possible_duplicate",
+        duplicateTransactionId: posted.transactionId,
+        duplicateAssessmentDigest: expect.stringMatching(/^[a-f0-9]{64}$/u),
+        enrichmentData: { status: "ambiguous", candidateTargetIds: [posted.transactionId] },
+      });
+      expect(items[1]).toMatchObject({
+        duplicateStatus: "possible_duplicate",
+        duplicateTransactionId: null,
+        duplicateAssessmentDigest: null,
+        enrichmentData: { status: "ambiguous", candidateTargetIds: [posted.transactionId] },
+      });
+      expect(
+        items[1]!.warnings.map((warning) => localizeServerMessage(warning.message, "zh")),
+      ).toEqual(["多条账单记录匹配同一条通知记录，无法自动补全"]);
+    });
+
     it("does not look for a target for a closed statement row", async () => {
       insertCapture("capture-closed");
 
@@ -796,7 +934,7 @@ describe("Alipay bill enrichment", () => {
           itemId,
           edit({ transactionTime: "2026-07-15T08:01:00.000Z", decision: "import_anyway" }),
         ).decision,
-      ).toBe("pending");
+      ).toBe("import_anyway");
       const ambiguous = service.updateItem(
         userId,
         batchId,
@@ -816,6 +954,46 @@ describe("Alipay bill enrichment", () => {
           localizeServerMessage(warning.message, "zh"),
         ]),
       ).toEqual([["DUPLICATE_MATCH", "同一金额和时间段内有多条通知记录，无法自动补全"]]);
+
+      const fingerprintInput = {
+        source: "alipay" as const,
+        type: "expense" as const,
+        amountMinor: 3_580,
+        currency: "CNY",
+        merchantName: "Mountain Cafe",
+        transactionTime: "2026-07-10T04:30:00.000Z",
+      };
+      database.db
+        .insert(transactions)
+        .values({
+          id: "alipay-posted",
+          userId,
+          ...fingerprintInput,
+          platformTransactionId: "ALI-POSTED",
+          createdAt: fingerprintInput.transactionTime,
+          updatedAt: fingerprintInput.transactionTime,
+          fingerprint: createTransactionFingerprint(fingerprintInput),
+          duplicateStatus: "unique",
+          needsReview: false,
+        })
+        .run();
+      expect(
+        service.updateItem(
+          userId,
+          batchId,
+          itemId,
+          edit({
+            transactionTime: "2026-07-15T08:01:00.000Z",
+            platformTransactionId: "ALI-POSTED",
+            decision: "import_anyway",
+          }),
+        ),
+      ).toMatchObject({
+        decision: "skip",
+        duplicateStatus: "duplicate",
+        duplicateTransactionId: "alipay-posted",
+        enrichmentData: { status: "ambiguous" },
+      });
     });
 
     it("keeps an edited row pending while its enrichment has a conflict", async () => {

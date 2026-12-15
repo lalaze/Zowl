@@ -787,6 +787,30 @@ describe("reviewing notification capture candidates", () => {
       ).toMatchObject({ status: "completed", outcome: { outcome: "posted" } });
     });
 
+    it("leaves the candidate undecided when the ledger fails to record the confirmation", async () => {
+      const captureId = await capture();
+      database.sqlite.exec(
+        "CREATE TRIGGER refuse_confirmation BEFORE INSERT ON posting_confirmations BEGIN SELECT RAISE(ABORT, 'refused'); END",
+      );
+
+      for (const decision of ["post", "skip"]) {
+        expect(() => service.confirm("user-a", captureId, { decision })).toThrow("refused");
+        expect(() => service.quickConfirm("user-a", captureId, {})).toThrow("refused");
+        expect(service.get("user-a", captureId)).toMatchObject({
+          status: "reviewing",
+          decision: "pending",
+          confirmationVersion: 1,
+        });
+      }
+
+      database.sqlite.exec("DROP TRIGGER refuse_confirmation");
+      expect(service.confirm("user-a", captureId, { decision: "skip" })).toMatchObject({
+        status: "completed",
+        capture: { decision: "skip", resultCode: "SKIPPED_BY_USER" },
+      });
+      expect(postedCount()).toBe(0);
+    });
+
     it("refuses an unknown or foreign candidate", async () => {
       const captureId = await capture();
       expect(errorCode(() => service.confirm("user-b", captureId, { decision: "post" }))).toEqual({

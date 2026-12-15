@@ -11,6 +11,10 @@ import {
 } from "@/db/schema";
 import type { AiCategorizationRuntimeResolver } from "@/services/ai-categorization-service";
 import type { createImportAiCategorizationWorkflow } from "@/services/import-service/ai-categorization";
+import {
+  isTargetEnrichment,
+  type TargetEnrichment,
+} from "@/services/import-service/alipay-enrichment";
 import { ImportServiceError } from "@/services/import-service/error";
 import type { createImportReviewQueries } from "@/services/import-service/review-query";
 import { confirmableNormalizedSchema } from "@/services/import-service/schema";
@@ -19,7 +23,6 @@ import {
   refreshImportBatchCounts,
 } from "@/services/import-service/state";
 import type {
-  BillEnrichmentData,
   BillEnrichmentField,
   BillEnrichmentValues,
 } from "@/services/import-service/types";
@@ -37,24 +40,11 @@ type AiCategorizationWorkflow = ReturnType<
 >;
 type GetReview = ReturnType<typeof createImportReviewQueries>["getReview"];
 type StagedItem = typeof importItems.$inferSelect;
-type TargetEnrichment = Extract<
-  BillEnrichmentData,
-  { targetKind: "notification_capture" | "transaction" }
->;
 
 class ImportNeedsReviewSignal extends Error {
   constructor(readonly items: NeedsReviewItem[]) {
     super("Import needs review");
   }
-}
-
-function isTargetEnrichment(
-  value: BillEnrichmentData | null,
-): value is TargetEnrichment {
-  return (
-    value?.status === "ready" ||
-    value?.status === "conflict"
-  );
 }
 
 function resolvedValues(enrichment: TargetEnrichment) {
@@ -147,33 +137,74 @@ function recordNeedsReview(
   });
 }
 
+function unresolvedInvalidItemsError(invalidItems: StagedItem[]) {
+  const visibleIssues = invalidItems
+    .slice(0, 3)
+    .map(
+      (item) =>
+        `Row ${item.rowNumber}: ${item.validationErrors
+          .map((issue) => issue.message)
+          .join(", ")}`,
+    )
+    .join("; ");
+  const remainingCount = invalidItems.length - 3;
+  return new ImportServiceError(
+    "UNRESOLVED_INVALID_ITEMS",
+    `${visibleIssues}${remainingCount > 0 ? `; Also ${remainingCount} rows` : ""}. Correct it manually or skip`,
+    422,
+  );
+}
+
+const validationIssueMeta: Record<
+  NeedsReviewItem["validationIssues"][number]["code"],
+  { field: string; code: string }
+> = {
+  invalid_category: { field: "categoryId", code: "INVALID_CATEGORY" },
+};
+
+function recordValidationIssues(
+  database: Database,
+  userId: string,
+  batchId: string,
+  stagedItems: StagedItem[],
+  reviews: NeedsReviewItem[],
+) {
+  const now = new Date().toISOString();
+  const issuesByItemId = new Map(
+    reviews.map((review) => [review.sourceItemRef, review.validationIssues]),
+  );
+  return database.transaction((tx) => {
+    const transactionalDatabase = tx as unknown as Database;
+    const invalidItems = stagedItems.flatMap((item) => {
+      const issues = issuesByItemId.get(item.id);
+      if (!issues) return [];
+      const validationErrors = issues.map((issue) => ({
+        ...validationIssueMeta[issue.code],
+        message: issue.message,
+      }));
+      tx.update(importItems)
+        .set({ validationErrors, decision: "pending", updatedAt: now })
+        .where(
+          and(
+            eq(importItems.id, item.id),
+            eq(importItems.batchId, batchId),
+            eq(importItems.userId, userId),
+          ),
+        )
+        .run();
+      return [{ ...item, validationErrors, decision: "pending" as const }];
+    });
+    refreshImportBatchCounts(transactionalDatabase, userId, batchId);
+    return invalidItems;
+  });
+}
+
 function assertStagedItemsConfirmable(stagedItems: StagedItem[]) {
   const unresolvedInvalidItems = stagedItems.filter(
     (item) => item.validationErrors.length > 0 && item.decision !== "skip",
   );
   if (unresolvedInvalidItems.length) {
-    const visibleIssues = unresolvedInvalidItems
-      .slice(0, 3)
-      .map(
-        (item) =>
-          `Row ${item.rowNumber}: ${item.validationErrors
-            .map((issue) => issue.message)
-            .join(", ")}`,
-      )
-      .join("; ");
-    const remainingCount = unresolvedInvalidItems.length - 3;
-    throw new ImportServiceError(
-      "UNRESOLVED_INVALID_ITEMS",
-      `${visibleIssues}${remainingCount > 0 ? `; Also ${remainingCount} rows` : ""}. Correct it manually or skip`,
-      422,
-    );
-  }
-  if (stagedItems.some((item) => item.decision === "pending")) {
-    throw new ImportServiceError(
-      "UNRESOLVED_DUPLICATES",
-      "Some possible duplicates still need a decision",
-      409,
-    );
+    throw unresolvedInvalidItemsError(unresolvedInvalidItems);
   }
   if (
     stagedItems.some(
@@ -184,6 +215,13 @@ function assertStagedItemsConfirmable(stagedItems: StagedItem[]) {
     throw new ImportServiceError(
       "UNRESOLVED_ENRICHMENT_CONFLICT",
       "Bill enrichment conflicts still need individual decisions",
+      409,
+    );
+  }
+  if (stagedItems.some((item) => item.decision === "pending")) {
+    throw new ImportServiceError(
+      "UNRESOLVED_DUPLICATES",
+      "Some possible duplicates still need a decision",
       409,
     );
   }
@@ -499,22 +537,28 @@ export function createImportPostingWorkflow(
           .run();
       });
     } catch (error) {
-      if (error instanceof ImportNeedsReviewSignal) {
-        recordNeedsReview(
-          database,
-          userId,
-          batchId,
-          batch.confirmationVersion,
-          stagedItems,
-          error.items,
-        );
-        throw new ImportServiceError(
-          "UNRESOLVED_DUPLICATES",
-          "Final review found new possible duplicates. Choose an action again",
-          409,
+      if (!(error instanceof ImportNeedsReviewSignal)) throw error;
+      const invalidReviews = error.items.filter(
+        (review) => review.validationIssues.length > 0,
+      );
+      if (invalidReviews.length) {
+        throw unresolvedInvalidItemsError(
+          recordValidationIssues(database, userId, batchId, stagedItems, invalidReviews),
         );
       }
-      throw error;
+      recordNeedsReview(
+        database,
+        userId,
+        batchId,
+        batch.confirmationVersion,
+        stagedItems,
+        error.items,
+      );
+      throw new ImportServiceError(
+        "UNRESOLVED_DUPLICATES",
+        "Final review found new possible duplicates. Choose an action again",
+        409,
+      );
     }
 
     return getReview(userId, batchId);

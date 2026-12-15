@@ -757,9 +757,10 @@ describe("import posting confirmation", () => {
       ]);
     });
 
-    it("blocks confirmation without posting when a staged category no longer fits the row", async () => {
+    it("flags a staged category that no longer fits the row as an invalid field", async () => {
       const { batchId, items } = await stage([
         validRow("ALI-HOBBY", "2026-07-16 09:00:00", "Cedar Coffee", "18.00"),
+        validRow("ALI-FINE", "2026-07-16 10:00:00", "Maple Bookshop", "25.00"),
       ]);
       service.updateItem(userId, batchId, items[0]!.id, {
         type: "expense",
@@ -780,16 +781,47 @@ describe("import posting confirmation", () => {
         .where(eq(categories.id, "hobby"))
         .run();
 
-      expect(confirmError(batchId).code).toBe("UNRESOLVED_DUPLICATES");
+      const refused = {
+        code: "UNRESOLVED_INVALID_ITEMS",
+        status: 422,
+        message: localizeServerMessage(
+          "Row 3: Selected category is missing or incompatible with this transaction type. Correct it manually or skip",
+          "zh",
+        ),
+      };
+      expect(confirmError(batchId)).toEqual(refused);
+      expect(confirmError(batchId)).toEqual(refused);
       expect(importedTransactions()).toEqual([]);
       expect(batchRow(batchId)).toMatchObject({
         status: "reviewing",
-        confirmationVersion: 2,
+        confirmationVersion: 1,
+        totalCount: 2,
+        validCount: 1,
       });
-      expect(service.getReview(userId, batchId).items[0]).toMatchObject({
-        decision: "import",
+      const reviewAfter = service.getReview(userId, batchId);
+      const [flagged, untouched] = reviewAfter.items;
+      expect(reviewAfter.issueCounts.unresolvedInvalid).toBe(1);
+      expect(service.getNextUnresolvedError(userId, batchId)?.id).toBe(flagged!.id);
+      expect(flagged).toMatchObject({
+        decision: "pending",
         duplicateStatus: "unique",
+        validationErrors: [
+          {
+            field: "categoryId",
+            code: "INVALID_CATEGORY",
+            message:
+              "Selected category is missing or incompatible with this transaction type",
+          },
+        ],
       });
+      expect(untouched).toMatchObject({ decision: "import", validationErrors: [] });
+
+      service.setItemDecision(userId, batchId, flagged!.id, "skip");
+      const review = service.confirm(userId, batchId);
+      expect(review.items.map((item) => item.resultCode)).toEqual([
+        "SKIPPED_INVALID",
+        "IMPORTED",
+      ]);
     });
   });
 });

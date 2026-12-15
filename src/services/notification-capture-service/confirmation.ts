@@ -29,84 +29,134 @@ export function createNotificationCaptureConfirmation(
   deduplicate: DeduplicateCapture,
 ) {
   function confirmParsedOn(
-    source: Database,
+    outer: Database,
     userId: string,
     captureId: string,
     input: unknown,
   ) {
     const parsed = notificationCaptureConfirmSchema.parse(input);
-    const current = getCaptureRow(source, userId, captureId);
-    if (!current) notFound();
-    if (current.status === "completed") return completedResult(current);
+    return outer.transaction((transaction) => {
+      const source = transaction as unknown as Database;
+      const current = getCaptureRow(source, userId, captureId);
+      if (!current) notFound();
+      if (current.status === "completed") return completedResult(current);
 
-    const facts = parseFacts(current.normalizedData);
-    const decision =
-      parsed.decision === "skip"
-        ? ("skip" as const)
-        : current.duplicateStatus === "possible_duplicate"
-          ? ("import_anyway" as const)
-          : ("import" as const);
-    source
-      .update(notificationCaptures)
-      .set({ decision, updatedAt: new Date().toISOString() })
-      .where(
-        and(
-          eq(notificationCaptures.id, captureId),
-          eq(notificationCaptures.userId, userId),
-          eq(notificationCaptures.status, "reviewing"),
-        ),
-      )
-      .run();
+      const facts = parseFacts(current.normalizedData);
+      const decision =
+        parsed.decision === "skip"
+          ? ("skip" as const)
+          : current.duplicateStatus === "possible_duplicate"
+            ? ("import_anyway" as const)
+            : ("import" as const);
+      source
+        .update(notificationCaptures)
+        .set({ decision, updatedAt: new Date().toISOString() })
+        .where(
+          and(
+            eq(notificationCaptures.id, captureId),
+            eq(notificationCaptures.userId, userId),
+            eq(notificationCaptures.status, "reviewing"),
+          ),
+        )
+        .run();
 
-    const confirmation = createLedgerTransactionService(source).confirmPosting(
-      userId,
-      {
-        identity: {
-          id: `notification-capture:${captureId}`,
-          version: current.confirmationVersion,
-        },
-        items: [
-          {
-            sourceItemRef: captureId,
-            decision: parsed.decision,
-            candidate: {
-              facts,
-              provenance: {
-                kind: captureSourceKind(current.parserId),
-                captureId,
-                platform: current.platform,
-                sourcePackage: current.sourcePackage,
-                parserId: current.parserId,
-                parserVersion: current.parserVersion,
-                evidenceDigest: current.evidenceDigest,
-                platformTransactionId: null,
-                platformStatus: "success",
-                confidenceBasisPoints: current.confidenceBasisPoints,
-              },
-            },
-            duplicateOverride:
-              parsed.decision === "post" && parsed.assessmentDigest
-                ? { assessmentDigest: parsed.assessmentDigest }
-                : undefined,
+      const confirmation = createLedgerTransactionService(source).confirmPosting(
+        userId,
+        {
+          identity: {
+            id: `notification-capture:${captureId}`,
+            version: current.confirmationVersion,
           },
-        ],
-      },
-    );
+          items: [
+            {
+              sourceItemRef: captureId,
+              decision: parsed.decision,
+              candidate: {
+                facts,
+                provenance: {
+                  kind: captureSourceKind(current.parserId),
+                  captureId,
+                  platform: current.platform,
+                  sourcePackage: current.sourcePackage,
+                  parserId: current.parserId,
+                  parserVersion: current.parserVersion,
+                  evidenceDigest: current.evidenceDigest,
+                  platformTransactionId: null,
+                  platformStatus: "success",
+                  confidenceBasisPoints: current.confidenceBasisPoints,
+                },
+              },
+              duplicateOverride:
+                parsed.decision === "post" && parsed.assessmentDigest
+                  ? { assessmentDigest: parsed.assessmentDigest }
+                  : undefined,
+            },
+          ],
+        },
+      );
 
-    if (confirmation.status === "needs_review") {
-      const review = confirmation.items[0];
+      if (confirmation.status === "needs_review") {
+        const review = confirmation.items[0];
+        source
+          .update(notificationCaptures)
+          .set({
+            duplicateStatus: review.assessment?.status ?? current.duplicateStatus,
+            duplicateTransactionId:
+              review.assessment?.matchedTransactionId ??
+              current.duplicateTransactionId,
+            duplicateAssessmentDigest:
+              review.assessmentDigest ?? current.duplicateAssessmentDigest,
+            decision: "pending",
+            confirmationVersion: current.confirmationVersion + 1,
+            updatedAt: new Date().toISOString(),
+          })
+          .where(
+            and(
+              eq(notificationCaptures.id, captureId),
+              eq(notificationCaptures.userId, userId),
+            ),
+          )
+          .run();
+        return {
+          status: "needs_review" as const,
+          capture: project(getCaptureRow(source, userId, captureId)!),
+          review,
+        };
+      }
+
+      const outcome = confirmation.items[0];
+      if (!outcome) {
+        throw new NotificationCaptureServiceError(
+          "NOTIFICATION_CAPTURE_RESULT_MISSING",
+          "Confirmation completed, but the notification candidate result was not found",
+          500,
+        );
+      }
+      const now = new Date().toISOString();
+      const resultCode =
+        outcome.outcome === "posted"
+          ? "IMPORTED"
+          : outcome.outcome === "duplicate"
+            ? "SKIPPED_DUPLICATE"
+            : "SKIPPED_BY_USER";
       source
         .update(notificationCaptures)
         .set({
-          duplicateStatus: review.assessment?.status ?? current.duplicateStatus,
+          status: "completed",
+          decision: outcome.outcome === "duplicate" ? "skip" : decision,
+          duplicateStatus:
+            outcome.outcome === "duplicate"
+              ? "duplicate"
+              : current.duplicateStatus,
           duplicateTransactionId:
-            review.assessment?.matchedTransactionId ??
-            current.duplicateTransactionId,
-          duplicateAssessmentDigest:
-            review.assessmentDigest ?? current.duplicateAssessmentDigest,
-          decision: "pending",
-          confirmationVersion: current.confirmationVersion + 1,
-          updatedAt: new Date().toISOString(),
+            outcome.outcome === "duplicate"
+              ? outcome.transactionId
+              : current.duplicateTransactionId,
+          resultTransactionId:
+            outcome.outcome === "posted" ? outcome.transactionId : null,
+          resultCode,
+          completedAt: now,
+          updatedAt: now,
         })
         .where(
           and(
@@ -116,58 +166,11 @@ export function createNotificationCaptureConfirmation(
         )
         .run();
       return {
-        status: "needs_review" as const,
+        status: "completed" as const,
         capture: project(getCaptureRow(source, userId, captureId)!),
-        review,
+        outcome,
       };
-    }
-
-    const outcome = confirmation.items[0];
-    if (!outcome) {
-      throw new NotificationCaptureServiceError(
-        "NOTIFICATION_CAPTURE_RESULT_MISSING",
-        "Confirmation completed, but the notification candidate result was not found",
-        500,
-      );
-    }
-    const now = new Date().toISOString();
-    const resultCode =
-      outcome.outcome === "posted"
-        ? "IMPORTED"
-        : outcome.outcome === "duplicate"
-          ? "SKIPPED_DUPLICATE"
-          : "SKIPPED_BY_USER";
-    source
-      .update(notificationCaptures)
-      .set({
-        status: "completed",
-        decision: outcome.outcome === "duplicate" ? "skip" : decision,
-        duplicateStatus:
-          outcome.outcome === "duplicate"
-            ? "duplicate"
-            : current.duplicateStatus,
-        duplicateTransactionId:
-          outcome.outcome === "duplicate"
-            ? outcome.transactionId
-            : current.duplicateTransactionId,
-        resultTransactionId:
-          outcome.outcome === "posted" ? outcome.transactionId : null,
-        resultCode,
-        completedAt: now,
-        updatedAt: now,
-      })
-      .where(
-        and(
-          eq(notificationCaptures.id, captureId),
-          eq(notificationCaptures.userId, userId),
-        ),
-      )
-      .run();
-    return {
-      status: "completed" as const,
-      capture: project(getCaptureRow(source, userId, captureId)!),
-      outcome,
-    };
+    });
   }
 
   function confirm(userId: string, captureId: string, rawInput: unknown) {
@@ -287,68 +290,71 @@ export function createNotificationCaptureConfirmation(
       >;
     },
   ) {
-    const current = getCaptureRow(database, userId, captureId);
-    if (
-      !current ||
-      current.status !== "reviewing" ||
-      current.confirmationVersion !== input.expectedConfirmationVersion
-    ) {
-      throw new NotificationCaptureServiceError(
-        "NOTIFICATION_CAPTURE_TARGET_CHANGED",
-        "Notification candidate changed. Review the statement again",
-        409,
+    return database.transaction((transaction) => {
+      const source = transaction as unknown as Database;
+      const current = getCaptureRow(source, userId, captureId);
+      if (
+        !current ||
+        current.status !== "reviewing" ||
+        current.confirmationVersion !== input.expectedConfirmationVersion
+      ) {
+        throw new NotificationCaptureServiceError(
+          "NOTIFICATION_CAPTURE_TARGET_CHANGED",
+          "Notification candidate changed. Review the statement again",
+          409,
+        );
+      }
+      assertLedgerCategory(
+        source,
+        userId,
+        input.values.categoryId,
+        "expense",
       );
-    }
-    assertLedgerCategory(
-      database,
-      userId,
-      input.values.categoryId,
-      "expense",
-    );
-    const currentFacts = parseFacts(current.normalizedData);
-    const facts = ledgerFactsSchema.parse({
-      ...currentFacts,
-      ...input.values,
-    });
-    const previousOrigins = resolvedFieldOrigins(current);
-    const adopted = new Set(input.adoptedFields);
-    const duplicate = deduplicate(userId, current.platform, facts);
-    database
-      .update(notificationCaptures)
-      .set({
-        normalizedData: facts,
-        fieldOrigins: {
-          merchantName: adopted.has("merchantName")
-            ? "bill_enrichment"
-            : previousOrigins.merchantName,
-          description: adopted.has("description")
-            ? "bill_enrichment"
-            : previousOrigins.description,
-          paymentMethod: adopted.has("paymentMethod")
-            ? "bill_enrichment"
-            : previousOrigins.paymentMethod,
-          categoryId: adopted.has("categoryId")
-            ? "bill_enrichment"
-            : previousOrigins.categoryId,
-        },
-        validationErrors: [],
-        ...duplicateColumns(duplicate),
-        decision: "pending",
-        updatedAt: new Date().toISOString(),
-      })
-      .where(
-        and(
-          eq(notificationCaptures.id, captureId),
-          eq(notificationCaptures.userId, userId),
-          eq(notificationCaptures.status, "reviewing"),
-          eq(
-            notificationCaptures.confirmationVersion,
-            input.expectedConfirmationVersion,
+      const currentFacts = parseFacts(current.normalizedData);
+      const facts = ledgerFactsSchema.parse({
+        ...currentFacts,
+        ...input.values,
+      });
+      const previousOrigins = resolvedFieldOrigins(current);
+      const adopted = new Set(input.adoptedFields);
+      const duplicate = deduplicate(userId, current.platform, facts, source);
+      source
+        .update(notificationCaptures)
+        .set({
+          normalizedData: facts,
+          fieldOrigins: {
+            merchantName: adopted.has("merchantName")
+              ? "bill_enrichment"
+              : previousOrigins.merchantName,
+            description: adopted.has("description")
+              ? "bill_enrichment"
+              : previousOrigins.description,
+            paymentMethod: adopted.has("paymentMethod")
+              ? "bill_enrichment"
+              : previousOrigins.paymentMethod,
+            categoryId: adopted.has("categoryId")
+              ? "bill_enrichment"
+              : previousOrigins.categoryId,
+          },
+          validationErrors: [],
+          ...duplicateColumns(duplicate),
+          decision: "pending",
+          updatedAt: new Date().toISOString(),
+        })
+        .where(
+          and(
+            eq(notificationCaptures.id, captureId),
+            eq(notificationCaptures.userId, userId),
+            eq(notificationCaptures.status, "reviewing"),
+            eq(
+              notificationCaptures.confirmationVersion,
+              input.expectedConfirmationVersion,
+            ),
           ),
-        ),
-      )
-      .run();
-    return confirmParsedOn(database, userId, captureId, { decision: "post" });
+        )
+        .run();
+      return confirmParsedOn(source, userId, captureId, { decision: "post" });
+    });
   }
 
   return {

@@ -136,12 +136,15 @@ export function createPostingCommand(database: Database) {
       for (const [index, item] of command.items.entries()) {
         assertSourceReference(transactionalDatabase, userId, item);
         const { facts, provenance } = item.candidate;
-        const categoryIssue = ledgerCategoryIssue(
-          transactionalDatabase,
-          userId,
-          facts.categoryId,
-          facts.type,
-        );
+        const categoryIssue =
+          item.decision === "skip"
+            ? null
+            : ledgerCategoryIssue(
+                transactionalDatabase,
+                userId,
+                facts.categoryId,
+                facts.type,
+              );
         if (categoryIssue) {
           throw new NeedsReviewSignal([
             {

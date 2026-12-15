@@ -272,6 +272,10 @@ describe("automatic posting on receipt", () => {
         expect.objectContaining({ status: "accepted", reviewStatus: "completed", resultCode: "AUTO_POSTED" }),
       ]);
       expect(database.db.select().from(transactions).all().map((row) => row.amountMinor)).toEqual([1_400]);
+      expect(service.get("user-a", (result.items[0] as { captureId: string }).captureId)).toMatchObject({
+        status: "reviewing",
+        decision: "pending",
+      });
       expect(logged.mock.calls).toEqual([[expect.any(String), "SqliteError"]]);
     } finally {
       logged.mockRestore();
@@ -349,11 +353,11 @@ describe("automatic posting on receipt", () => {
       });
     }
 
-    it("checks the limit against the amount the user corrected", async () => {
+    it("leaves a candidate the user edited for the user to confirm, even within the limit", async () => {
       service = serviceWithModel(() => {
         const pending = service.list("user-a", {}).items[0]!;
         service.edit("user-a", pending.id, {
-          amountMinor: 9_000,
+          amountMinor: 1_800,
           merchantName: pending.merchantName,
           description: pending.description,
           categoryId: null,
@@ -366,8 +370,55 @@ describe("automatic posting on receipt", () => {
       const held = await receive({ amountMinor: 1_500 });
 
       expect(held).toMatchObject({ reviewStatus: "reviewing", resultCode: null });
-      expect(service.get("user-a", held.captureId)).toMatchObject({ amountMinor: 9_000, status: "reviewing" });
+      expect(service.get("user-a", held.captureId)).toMatchObject({
+        amountMinor: 1_800,
+        status: "reviewing",
+        decision: "pending",
+        confirmationVersion: 2,
+      });
       expect(postedCount()).toBe(0);
+    });
+
+    it("leaves a candidate the user already confirmed or skipped untouched when the model returns", async () => {
+      service.updateSettings("user-a", { autoPostAlipay: true, autoPostMaxAmountMinor: 2_000 });
+      const sibling = await receive({
+        amountMinor: 3_000,
+        postedAt: "2026-07-01T09:00:00.000Z",
+      });
+
+      service = serviceWithModel(() => {
+        const pending = service
+          .list("user-a", {})
+          .items.find((item) => item.id !== sibling.captureId)!;
+        service.confirm("user-a", pending.id, { decision: "skip" });
+        service.confirm("user-a", sibling.captureId, { decision: "post" });
+      });
+
+      const skipped = await receive({
+        amountMinor: 3_000,
+        postedAt: "2026-07-01T09:02:00.000Z",
+      });
+      expect(skipped).toMatchObject({ reviewStatus: "completed", resultCode: "SKIPPED_BY_USER" });
+      expect(service.get("user-a", skipped.captureId)).toMatchObject({
+        status: "completed",
+        decision: "skip",
+        resultCode: "SKIPPED_BY_USER",
+        confirmationVersion: 1,
+      });
+
+      service = serviceWithModel(() => {
+        const pending = service.list("user-a", {}).items[0]!;
+        service.confirm("user-a", pending.id, { decision: "post" });
+      });
+      const confirmed = await receive({ amountMinor: 1_600, postedAt: "2026-07-01T10:00:00.000Z" });
+      expect(confirmed).toMatchObject({ reviewStatus: "completed", resultCode: "IMPORTED" });
+      expect(service.get("user-a", confirmed.captureId)).toMatchObject({
+        status: "completed",
+        decision: "import",
+        resultCode: "IMPORTED",
+        confirmationVersion: 1,
+      });
+      expect(postedCount()).toBe(2);
     });
 
     it("holds an over-limit candidate whose matching transaction was voided", async () => {

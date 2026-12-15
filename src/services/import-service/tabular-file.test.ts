@@ -3,7 +3,7 @@ import path from "node:path";
 import zlib from "node:zlib";
 
 import { describe, expect, it } from "vitest";
-import { CFB, utils, write, type WorkSheet } from "xlsx";
+import { CFB, utils, write, type CellObject, type WorkSheet } from "xlsx";
 
 import { localizeServerMessage } from "@/lib/i18n/server-messages";
 import {
@@ -320,6 +320,80 @@ describe("XLSX worksheets", () => {
       ["2026-07-16 08:00:00", "", "地铁"],
       ["2026-07-17 09:00:00", "", "公交"],
     ]);
+  });
+
+  const morning = 46_218 + (8 * 3600 + 30 * 60 + 45) / 86_400;
+
+  function dateColumn(cells: CellObject[], date1904 = false) {
+    const sheet = utils.aoa_to_sheet([["交易时间"]]);
+    cells.forEach((cell, index) => {
+      sheet[`A${index + 2}`] = cell;
+    });
+    sheet["!ref"] = `A1:A${cells.length + 1}`;
+    const workbook = utils.book_new();
+    utils.book_append_sheet(workbook, sheet, "Sheet1");
+    if (date1904) workbook.Workbook = { WBProps: { date1904 } };
+    const bytes = write(workbook, { type: "buffer", bookType: "xlsx" });
+    return readXlsx(Buffer.from(bytes)).rows.slice(1).map(([value]) => value);
+  }
+
+  it("writes a date-time cell as a full timestamp whatever format displays it", () => {
+    expect(
+      dateColumn([
+        { t: "n", v: morning, z: "m/d/yy h:mm" },
+        { t: "n", v: morning, z: "yyyy/m/d h:mm" },
+        { t: "n", v: morning, z: "YYYY-MM-DD HH:MM:SS" },
+        { t: "n", v: morning, z: 'yyyy"年"m"月"d"日" h"时"mm"分"' },
+        { t: "n", v: 46_218.999_999_99, z: "m/d/yy h:mm:ss" },
+      ]),
+    ).toEqual([
+      "2026-07-15 08:30:45",
+      "2026-07-15 08:30:45",
+      "2026-07-15 08:30:45",
+      "2026-07-15 08:30:45",
+      "2026-07-15 23:59:59",
+    ]);
+  });
+
+  it("reads 1904-based date serials on their own epoch", () => {
+    expect(dateColumn([{ t: "n", v: morning - 1462, z: "m/d/yy h:mm" }], true)).toEqual([
+      "2026-07-15 08:30:45",
+    ]);
+  });
+
+  it("keeps a date-only cell date-only, even when its serial holds a time", () => {
+    expect(
+      dateColumn([
+        { t: "n", v: 46_218, z: "m/d/yy" },
+        { t: "n", v: morning, z: "yyyy-mm-dd" },
+        { t: "n", v: morning, z: "[$-x-sysdate]dddd, mmmm dd, yyyy" },
+        { t: "n", v: morning, z: 'm/d/yyyy" (ship date)"' },
+        { t: "n", v: morning, z: 'yyyy-mm-dd" ship; date"' },
+        { t: "n", v: morning, z: "dd\\t\\h\\ mmm\\ yyyy" },
+        { t: "n", v: morning, z: "yyyy-mm-dd_h;yyyy-mm-dd h:mm" },
+        { t: "n", v: 46_218.5, z: "[>=50000]yyyy-mm-dd hh:mm;yyyy-mm-dd" },
+      ]),
+    ).toEqual([
+      "2026-07-15",
+      "2026-07-15",
+      "2026-07-15",
+      "2026-07-15",
+      "2026-07-15",
+      "2026-07-15",
+      "2026-07-15",
+      "2026-07-15",
+    ]);
+  });
+
+  it("leaves time-only, text, and out-of-range cells as displayed", () => {
+    expect(
+      dateColumn([
+        { t: "n", v: 0.5, z: "h:mm" },
+        { t: "n", v: morning, z: "[$-x-systime]h:mm:ss AM/PM" },
+        { t: "s", v: "2026-07-15 12:30", z: "yyyy-mm-dd" },
+        { t: "n", v: -1, z: "m/d/yy h:mm" },
+      ]),
+    ).toEqual(["12:00", "8:30:45 AM", "2026-07-15 12:30", ""]);
   });
 
   it("reads an empty first worksheet as no rows", () => {

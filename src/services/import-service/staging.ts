@@ -6,7 +6,13 @@ import type { Database } from "@/db/client";
 import { importBatches, importItems } from "@/db/schema";
 import { createCategorizationService } from "@/services/categorization-service";
 import { createDeduplicationService } from "@/services/deduplication-service";
-import { createAlipayBillEnrichmentMatcher } from "@/services/import-service/alipay-enrichment";
+import {
+  AMBIGUOUS_ROWS_REASON,
+  AMBIGUOUS_TARGETS_REASON,
+  ambiguousEnrichment,
+  createAlipayBillEnrichmentMatcher,
+  isTargetEnrichment,
+} from "@/services/import-service/alipay-enrichment";
 import {
   duplicateAssessmentDigest,
   toDuplicateAssessment,
@@ -56,71 +62,102 @@ export function createImportStagingWorkflow(
     const seenPlatformIds = new Set<string>();
     const seenFingerprints = new Set<string>();
 
-    const values = parsedItems.map((parsed) => {
+    const rows = parsedItems.map((parsed) => {
       const cleaned = cleanParsedTransaction(parsed);
       const data = cleaned.data;
-      let duplicateStatus: "unique" | "possible_duplicate" | "duplicate" =
-        "unique";
-      let duplicateTransactionId: string | null = null;
-      let duplicateReason: string | null = null;
-      let assessmentDigest: string | null = null;
-      let enrichmentData: BillEnrichmentData | null = null;
-
-      if (
+      const requiredFacts =
         cleaned.errors.length === 0 &&
         data.type &&
         data.amountMinor &&
         data.transactionTime
-      ) {
+          ? {
+              type: data.type,
+              amountMinor: data.amountMinor,
+              transactionTime: data.transactionTime,
+            }
+          : null;
+      let enrichmentData: BillEnrichmentData | null = null;
+      let ambiguityReason: string | null = null;
+      if (requiredFacts) {
         const suggestion = categorization.suggest({
           userId,
-          type: data.type,
+          type: requiredFacts.type,
           merchantName: data.merchantName,
           description: data.description,
         });
         data.categoryId = suggestion.categoryId;
         data.categoryName = suggestion.categoryName;
-
         enrichmentData = cleaned.shouldSkip
           ? null
           : enrichmentMatcher.match(userId, data);
         if (enrichmentData?.status === "ambiguous") {
-          duplicateStatus = "possible_duplicate";
-          duplicateReason = "Multiple notification targets share the amount and time window; automatic enrichment is unavailable";
-        } else if (!enrichmentData) {
-          const result = deduplication.check(userId, {
-            type: data.type,
-            amountMinor: data.amountMinor,
-            currency: data.currency,
-            merchantName: data.merchantName,
-            description: data.description,
-            transactionTime: data.transactionTime,
-            source: data.source,
-            platformTransactionId: data.platformTransactionId,
-          });
-          duplicateStatus = result.status;
-          duplicateTransactionId = result.transactionId;
-          duplicateReason = result.reason;
-          assessmentDigest =
-            result.status === "possible_duplicate"
-              ? duplicateAssessmentDigest(toDuplicateAssessment(result))
-              : null;
+          ambiguityReason = AMBIGUOUS_TARGETS_REASON;
+        }
+      }
+      return { parsed, cleaned, data, requiredFacts, enrichmentData, ambiguityReason };
+    });
 
-          if (!cleaned.shouldSkip) {
-            const platformKey = data.platformTransactionId
-              ? `${data.source}|${data.platformTransactionId}`
-              : null;
-            if (
-              duplicateStatus === "unique" &&
-              ((platformKey && seenPlatformIds.has(platformKey)) ||
-                seenFingerprints.has(result.fingerprint))
-            ) {
-              duplicateStatus = "duplicate";
-              duplicateReason = "Identical to an earlier record in this batch";
-            }
-            if (platformKey) seenPlatformIds.add(platformKey);
-            seenFingerprints.add(result.fingerprint);
+    const enrichmentClaims = new Map<string, typeof rows>();
+    for (const row of rows) {
+      if (isTargetEnrichment(row.enrichmentData)) {
+        const targetId = row.enrichmentData.targetId;
+        const claimed = enrichmentClaims.get(targetId) ?? [];
+        claimed.push(row);
+        enrichmentClaims.set(targetId, claimed);
+      }
+    }
+    for (const [targetId, claimed] of enrichmentClaims) {
+      if (claimed.length < 2) continue;
+      for (const row of claimed) {
+        row.enrichmentData = ambiguousEnrichment(row.enrichmentData!.proposed, [
+          targetId,
+        ]);
+        row.ambiguityReason = AMBIGUOUS_ROWS_REASON;
+      }
+    }
+
+    const values = rows.map(({ parsed, cleaned, data, requiredFacts, enrichmentData, ambiguityReason }) => {
+      let duplicateStatus: "unique" | "possible_duplicate" | "duplicate" =
+        "unique";
+      let duplicateTransactionId: string | null = null;
+      let duplicateReason: string | null = null;
+      let assessmentDigest: string | null = null;
+
+      if (requiredFacts && !isTargetEnrichment(enrichmentData)) {
+        const result = deduplication.check(userId, {
+          ...requiredFacts,
+          currency: data.currency,
+          merchantName: data.merchantName,
+          description: data.description,
+          source: data.source,
+          platformTransactionId: data.platformTransactionId,
+        });
+        duplicateStatus = result.status;
+        duplicateTransactionId = result.transactionId;
+        duplicateReason = result.reason;
+        assessmentDigest =
+          result.status === "possible_duplicate"
+            ? duplicateAssessmentDigest(toDuplicateAssessment(result))
+            : null;
+
+        if (!cleaned.shouldSkip) {
+          const platformKey = data.platformTransactionId
+            ? `${data.source}|${data.platformTransactionId}`
+            : null;
+          if (
+            duplicateStatus === "unique" &&
+            ((platformKey && seenPlatformIds.has(platformKey)) ||
+              seenFingerprints.has(result.fingerprint))
+          ) {
+            duplicateStatus = "duplicate";
+            duplicateReason = "Identical to an earlier record in this batch";
           }
+          if (platformKey) seenPlatformIds.add(platformKey);
+          seenFingerprints.add(result.fingerprint);
+        }
+        if (ambiguityReason && duplicateStatus === "unique") {
+          duplicateStatus = "possible_duplicate";
+          duplicateReason = ambiguityReason;
         }
       }
 
@@ -161,45 +198,6 @@ export function createImportStagingWorkflow(
         updatedAt: now,
       };
     });
-
-    const enrichmentClaims = new Map<string, typeof values>();
-    for (const item of values) {
-      const enrichment = item.enrichmentData;
-      if (enrichment?.targetId) {
-        const claimed = enrichmentClaims.get(enrichment.targetId) ?? [];
-        claimed.push(item);
-        enrichmentClaims.set(enrichment.targetId, claimed);
-      }
-    }
-    for (const claimed of enrichmentClaims.values()) {
-      if (claimed.length < 2) continue;
-      for (const item of claimed) {
-        const enrichment = item.enrichmentData!;
-        item.enrichmentData = {
-          status: "ambiguous",
-          targetKind: null,
-          targetId: null,
-          captureId: null,
-          targetVersion: null,
-          current: null,
-          proposed: enrichment.proposed,
-          conflicts: [],
-          resolutions: {},
-          candidateTargetIds: [enrichment.targetId!],
-        };
-        item.duplicateStatus = "possible_duplicate";
-        item.duplicateTransactionId = null;
-        item.duplicateAssessmentDigest = null;
-        item.decision = "pending";
-        item.warnings = [
-          ...item.warnings,
-          {
-            code: "DUPLICATE_MATCH",
-            message: "Multiple statement rows match the same notification target; automatic enrichment is unavailable",
-          },
-        ];
-      }
-    }
 
     database
       .delete(importItems)

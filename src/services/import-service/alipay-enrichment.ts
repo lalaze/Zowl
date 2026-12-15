@@ -59,6 +59,40 @@ function values(facts: LedgerFacts): BillEnrichmentValues {
   };
 }
 
+export const AMBIGUOUS_TARGETS_REASON =
+  "Multiple notification targets share the amount and time window; automatic enrichment is unavailable";
+export const AMBIGUOUS_ROWS_REASON =
+  "Multiple statement rows match the same notification target; automatic enrichment is unavailable";
+
+export type TargetEnrichment = Extract<
+  BillEnrichmentData,
+  { targetKind: "notification_capture" | "transaction" }
+>;
+
+export function isTargetEnrichment(
+  value: BillEnrichmentData | null,
+): value is TargetEnrichment {
+  return value?.status === "ready" || value?.status === "conflict";
+}
+
+export function ambiguousEnrichment(
+  proposed: BillEnrichmentValues,
+  candidateTargetIds: string[],
+): BillEnrichmentData {
+  return {
+    status: "ambiguous",
+    targetKind: null,
+    targetId: null,
+    captureId: null,
+    targetVersion: null,
+    current: null,
+    proposed,
+    conflicts: [],
+    resolutions: {},
+    candidateTargetIds,
+  };
+}
+
 export function createAlipayBillEnrichmentMatcher(database: Database) {
   const categorization = createCategorizationService(database);
 
@@ -209,18 +243,10 @@ export function createAlipayBillEnrichmentMatcher(database: Database) {
     };
     if (matches.length === 0) return null;
     if (matches.length > 1) {
-      return {
-        status: "ambiguous",
-        targetKind: null,
-        targetId: null,
-        captureId: null,
-        targetVersion: null,
-        current: null,
+      return ambiguousEnrichment(
         proposed,
-        conflicts: [],
-        resolutions: {},
-        candidateTargetIds: matches.map((candidate) => candidate.targetId),
-      };
+        matches.map((candidate) => candidate.targetId),
+      );
     }
 
     const target = matches[0]!;

@@ -446,7 +446,7 @@ describe("import service", () => {
       ),
     ).toThrow("Choose the current or statement value for each field first");
     expect(() => service.confirm("import-user", staged.batchId)).toThrow(
-      "Some possible duplicates still need a decision",
+      "Bill enrichment conflicts still need individual decisions",
     );
 
     service.setEnrichmentResolution(
