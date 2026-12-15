@@ -1,6 +1,7 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
-import { useT } from "@/components/i18n/i18n-provider";
+import { useLocale } from "@/components/i18n/i18n-provider";
+import { translator, type Locale } from "@/lib/i18n/locale";
 import { requestApi } from "@/lib/client-api";
 import type { AiCategorizationSettingsState } from "@/services/ai-categorization-service";
 
@@ -15,7 +16,11 @@ import {
 export function useAiCategorizationSettings(
   initialState: AiCategorizationSettingsState,
 ) {
-  const t = useT();
+  const locale = useLocale();
+  const localeRef = useRef(locale);
+  useEffect(() => {
+    localeRef.current = locale;
+  }, [locale]);
   const [state, setState] = useState(initialState);
   const [syncedInitial, setSyncedInitial] = useState(initialState);
   if (syncedInitial !== initialState) {
@@ -63,7 +68,32 @@ export function useAiCategorizationSettings(
     setForm(aiSettingsFormFromState(next));
   }
 
+  async function acceptMutationState(
+    next: AiCategorizationSettingsState,
+    requestLocale: Locale,
+  ) {
+    if (localeRef.current === requestLocale) {
+      acceptState(next);
+      return;
+    }
+    setForm(aiSettingsFormFromState(next));
+    const currentLocale = localeRef.current;
+    try {
+      const refreshed = await requestApi<AiCategorizationSettingsState>(
+        "/api/settings/ai-categorization",
+        { fallbackError: "" },
+      );
+      if (refreshed && localeRef.current === currentLocale) {
+        setState(refreshed);
+      }
+    } catch {
+      // Keep the already-localized server state rather than reverting to stale copy.
+    }
+  }
+
   async function save() {
+    const requestLocale = localeRef.current;
+    const t = () => translator(localeRef.current);
     setPending("save");
     setError(null);
     setMessage(null);
@@ -73,7 +103,7 @@ export function useAiCategorizationSettings(
         {
           method: "PUT",
           json: aiSettingsFormPayload(form),
-          fallbackError: t(
+          fallbackError: t()(
             "AI Failed to save categorization configuration",
             "AI 分类配置保存失败",
           ),
@@ -81,17 +111,20 @@ export function useAiCategorizationSettings(
       );
       if (!next) {
         throw new Error(
-          t("AI Invalid categorization configuration response", "AI 分类配置响应无效"),
+          t()(
+            "AI Invalid categorization configuration response",
+            "AI 分类配置响应无效",
+          ),
         );
       }
-      acceptState(next);
+      await acceptMutationState(next, requestLocale);
       setMessage(
         next.userConfig?.enabled
-          ? t(
+          ? t()(
               "Personal AI categorization settings saved. They take effect on the next request.",
               "个人 AI 分类配置已保存，下一次分类即生效。",
             )
-          : t(
+          : t()(
               "Personal AI categorization disabled. Deployment defaults will not be used.",
               "个人 AI 分类已关闭，也不会调用部署默认配置。",
             ),
@@ -100,7 +133,10 @@ export function useAiCategorizationSettings(
       setError(
         reason instanceof Error
           ? reason.message
-          : t("AI Failed to save categorization configuration", "AI 分类配置保存失败"),
+          : t()(
+              "AI Failed to save categorization configuration",
+              "AI 分类配置保存失败",
+            ),
       );
     } finally {
       setPending(null);
@@ -108,6 +144,7 @@ export function useAiCategorizationSettings(
   }
 
   async function testConnection(source: "effective" | "candidate") {
+    const t = () => translator(localeRef.current);
     setPending(source === "effective" ? "test-effective" : "test-candidate");
     setError(null);
     setMessage(null);
@@ -120,17 +157,19 @@ export function useAiCategorizationSettings(
             source === "effective"
               ? { source }
               : { source, config: aiSettingsFormPayload(form) },
-          fallbackError: t(
+          fallbackError: t()(
             "AI Categorization connection test failed",
             "AI 分类连接测试失败",
           ),
         },
       );
       if (!result) {
-        throw new Error(t("AI Invalid categorization test response", "AI 分类测试响应无效"));
+        throw new Error(
+          t()("AI Invalid categorization test response", "AI 分类测试响应无效"),
+        );
       }
       setMessage(
-        t(
+        t()(
           `Connection successful${result.model ? ` · ${result.model}` : ""} · ${result.latencyMs} ms; Testing did not save the configuration.`,
           `连接成功${result.model ? ` · ${result.model}` : ""} · ${result.latencyMs} ms；测试不会保存配置。`,
         ),
@@ -139,7 +178,10 @@ export function useAiCategorizationSettings(
       setError(
         reason instanceof Error
           ? reason.message
-          : t("AI Categorization connection test failed", "AI 分类连接测试失败"),
+          : t()(
+              "AI Categorization connection test failed",
+              "AI 分类连接测试失败",
+            ),
       );
     } finally {
       setPending(null);
@@ -147,9 +189,10 @@ export function useAiCategorizationSettings(
   }
 
   async function reset() {
+    const t = () => translator(localeRef.current);
     if (
       !window.confirm(
-        t(
+        t()(
           "Delete personal configuration and restore deployment default AI categorization settings?",
           "删除个人配置并恢复部署默认的 AI 分类设置？",
         ),
@@ -157,6 +200,7 @@ export function useAiCategorizationSettings(
     ) {
       return;
     }
+    const requestLocale = localeRef.current;
     setPending("reset");
     setError(null);
     setMessage(null);
@@ -165,7 +209,7 @@ export function useAiCategorizationSettings(
         "/api/settings/ai-categorization",
         {
           method: "DELETE",
-          fallbackError: t(
+          fallbackError: t()(
             "Failed to restore deployment defaults",
             "恢复部署默认配置失败",
           ),
@@ -173,12 +217,15 @@ export function useAiCategorizationSettings(
       );
       if (!next) {
         throw new Error(
-          t("AI Invalid categorization configuration response", "AI 分类配置响应无效"),
+          t()(
+            "AI Invalid categorization configuration response",
+            "AI 分类配置响应无效",
+          ),
         );
       }
-      acceptState(next);
+      await acceptMutationState(next, requestLocale);
       setMessage(
-        t(
+        t()(
           "Personal configuration deleted. Deployment defaults are now active.",
           "个人配置已删除，当前使用部署默认设置。",
         ),
@@ -187,7 +234,10 @@ export function useAiCategorizationSettings(
       setError(
         reason instanceof Error
           ? reason.message
-          : t("Failed to restore deployment defaults", "恢复部署默认配置失败"),
+          : t()(
+              "Failed to restore deployment defaults",
+              "恢复部署默认配置失败",
+            ),
       );
     } finally {
       setPending(null);
