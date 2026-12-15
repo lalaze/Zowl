@@ -58,11 +58,33 @@ function parseCsvRows(bytes: Buffer) {
 
 const pad = (value: number) => String(value).padStart(2, "0");
 
+function activeDateFormatCodes(format: string) {
+  const sections: string[] = [];
+  let current = "";
+  for (let index = 0; index < format.length; index += 1) {
+    const char = format[index]!;
+    if (char === '"') {
+      const end = format.indexOf('"', index + 1);
+      index = end < 0 ? format.length : end;
+    } else if (char === "\\" || char === "_" || char === "*") {
+      index += 1;
+    } else if (char === ";") {
+      sections.push(current);
+      current = "";
+    } else {
+      current += char;
+    }
+  }
+  sections.push(current);
+  if (sections.some((section) => /\[[<>=]/u.test(section))) return undefined;
+  return sections[0]!.replace(/\[[^\]]*\]/gu, "");
+}
+
 function excelDateText(cell: CellObject, date1904: boolean | undefined) {
-  const format = String(cell.z ?? "").split(";")[0]!;
+  const format = String(cell.z ?? "");
   if (cell.t !== "n" || !SSF.is_date(format)) return undefined;
-  const codes = format.replace(/"[^"]*"|\[[^\]]*\]|\\.|[_*]./gu, "");
-  if (!/[yd]/iu.test(codes)) return undefined;
+  const codes = activeDateFormatCodes(format);
+  if (!codes || !/[yd]/iu.test(codes)) return undefined;
 
   const parts = SSF.parse_date_code(cell.v, { date1904 });
   if (!parts) return undefined;
