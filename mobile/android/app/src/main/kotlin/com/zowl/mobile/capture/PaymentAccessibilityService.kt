@@ -95,6 +95,11 @@ class PaymentAccessibilityService : AccessibilityService() {
         // settle debounce the node parser relies on.
         val fast = Build.VERSION.SDK_INT >= 34 &&
             ocrRole(platform, event.windowId) != null
+        if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
+            LookDelay.earlyRead(platform)?.let { delay ->
+                handler.postDelayed({ look(sourcePackage, eventPackage, platform, owner, rereads = false) }, delay)
+            }
+        }
         scheduleLook(sourcePackage, eventPackage, platform, owner, fast)
     }
 
@@ -159,7 +164,8 @@ class PaymentAccessibilityService : AccessibilityService() {
         }
     }
 
-    private fun look(source: String, eventPackage: String, platform: String, owner: String): Look {
+    // The settled read that every event also schedules starts any rereads; an early read starts none.
+    private fun look(source: String, eventPackage: String, platform: String, owner: String, rereads: Boolean = true): Look {
         val preferences = CapturePreferences(this)
         if (!eligible(preferences, platform) || preferences.queueOwnerUserId != owner) return Look.DONE
         val diagnostics = CaptureDiagnosticsStore(this)
@@ -251,7 +257,7 @@ class PaymentAccessibilityService : AccessibilityService() {
             }
             if (role == null) {
                 // Xianyu's Flutter result page may populate its semantics tree slightly after appearing.
-                if (platform == "xianyu" && PaymentPageOcr.awaitsXianyuConfirmation() &&
+                if (rereads && platform == "xianyu" && PaymentPageOcr.awaitsXianyuConfirmation() &&
                     confirmationLooks < MAX_CONFIRMATION_LOOKS) {
                     confirmationLooks++
                     handler.postDelayed({ look(source, eventPackage, platform, owner) }, CONFIRMATION_LOOK_INTERVAL)
@@ -308,7 +314,7 @@ class PaymentAccessibilityService : AccessibilityService() {
                 PaymentPageParser.PinduoduoPage.Other -> Unit
             }
             // The paid notice fills in a moment after its window appears, without a further event.
-            if (PaymentPageOcr.awaitsConfirmation(platform) && confirmationLooks < MAX_CONFIRMATION_LOOKS) {
+            if (rereads && PaymentPageOcr.awaitsConfirmation(platform) && confirmationLooks < MAX_CONFIRMATION_LOOKS) {
                 confirmationLooks++
                 handler.postDelayed({ look(source, eventPackage, platform, owner) }, CONFIRMATION_LOOK_INTERVAL)
             }
@@ -332,7 +338,7 @@ class PaymentAccessibilityService : AccessibilityService() {
                     CaptureTrace.d { "xianyu result page: ${if (payment != null) "confirmed" else "no amount waiting"}" }
                     payment?.let { deliverOcr(platform, owner, it) }
                 }
-                if (PaymentPageOcr.awaitsXianyuConfirmation() && confirmationLooks < MAX_CONFIRMATION_LOOKS) {
+                if (rereads && PaymentPageOcr.awaitsXianyuConfirmation() && confirmationLooks < MAX_CONFIRMATION_LOOKS) {
                     confirmationLooks++
                     handler.postDelayed({ look(source, eventPackage, platform, owner) }, CONFIRMATION_LOOK_INTERVAL)
                 }
