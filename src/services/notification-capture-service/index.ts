@@ -299,22 +299,7 @@ export function createNotificationCaptureService(
     // The candidates are already stored. Categorization and automatic posting are best effort:
     // a failure here must leave them reviewable and still acknowledge the upload, because a
     // retried upload is answered "already accepted" and would never be automated again.
-    try {
-      await enrichment.enrichWithOrderDetails(userId, accepted, locale);
-    } catch (error) {
-      console.error(
-        "Notification capture order details failed",
-        error instanceof Error ? error.name : "unknown",
-      );
-    }
-    try {
-      await enrichment.enrichWithAiCategories(userId, accepted, locale);
-    } catch (error) {
-      console.error(
-        "Notification capture AI categorization failed",
-        error instanceof Error ? error.name : "unknown",
-      );
-    }
+    await enrichment.enrich(userId, accepted, locale);
     const captureSettings = accepted.length ? readAutomationSettings(userId) : null;
     if (captureSettings) {
       for (const item of accepted) {
@@ -370,36 +355,36 @@ export function createNotificationCaptureService(
         .where(where)
         .get()?.value ?? 0,
     );
-    const pendingCount = Number(
-      database
-        .select({ value: count() })
-        .from(notificationCaptures)
-        .where(
-          and(
-            eq(notificationCaptures.userId, userId),
-            eq(notificationCaptures.status, "reviewing"),
-          ),
-        )
-        .get()?.value ?? 0,
-    );
+    const items = rows.map(project);
+    const pending = items.filter((item) => item.status === "reviewing");
+    const matches = createDeduplicationService(database).checkCaptures(userId, pending.map((item) => ({
+      type: item.type,
+      amountMinor: item.amountMinor,
+      currency: item.currency,
+      merchantName: item.merchantName,
+      description: item.description,
+      transactionTime: item.transactionTime,
+      source: item.platform,
+    })));
+    pending.forEach((item, index) => Object.assign(item, duplicateColumns(matches[index]!)));
     return {
-      items: rows.map((row) => {
-        if (row.status === "completed") return project(row);
-        const duplicate = deduplicate(
-          userId,
-          row.platform,
-          parseFacts(row.normalizedData),
-        );
-        return { ...project(row), ...duplicateColumns(duplicate) };
-      }),
+      items,
       pagination: {
         page: query.page,
         limit: query.limit,
         total,
         totalPages: Math.max(1, Math.ceil(total / query.limit)),
       },
-      pendingCount,
+      pendingCount: query.status === "reviewing" ? total : pendingCount(userId),
     };
+  }
+
+  function pendingCount(userId: string) {
+    return database
+      .select({ value: count() })
+      .from(notificationCaptures)
+      .where(and(eq(notificationCaptures.userId, userId), eq(notificationCaptures.status, "reviewing")))
+      .get()!.value;
   }
 
   function edit(userId: string, captureId: string, rawInput: unknown) {
@@ -469,6 +454,7 @@ export function createNotificationCaptureService(
 
   return {
     ingest,
+    pendingCount,
     list,
     get,
     getSettings: settings.getSettings,

@@ -28,13 +28,11 @@ export default async function ImportsPage() {
   const user = await requireCurrentUserForRender();
   const locale = await getLocaleForRender();
   const t = translator(locale);
-  const notificationCount = notificationCaptureService.list(user.id, { limit: 1 }).pendingCount;
+  const notificationCount = notificationCaptureService.pendingCount(user.id);
   const batches = importService.listBatches(user.id);
   const recognitionJobs = screenshotRecognitionService.listJobs(user.id, 10);
   // 待确认前置：复核中的批次/识别任务置顶为可行动的队列
-  const reviewingBatches = batches
-    .filter((batch) => batch.status === "reviewing")
-    .map((batch) => ({ id: batch.id, count: batch.totalCount }));
+  const reviewingBatches = importService.pendingBatches(user.id);
   const reviewingJobs = screenshotRecognitionService.pendingJobs(user.id)
     .filter((job) => job.status === "reviewing")
     .map((job) => ({ id: job.id, count: job.totalCount }));

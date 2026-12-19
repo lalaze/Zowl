@@ -80,9 +80,9 @@ export interface AiCategorizationProvider {
   readonly model: string | null;
   readonly enabled: boolean;
   readonly sendsDataToThirdParty: boolean;
-  classifyBatch(input: AiCategoryBatchInput): Promise<AiCategoryResult[]>;
+  classifyBatch(input: AiCategoryBatchInput, signal?: AbortSignal): Promise<AiCategoryResult[]>;
   /** Absent on providers that cannot read order pages; callers then skip it. */
-  extractOrderDetails?(input: OrderDetailsInput): Promise<OrderDetailsResult>;
+  extractOrderDetails?(input: OrderDetailsInput, signal?: AbortSignal): Promise<OrderDetailsResult>;
 }
 
 export type AiCategorizationProviderMetadata = {

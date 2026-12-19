@@ -1,4 +1,4 @@
-import { and, eq, isNull } from "drizzle-orm";
+import { and, eq, isNull, sql } from "drizzle-orm";
 
 import type { Database } from "@/db/client";
 import { notificationCaptures, transactions } from "@/db/schema";
@@ -33,7 +33,7 @@ export function createNotificationCaptureAutomation(
     const normalized = normalizeMerchantName(merchantName);
     if (!normalized) return false;
     const rows = database
-      .select({ merchantName: transactions.merchantName })
+      .select({ id: transactions.id })
       .from(notificationCaptures)
       .innerJoin(
         transactions,
@@ -45,13 +45,12 @@ export function createNotificationCaptureAutomation(
           eq(notificationCaptures.resultCode, "AUTO_POSTED"),
           eq(transactions.revisionNumber, 1),
           isNull(transactions.voidedAt),
+          eq(sql`normalize_merchant(${transactions.merchantName})`, normalized),
         ),
       )
+      .limit(TRUSTED_MERCHANT_MIN_AUTO_POSTS)
       .all();
-    const proven = rows.filter(
-      (row) => normalizeMerchantName(row.merchantName) === normalized,
-    ).length;
-    return proven >= TRUSTED_MERCHANT_MIN_AUTO_POSTS;
+    return rows.length === TRUSTED_MERCHANT_MIN_AUTO_POSTS;
   }
 
   // 通知自动入账授权：该平台已授权时，确定重复的候选在接收时直接关联既有
@@ -84,29 +83,11 @@ export function createNotificationCaptureAutomation(
     const facts = parseFacts(capture.normalizedData);
     const duplicate = deduplicate(userId, capture.platform, facts);
     if (duplicate.status === "duplicate") {
-      const confirmation = confirmParsedOn(database, userId, captureId, {
+      confirmParsedOn(database, userId, captureId, {
         decision: "post",
         version,
         linkTransactionId: duplicate.transactionId,
-      });
-      if (
-        confirmation.status === "completed" &&
-        confirmation.outcome.outcome === "duplicate"
-      ) {
-        database
-          .update(notificationCaptures)
-          .set({
-            resultCode: "AUTO_SKIPPED_DUPLICATE",
-            updatedAt: new Date().toISOString(),
-          })
-          .where(
-            and(
-              eq(notificationCaptures.id, captureId),
-              eq(notificationCaptures.userId, userId),
-            ),
-          )
-          .run();
-      }
+      }, "automatic");
       return;
     }
 
@@ -125,6 +106,8 @@ export function createNotificationCaptureAutomation(
             and(
               eq(notificationCaptures.id, captureId),
               eq(notificationCaptures.userId, userId),
+              eq(notificationCaptures.status, "reviewing"),
+              eq(notificationCaptures.confirmationVersion, version),
             ),
           )
           .run();
@@ -132,32 +115,13 @@ export function createNotificationCaptureAutomation(
       return;
     }
 
-    const cap = isTrustedMerchant(userId, facts.merchantName)
-      ? settings.autoPostTrustedMaxAmountMinor
-      : settings.autoPostMaxAmountMinor;
-    if (facts.amountMinor > cap) return;
-    const confirmation = confirmParsedOn(database, userId, captureId, {
-      decision: "post",
-      version,
-    });
-    if (
-      confirmation.status === "completed" &&
-      confirmation.outcome.outcome === "posted"
-    ) {
-      database
-        .update(notificationCaptures)
-        .set({
-          resultCode: "AUTO_POSTED",
-          updatedAt: new Date().toISOString(),
-        })
-        .where(
-          and(
-            eq(notificationCaptures.id, captureId),
-            eq(notificationCaptures.userId, userId),
-          ),
-        )
-        .run();
-    }
+    const withinStandard = facts.amountMinor <= settings.autoPostMaxAmountMinor;
+    const withinTrusted = facts.amountMinor <= settings.autoPostTrustedMaxAmountMinor;
+    const authorized = withinStandard === withinTrusted
+      ? withinStandard
+      : isTrustedMerchant(userId, facts.merchantName) ? withinTrusted : withinStandard;
+    if (!authorized) return;
+    confirmParsedOn(database, userId, captureId, { decision: "post", version }, "automatic");
   }
 
   return { finalizeAutomation };

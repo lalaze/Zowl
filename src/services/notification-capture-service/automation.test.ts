@@ -501,6 +501,13 @@ describe("automatic posting on receipt", () => {
       expect(await receive({ amountMinor: 8_001 })).toMatchObject({ reviewStatus: "reviewing" });
     });
 
+    it("respects a trusted limit set below the standard one", async () => {
+      await autoPostTimes(5, { amountMinor: 500 });
+      service.updateSettings("user-a", { autoPostTrustedMaxAmountMinor: 500 });
+      expect((await receive({ amountMinor: 600 })).reviewStatus).toBe("reviewing");
+      expect((await receive({ merchantName: "Another shop", amountMinor: 600 })).resultCode).toBe("AUTO_POSTED");
+    });
+
     it("counts the merchant by its normalized name", async () => {
       await autoPostTimes(5, { amountMinor: 500, merchantName: "HILLTOP  Bakery!" });
       expect((await receive({ amountMinor: 8_000, merchantName: "hilltop bakery" })).resultCode).toBe(

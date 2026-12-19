@@ -91,6 +91,7 @@ export function createOrderDetailsService(
       pages: OrderContextPage[];
     },
     locale: Locale,
+    signal?: AbortSignal,
   ): Promise<OrderDetailsOutcome> {
     const provider = runtime.provider;
     if (!provider.enabled || !provider.extractOrderDetails) return notAttempted;
@@ -122,7 +123,7 @@ export function createOrderDetailsService(
 
     let result: OrderDetailsResult;
     try {
-      result = await provider.extractOrderDetails(input);
+      result = await provider.extractOrderDetails(input, signal);
     } catch (error) {
       return {
         attempted: true,

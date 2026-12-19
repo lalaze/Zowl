@@ -33,6 +33,7 @@ export function createNotificationCaptureConfirmation(
     userId: string,
     captureId: string,
     input: unknown,
+    mode: "manual" | "automatic" = "manual",
   ) {
     const parsed = notificationCaptureConfirmSchema.parse(input);
     return outer.transaction((transaction) => {
@@ -143,12 +144,11 @@ export function createNotificationCaptureConfirmation(
         );
       }
       const now = new Date().toISOString();
-      const resultCode =
-        outcome.outcome === "posted"
-          ? "IMPORTED"
-          : outcome.outcome === "duplicate"
-            ? "SKIPPED_DUPLICATE"
-            : "SKIPPED_BY_USER";
+      const resultCode = {
+        posted: mode === "automatic" ? "AUTO_POSTED" : "IMPORTED",
+        duplicate: mode === "automatic" ? "AUTO_SKIPPED_DUPLICATE" : "SKIPPED_DUPLICATE",
+        skipped: "SKIPPED_BY_USER",
+      }[outcome.outcome];
       source
         .update(notificationCaptures)
         .set({

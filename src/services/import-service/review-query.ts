@@ -147,6 +147,15 @@ export function createImportReviewQueries(
     };
   }
 
+  function pendingBatches(userId: string) {
+    return database
+      .select({ id: importBatches.id, count: importBatches.totalCount })
+      .from(importBatches)
+      .where(and(eq(importBatches.userId, userId), eq(importBatches.status, "reviewing")))
+      .orderBy(desc(importBatches.createdAt), desc(importBatches.id))
+      .all();
+  }
+
   function listBatches(userId: string, limit = 10) {
     return database
       .select({
@@ -260,6 +269,7 @@ export function createImportReviewQueries(
 
   return {
     getReview,
+    pendingBatches,
     listBatches,
     getNextUnresolvedError,
     getNextUnresolvedDuplicate,
