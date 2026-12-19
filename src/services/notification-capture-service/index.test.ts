@@ -898,6 +898,7 @@ describe("notification capture service", () => {
     expect(again).toMatchObject({
       status: "already_accepted",
       reviewStatus: "completed",
+      resultCode: "AUTO_POSTED",
     });
     expect(database.db.select().from(transactions).all()).toHaveLength(1);
   });

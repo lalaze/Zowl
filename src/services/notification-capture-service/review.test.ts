@@ -7,6 +7,7 @@ import { ZodError } from "zod";
 
 import { createDatabase } from "@/db/client";
 import { categories, notificationCaptures, transactions, users } from "@/db/schema";
+import { createLedgerTransactionService } from "@/services/ledger-transaction";
 import { localizeServerMessage } from "@/lib/i18n/server-messages";
 import {
   createNotificationCaptureService,
@@ -574,6 +575,51 @@ describe("reviewing notification capture candidates", () => {
   });
 
   describe("confirming one candidate", () => {
+    it("rejects stale edits, confirmations and quick actions before changing any facts", async () => {
+      const id = await capture();
+      const { confirmationVersion: version } = service.get("user-a", id);
+      const updated = service.edit("user-a", id, editInput({ version, amountMinor: 3400 }));
+      for (const act of [
+        () => service.edit("user-a", id, editInput({ version })),
+        () => service.confirm("user-a", id, { decision: "post", version }),
+        () => service.confirm("user-a", id, { decision: "skip", version }),
+        () => service.quickConfirm("user-a", id, { version }),
+      ]) {
+        expect(errorCode(act)).toMatchObject({ code: "CAPTURE_CHANGED", status: 409 });
+      }
+      expect(service.get("user-a", id)).toEqual(updated);
+      expect(postedCount()).toBe(0);
+      const command = { decision: "post", version: updated.confirmationVersion };
+      service.confirm("user-a", id, command);
+      expect(service.confirm("user-a", id, command)).toMatchObject({ outcome: { outcome: "posted" } });
+      expect(postedCount()).toBe(1);
+    });
+
+    it("never converts a link into a posting after its matched transaction is voided", async () => {
+      service.confirm("user-a", await capture(), { decision: "post" });
+      const tx = database.db.select().from(transactions).get()!;
+      const id = await capture({ idempotencyKey: key("c") });
+      const item = service.list("user-a", {}).items[0]!;
+      expect(item.duplicateStatus).toBe("duplicate");
+      createLedgerTransactionService(database.db).voidTransaction("user-a", {
+        operationId: "void-before-link",
+        targets: [{ transactionId: tx.id, expectedRevisionId: tx.currentRevisionId! }],
+      });
+      expect(errorCode(() => service.confirm("user-a", id, {
+        decision: "post", version: item.confirmationVersion, linkTransactionId: item.duplicateTransactionId,
+      }))).toMatchObject({ code: "CAPTURE_CHANGED", status: 409 });
+      expect(service.get("user-a", id).status).toBe("reviewing");
+      expect(postedCount()).toBe(1);
+    });
+
+    it("keeps the manually chosen category on a quick confirmation", async () => {
+      const id = await capture();
+      const edited = service.edit("user-a", id, editInput({ categoryId: "treats-a" }));
+      expect(service.quickConfirm("user-a", id, { version: edited.confirmationVersion })).toMatchObject({
+        capture: { categoryId: "treats-a", fieldOrigins: { categoryId: "manual_edit" } },
+      });
+    });
+
     it("skips a candidate without posting and answers a repeat with the same outcome", async () => {
       const captureId = await capture();
       const skipped = service.confirm("user-a", captureId, { decision: "skip" });
