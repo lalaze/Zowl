@@ -39,6 +39,7 @@ export type DeduplicateCapture = (
 ) => DuplicateCheckResult;
 
 export type StagedCapture = {
+  confirmationVersion: number;
   idempotencyKey: string;
   captureId: string;
   platform: CapturePlatform;

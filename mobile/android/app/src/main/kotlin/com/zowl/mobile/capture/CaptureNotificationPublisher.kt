@@ -45,12 +45,13 @@ object CaptureNotificationPublisher {
         amountMinor: Long,
         merchantName: String?,
         ownerUserId: String,
+        version: Int = 1,
     ) {
         if (!canNotify(context)) return
         val strings = NativeLanguage.localized(context)
         ensureChannel(context, strings)
         val manager = context.getSystemService(NotificationManager::class.java)
-        val actionIntent = quickConfirmIntent(context, captureId, ownerUserId)
+        val actionIntent = quickConfirmIntent(context, captureId, ownerUserId, version)
         val sourceLabel = sourceLabel(strings, platform)
         val addMerchant = strings.getString(R.string.capture_add_merchant_and_post)
         val builder =
@@ -287,11 +288,13 @@ object CaptureNotificationPublisher {
         context: Context,
         captureId: String,
         ownerUserId: String,
+        version: Int,
     ): PendingIntent {
         val intent =
             Intent(context, QuickConfirmReceiver::class.java)
                 .setAction(QuickConfirmReceiver.ACTION_QUICK_CONFIRM)
                 .putExtra(QuickConfirmReceiver.EXTRA_CAPTURE_ID, captureId)
+                .putExtra(QuickConfirmReceiver.EXTRA_VERSION, version)
                 .putExtra(QuickConfirmReceiver.EXTRA_OWNER_USER_ID, ownerUserId)
         return PendingIntent.getBroadcast(
             context,

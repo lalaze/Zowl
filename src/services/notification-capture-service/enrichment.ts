@@ -1,5 +1,3 @@
-import { isDeepStrictEqual } from "node:util";
-
 import { and, eq } from "drizzle-orm";
 
 import type { Database } from "@/db/client";
@@ -32,7 +30,7 @@ export function createNotificationCaptureEnrichment(
   function unchangedReviewingRow(userId: string, item: StagedCapture) {
     const row = getCaptureRow(database, userId, item.captureId);
     return row?.status === "reviewing" &&
-      isDeepStrictEqual(row.normalizedData, item.facts)
+      row.confirmationVersion === item.confirmationVersion
       ? row
       : null;
   }
@@ -108,9 +106,10 @@ export function createNotificationCaptureEnrichment(
       const duplicate = merchantFilled
         ? deduplicate(userId, item.platform, nextFacts)
         : null;
-      database
+      const update = database
         .update(notificationCaptures)
         .set({
+          confirmationVersion: row.confirmationVersion + 1,
           normalizedData: nextFacts,
           fieldOrigins: {
             ...origins,
@@ -132,9 +131,12 @@ export function createNotificationCaptureEnrichment(
           and(
             eq(notificationCaptures.id, item.captureId),
             eq(notificationCaptures.userId, userId),
+            eq(notificationCaptures.status, "reviewing"),
+            eq(notificationCaptures.confirmationVersion, row.confirmationVersion),
           ),
         )
         .run();
+      if (update.changes) item.confirmationVersion = row.confirmationVersion + 1;
     });
   }
 
@@ -178,9 +180,10 @@ export function createNotificationCaptureEnrichment(
       const row = unchangedReviewingRow(userId, item);
       if (!row) continue;
       const nextFacts = { ...item.facts, categoryId: suggestion.categoryId };
-      database
+      const update = database
         .update(notificationCaptures)
         .set({
+          confirmationVersion: row.confirmationVersion + 1,
           normalizedData: nextFacts,
           fieldOrigins: {
             ...resolvedFieldOrigins(row),
@@ -192,9 +195,12 @@ export function createNotificationCaptureEnrichment(
           and(
             eq(notificationCaptures.id, item.captureId),
             eq(notificationCaptures.userId, userId),
+            eq(notificationCaptures.status, "reviewing"),
+            eq(notificationCaptures.confirmationVersion, row.confirmationVersion),
           ),
         )
         .run();
+      if (update.changes) item.confirmationVersion = row.confirmationVersion + 1;
     }
   }
 

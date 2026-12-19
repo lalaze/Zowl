@@ -119,6 +119,7 @@ const exactMessages: Record<string, string> = {
   "Notification candidate is missing, expired, or belongs to another user":
     "通知候选不存在、已失效或属于其他用户",
   "Notification candidate canonical ledger fields are stale": "通知候选的账本字段已过期",
+  "This payment changed. Review it again before posting": "这笔付款已变化，请重新核对后再入账",
   "Notification candidate changed before final confirmation": "通知候选在最终确认前已变化",
   "Screenshot source reference is missing, expired, or belongs to another user":
     "截图来源不存在、已失效或属于其他用户",

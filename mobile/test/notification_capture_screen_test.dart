@@ -163,7 +163,10 @@ void main() {
 
     expect(
       harness.repository.notificationCaptureInputs.single,
-      containsPair('merchantName', 'Mountain Cafe'),
+      allOf(
+        containsPair('merchantName', 'Mountain Cafe'),
+        containsPair('version', 1),
+      ),
     );
     expect(
       find.text('No captured payments awaiting confirmation'),
@@ -208,7 +211,10 @@ void main() {
 
       expect(
         harness.repository.notificationCaptureInputs.single,
-        containsPair('assessmentDigest', 'assessment-1'),
+        allOf(
+          containsPair('assessmentDigest', 'assessment-1'),
+          containsPair('version', 1),
+        ),
       );
       expect(
         find.text('No captured payments awaiting confirmation'),
@@ -299,7 +305,7 @@ void main() {
 
     expect(
       harness.repository.notificationCaptureInputs.single,
-      containsPair('amountMinor', 2550),
+      allOf(containsPair('amountMinor', 2550), containsPair('version', 1)),
     );
     expect(
       find.text('Candidate updated and duplicates rechecked'),

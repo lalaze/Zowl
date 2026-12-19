@@ -250,7 +250,7 @@ describe("enriching captures on receipt", () => {
       const service = createNotificationCaptureService(database.db, runtime({ classifyBatch: classify }));
       const original = notification("Quiet Corner");
       const [first] = await ingest(service, [original]);
-      service.confirm("user-a", first!, { decision: "post" });
+      service.confirm("user-a", first!, { decision: "post", version: service.get("user-a", first!).confirmationVersion });
       classify.mockClear();
 
       const [duplicate] = await ingest(service, [{ ...original, idempotencyKey: "d".repeat(64) }]);

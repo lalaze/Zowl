@@ -712,6 +712,7 @@ describe("notification capture service", () => {
     const refreshed = service.get("user-a", possible.captureId!);
     const posted = service.confirm("user-a", possible.captureId!, {
       decision: "post",
+      version: refreshed.confirmationVersion,
       assessmentDigest: refreshed.duplicateAssessmentDigest!,
     });
 

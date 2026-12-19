@@ -7,7 +7,7 @@ import { createCategorizationService } from "@/services/categorization-service";
 import { createLedgerTransactionService } from "@/services/ledger-transaction";
 import { ledgerFactsSchema } from "@/services/ledger-transaction/schema";
 import { assertLedgerCategory } from "@/services/ledger-transaction/validation";
-import { NotificationCaptureServiceError } from "@/services/notification-capture-service/error";
+import { captureChanged, NotificationCaptureServiceError } from "@/services/notification-capture-service/error";
 import {
   completedResult,
   duplicateColumns,
@@ -41,7 +41,17 @@ export function createNotificationCaptureConfirmation(
       if (!current) notFound();
       if (current.status === "completed") return completedResult(current);
 
+      if (current.confirmationVersion !== (parsed.version ?? 1)) captureChanged();
       const facts = parseFacts(current.normalizedData);
+      const legacyLink = parsed.version === undefined && parsed.decision === "post" &&
+        current.duplicateStatus === "duplicate" ? current.duplicateTransactionId : null;
+      const linkTransactionId = parsed.linkTransactionId ?? legacyLink;
+      if (linkTransactionId) {
+        const match = deduplicate(userId, current.platform, facts, source);
+        if (match.status !== "duplicate" || match.transactionId !== linkTransactionId) {
+          captureChanged();
+        }
+      }
       const decision =
         parsed.decision === "skip"
           ? ("skip" as const)
@@ -200,6 +210,7 @@ export function createNotificationCaptureConfirmation(
           );
         }
         const result = confirmParsedOn(source, userId, item.id, {
+          version: item.version,
           decision: "post",
         });
         if (result.status !== "completed") {
@@ -223,6 +234,7 @@ export function createNotificationCaptureConfirmation(
       if (!current) notFound();
       if (current.status === "completed") return completedResult(current);
 
+      if (input.version !== current.confirmationVersion) captureChanged();
       const currentFacts = parseFacts(current.normalizedData);
       const merchantName = input.merchantName ?? currentFacts.merchantName;
       if (!merchantName) {
@@ -232,18 +244,24 @@ export function createNotificationCaptureConfirmation(
           422,
         );
       }
-      const categoryId = createCategorizationService(source).suggest({
-        userId,
-        type: "expense",
-        merchantName,
-        description: currentFacts.description,
-      }).categoryId;
+      if (merchantName === currentFacts.merchantName) {
+        return confirmParsedOn(source, userId, captureId, { decision: "post", version: input.version });
+      }
+      const previousOrigins = resolvedFieldOrigins(current);
+      const keepCategory = previousOrigins.categoryId === "manual_edit";
+      const categoryId = keepCategory
+        ? currentFacts.categoryId
+        : createCategorizationService(source).suggest({
+            userId,
+            type: "expense",
+            merchantName,
+            description: currentFacts.description,
+          }).categoryId;
       const facts = ledgerFactsSchema.parse({
         ...currentFacts,
         merchantName,
         categoryId,
       });
-      const previousOrigins = resolvedFieldOrigins(current);
       const duplicate = deduplicate(userId, current.platform, facts, source);
       source
         .update(notificationCaptures)
@@ -251,10 +269,8 @@ export function createNotificationCaptureConfirmation(
           normalizedData: facts,
           fieldOrigins: {
             ...previousOrigins,
-            merchantName: input.merchantName
-              ? "quick_input"
-              : previousOrigins.merchantName,
-            categoryId: "categorization_rule",
+            merchantName: "quick_input",
+            categoryId: keepCategory ? previousOrigins.categoryId : "categorization_rule",
           },
           validationErrors: [],
           ...duplicateColumns(duplicate),
@@ -270,7 +286,7 @@ export function createNotificationCaptureConfirmation(
         )
         .run();
 
-      return confirmParsedOn(source, userId, captureId, { decision: "post" });
+      return confirmParsedOn(source, userId, captureId, { decision: "post", version: input.version });
     });
   }
 
@@ -353,7 +369,7 @@ export function createNotificationCaptureConfirmation(
           ),
         )
         .run();
-      return confirmParsedOn(source, userId, captureId, { decision: "post" });
+      return confirmParsedOn(source, userId, captureId, { decision: "post", version: input.expectedConfirmationVersion });
     });
   }
 

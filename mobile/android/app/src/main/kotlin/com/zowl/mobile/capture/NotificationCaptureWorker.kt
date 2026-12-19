@@ -120,13 +120,19 @@ class NotificationCaptureWorker(
                                 val event = eventByKey[key]
                                 val captureId = item.optString("captureId")
                                 if (stillCurrent && event != null && captureId.isNotBlank()) {
+                                    val review = item.optJSONObject("review")
                                     CaptureNotificationPublisher.showCaptureReview(
                                         applicationContext,
                                         platform = event.platform,
                                         captureId = captureId,
-                                        amountMinor = event.amountMinor,
-                                        merchantName = event.merchantName,
+                                        amountMinor = review?.getLong("amountMinor") ?: event.amountMinor,
+                                        merchantName = when {
+                                            review == null -> event.merchantName
+                                            review.isNull("merchantName") -> null
+                                            else -> review.getString("merchantName")
+                                        },
                                         ownerUserId = ownerUserId,
+                                        version = item.optInt("confirmationVersion", 1),
                                     )
                                 }
                             }

@@ -330,6 +330,8 @@ describe("reviewing notification capture candidates", () => {
           status: "already_accepted",
           captureId,
           reviewStatus: "completed",
+          confirmationVersion: 1,
+          resultCode: "SKIPPED_BY_USER",
         },
       ]);
       expect(service.get("user-a", captureId).amountMinor).toBe(1_880);
@@ -343,6 +345,8 @@ describe("reviewing notification capture candidates", () => {
           status: "accepted",
           captureId: expect.any(String),
           reviewStatus: "reviewing",
+          confirmationVersion: 1,
+          review: { amountMinor: 1_880, merchantName: "Hilltop Bakery" },
           resultCode: null,
         },
       ]);
@@ -503,7 +507,7 @@ describe("reviewing notification capture candidates", () => {
         confirmationVersion: 2,
       });
 
-      service.confirm("user-a", captureId, { decision: "post" });
+      service.confirm("user-a", captureId, { decision: "post", version: edited.confirmationVersion });
       expect(database.db.select().from(transactions).get()).toMatchObject({
         amountMinor: 2_450,
         merchantName: "Riverside Grocer",
@@ -608,6 +612,8 @@ describe("reviewing notification capture candidates", () => {
       expect(errorCode(() => service.confirm("user-a", id, {
         decision: "post", version: item.confirmationVersion, linkTransactionId: item.duplicateTransactionId,
       }))).toMatchObject({ code: "CAPTURE_CHANGED", status: 409 });
+      expect(errorCode(() => service.confirm("user-a", id, { decision: "post" })))
+        .toMatchObject({ code: "CAPTURE_CHANGED", status: 409 });
       expect(service.get("user-a", id).status).toBe("reviewing");
       expect(postedCount()).toBe(1);
     });
@@ -732,6 +738,7 @@ describe("reviewing notification capture candidates", () => {
       expect(postedCount()).toBe(1);
 
       const posted = service.confirm("user-a", possible, {
+        version: stale.capture.confirmationVersion,
         decision: "post",
         assessmentDigest: staged.duplicateAssessmentDigest,
       });
@@ -770,6 +777,7 @@ describe("reviewing notification capture candidates", () => {
       expect(
         service.confirm("user-a", second, {
           decision: "post",
+          version: held.capture.confirmationVersion,
           assessmentDigest: held.capture.duplicateAssessmentDigest!,
         }),
       ).toMatchObject({ status: "completed", outcome: { outcome: "posted" } });
@@ -791,6 +799,7 @@ describe("reviewing notification capture candidates", () => {
 
       const held = service.confirm("user-a", possible, {
         decision: "post",
+        version: staged.confirmationVersion,
         assessmentDigest: staged.duplicateAssessmentDigest!,
       });
       expect(held).toMatchObject({

@@ -270,22 +270,30 @@ class ZowlRepository {
 
   Future<Map<String, dynamic>> confirmNotificationCapture(
     String id, {
+    required int version,
+    String? linkTransactionId,
     required String decision,
     String? assessmentDigest,
   }) => api.requestData<Map<String, dynamic>>(
     '/api/captures/notifications/$id/confirm',
     method: 'POST',
-    data: {'decision': decision, 'assessmentDigest': ?assessmentDigest},
+    data: {
+      'decision': decision,
+      'version': version,
+      'linkTransactionId': ?linkTransactionId,
+      'assessmentDigest': ?assessmentDigest,
+    },
     decode: _map,
   );
 
   Future<Map<String, dynamic>> quickConfirmNotificationCapture(
     String id, {
+    required int version,
     String? merchantName,
   }) => api.requestData<Map<String, dynamic>>(
     '/api/captures/notifications/$id/quick-confirm',
     method: 'POST',
-    data: {'merchantName': ?merchantName},
+    data: {'version': version, 'merchantName': ?merchantName},
     decode: _map,
   );
 

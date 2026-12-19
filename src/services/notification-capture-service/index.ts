@@ -3,10 +3,7 @@ import { randomUUID } from "node:crypto";
 import { and, count, desc, eq } from "drizzle-orm";
 
 import { db, type Database } from "@/db/client";
-import {
-  notificationCaptures,
-  notificationCaptureStatuses,
-} from "@/db/schema";
+import { notificationCaptures } from "@/db/schema";
 import { isPaymentPageParser } from "@/lib/capture-source";
 import { defaultLocale, type Locale } from "@/lib/i18n/locale";
 import {
@@ -24,7 +21,7 @@ import { assertLedgerCategory } from "@/services/ledger-transaction/validation";
 import { createNotificationCaptureAutomation } from "@/services/notification-capture-service/automation";
 import { createNotificationCaptureConfirmation } from "@/services/notification-capture-service/confirmation";
 import { createNotificationCaptureEnrichment } from "@/services/notification-capture-service/enrichment";
-import { NotificationCaptureServiceError } from "@/services/notification-capture-service/error";
+import { captureChanged, NotificationCaptureServiceError } from "@/services/notification-capture-service/error";
 import {
   captureDescription,
   knownParserIdentities,
@@ -67,7 +64,6 @@ type IngestStage =
             idempotencyKey: string;
             status: "already_accepted";
             captureId: string;
-            reviewStatus: (typeof notificationCaptureStatuses)[number];
           };
     };
 
@@ -217,7 +213,6 @@ export function createNotificationCaptureService(
           idempotencyKey: event.idempotencyKey,
           status: "already_accepted" as const,
           captureId: existing.id,
-          reviewStatus: existing.status,
         },
       };
     }
@@ -258,6 +253,7 @@ export function createNotificationCaptureService(
     return {
       outcome: "staged",
       staged: {
+        confirmationVersion: 1,
         idempotencyKey: event.idempotencyKey,
         captureId: id,
         platform: event.platform,
@@ -323,7 +319,7 @@ export function createNotificationCaptureService(
     if (captureSettings) {
       for (const item of accepted) {
         try {
-          automation.finalizeAutomation(userId, item.captureId, captureSettings);
+          automation.finalizeAutomation(userId, item.captureId, captureSettings, item.confirmationVersion);
         } catch (error) {
           console.error(
             "Notification capture automation failed",
@@ -334,13 +330,17 @@ export function createNotificationCaptureService(
     }
     return {
       items: staged.map((entry) => {
-        if (entry.outcome !== "staged") return entry.result;
-        const row = getRow(userId, entry.staged.captureId)!;
+        const receipt = entry.outcome === "staged"
+          ? { idempotencyKey: entry.staged.idempotencyKey, status: "accepted" as const, captureId: entry.staged.captureId }
+          : entry.result;
+        if (receipt.status === "rejected") return receipt;
+        const row = getRow(userId, receipt.captureId)!;
+        const facts = row.status === "reviewing" ? parseFacts(row.normalizedData) : null;
         return {
-          idempotencyKey: entry.staged.idempotencyKey,
-          status: "accepted" as const,
-          captureId: entry.staged.captureId,
+          ...receipt,
+          ...(facts ? { review: { amountMinor: facts.amountMinor, merchantName: facts.merchantName } } : {}),
           reviewStatus: row.status,
+          confirmationVersion: row.confirmationVersion,
           // Lets the device say whether a completed capture was posted or linked to an existing transaction.
           resultCode: row.resultCode ?? null,
         };
@@ -413,6 +413,7 @@ export function createNotificationCaptureService(
         409,
       );
     }
+    if (current.confirmationVersion !== input.version) captureChanged();
     assertLedgerCategory(database, userId, input.categoryId, "expense");
     const category =
       input.categoryId === null
@@ -441,7 +442,7 @@ export function createNotificationCaptureService(
         input.categoryId === null ? "categorization_rule" : "manual_edit",
     };
     const duplicate = deduplicate(userId, current.platform, facts);
-    database
+    const updated = database
       .update(notificationCaptures)
       .set({
         normalizedData: facts,
@@ -456,10 +457,14 @@ export function createNotificationCaptureService(
         and(
           eq(notificationCaptures.id, captureId),
           eq(notificationCaptures.userId, userId),
+          eq(notificationCaptures.status, "reviewing"),
+          eq(notificationCaptures.confirmationVersion, input.version),
         ),
       )
-      .run();
-    return get(userId, captureId);
+      .returning()
+      .get();
+    if (!updated) captureChanged();
+    return project(updated);
   }
 
   return {

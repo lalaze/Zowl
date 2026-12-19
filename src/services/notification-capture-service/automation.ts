@@ -62,12 +62,13 @@ export function createNotificationCaptureAutomation(
     userId: string,
     captureId: string,
     settings: NotificationCaptureSettings,
+    version: number,
   ) {
     const capture = getCaptureRow(database, userId, captureId);
     if (
       !capture ||
       capture.status !== "reviewing" ||
-      capture.confirmationVersion !== 1
+      capture.confirmationVersion !== version
     ) {
       return;
     }
@@ -85,6 +86,8 @@ export function createNotificationCaptureAutomation(
     if (duplicate.status === "duplicate") {
       const confirmation = confirmParsedOn(database, userId, captureId, {
         decision: "post",
+        version,
+        linkTransactionId: duplicate.transactionId,
       });
       if (
         confirmation.status === "completed" &&
@@ -135,6 +138,7 @@ export function createNotificationCaptureAutomation(
     if (facts.amountMinor > cap) return;
     const confirmation = confirmParsedOn(database, userId, captureId, {
       decision: "post",
+      version,
     });
     if (
       confirmation.status === "completed" &&
