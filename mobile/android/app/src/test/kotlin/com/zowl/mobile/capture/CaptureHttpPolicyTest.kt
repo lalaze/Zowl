@@ -4,6 +4,23 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class CaptureHttpPolicyTest {
+    @Test fun onlyAcknowledgedOrPermanentlyInvalidEventsLeaveTheQueue() {
+        assertEquals(CaptureReceipt.RETRY, CaptureReceipt.from("rejected", "UNSUPPORTED_PARSER"))
+        assertEquals(CaptureReceipt.RETRY, CaptureReceipt.from("rejected", "INVALID_EVENT"))
+        assertEquals(CaptureReceipt.REJECTED, CaptureReceipt.from("rejected", "SOURCE_PACKAGE_MISMATCH"))
+        assertEquals(CaptureReceipt.RETRY, CaptureReceipt.from("unknown", null))
+        assertEquals(CaptureReceipt.ACKNOWLEDGED, CaptureReceipt.from("already_accepted", null))
+        assertEquals(CaptureReceipt.ACKNOWLEDGED, CaptureReceipt.from("accepted", null))
+    }
+
+    @Test fun aLostReplyRecoversOnlyAutomaticOutcomes() {
+        assertEquals(true, CaptureReceipt.showAutomatic("already_accepted", "AUTO_POSTED"))
+        assertEquals(true, CaptureReceipt.showAutomatic("already_accepted", "AUTO_SKIPPED_DUPLICATE"))
+        assertEquals(false, CaptureReceipt.showAutomatic("already_accepted", "SKIPPED_BY_USER"))
+        assertEquals(false, CaptureReceipt.showAutomatic("accepted", "IMPORTED"))
+        assertEquals(true, CaptureReceipt.showAutomatic("accepted", null))
+    }
+
     @Test
     fun captureUploadRetainsProtocolErrorsAndRetriesOnlyTransientFailures() {
         assertEquals(
