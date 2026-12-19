@@ -5,6 +5,7 @@ class QuickConfirmAction private constructor(
     val ownerUserId: String,
     val merchantName: String?,
     val createdAtEpochMillis: Long,
+    val version: Int,
 ) {
     companion object {
         fun create(
@@ -12,10 +13,12 @@ class QuickConfirmAction private constructor(
             ownerUserId: String,
             merchantName: String? = null,
             createdAtEpochMillis: Long = System.currentTimeMillis(),
+            version: Int = 1,
         ): QuickConfirmAction {
             val normalizedCaptureId = captureId.trim()
             val normalizedOwnerUserId = ownerUserId.trim()
             val normalizedMerchantName = merchantName?.trim()
+            require(version > 0)
             require(normalizedCaptureId.isNotEmpty() && normalizedCaptureId.length <= 128)
             require(normalizedOwnerUserId.isNotEmpty() && normalizedOwnerUserId.length <= 128)
             require(
@@ -28,6 +31,7 @@ class QuickConfirmAction private constructor(
                 ownerUserId = normalizedOwnerUserId,
                 merchantName = normalizedMerchantName,
                 createdAtEpochMillis = createdAtEpochMillis,
+                version = version,
             )
         }
     }

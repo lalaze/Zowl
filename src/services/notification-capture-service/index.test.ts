@@ -712,6 +712,7 @@ describe("notification capture service", () => {
     const refreshed = service.get("user-a", possible.captureId!);
     const posted = service.confirm("user-a", possible.captureId!, {
       decision: "post",
+      version: refreshed.confirmationVersion,
       assessmentDigest: refreshed.duplicateAssessmentDigest!,
     });
 
@@ -898,6 +899,7 @@ describe("notification capture service", () => {
     expect(again).toMatchObject({
       status: "already_accepted",
       reviewStatus: "completed",
+      resultCode: "AUTO_POSTED",
     });
     expect(database.db.select().from(transactions).all()).toHaveLength(1);
   });

@@ -123,6 +123,7 @@ class QuickConfirmWorker(
             connection.setRequestProperty("Accept-Language", NativeLanguage.acceptLanguage(applicationContext))
             val payload =
                 JSONObject()
+                    .put("version", action.version)
                     .apply {
                         if (action.merchantName != null) {
                             put("merchantName", action.merchantName)

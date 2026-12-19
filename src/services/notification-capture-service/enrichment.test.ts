@@ -250,7 +250,7 @@ describe("enriching captures on receipt", () => {
       const service = createNotificationCaptureService(database.db, runtime({ classifyBatch: classify }));
       const original = notification("Quiet Corner");
       const [first] = await ingest(service, [original]);
-      service.confirm("user-a", first!, { decision: "post" });
+      service.confirm("user-a", first!, { decision: "post", version: service.get("user-a", first!).confirmationVersion });
       classify.mockClear();
 
       const [duplicate] = await ingest(service, [{ ...original, idempotencyKey: "d".repeat(64) }]);
@@ -394,6 +394,46 @@ describe("enriching captures on receipt", () => {
 
   describe("order details", () => {
     const lines = ["Pine Needle Workshop", "Linen notebook A5 dotted", "规格: 2本装", "¥12.00", "提交订单"];
+
+    it("classifies other payments while a receipt is still being read", async () => {
+      const order = Promise.withResolvers<OrderDetailsResult>();
+      const classify = suggestAll("treats-a");
+      const service = createNotificationCaptureService(database.db, runtime({
+        classifyBatch: classify, extractOrderDetails: () => order.promise,
+      }));
+      const processing = ingest(service, [shoppingPage(lines), notification("Quiet Corner")]);
+      const started = classify.mock.calls.length;
+      order.resolve(details());
+      const [, other] = await processing;
+      expect(started).toBe(1);
+      expect(classify).toHaveBeenCalledTimes(1);
+      expect(service.get("user-a", other!).categoryId).toBe("treats-a");
+    });
+
+    it("acknowledges the batch before the phone times out and ignores late model results", async () => {
+      vi.useFakeTimers();
+      const reply = Promise.withResolvers<OrderDetailsResult>();
+      try {
+        const service = createNotificationCaptureService(database.db, runtime({
+          extractOrderDetails: () => reply.promise,
+        }));
+        const processing = ingest(service, [shoppingPage(lines)]);
+        let acknowledged = false;
+        void processing.then(() => { acknowledged = true; });
+        await vi.advanceTimersByTimeAsync(85_000);
+        const beforePhoneTimeout = acknowledged;
+        reply.resolve(details({
+          shopName: "Pine Needle Workshop",
+          items: [{ name: "Linen notebook A5 dotted", spec: null, quantity: 1, price: 12 }],
+        }));
+        const [id] = await processing;
+        await vi.advanceTimersByTimeAsync(1);
+        expect(beforePhoneTimeout).toBe(true);
+        expect(service.get("user-a", id!)).toMatchObject({ orderDetails: null, status: "reviewing" });
+      } finally {
+        vi.useRealTimers();
+      }
+    });
 
     it("keeps the parser's merchant and stores the model and configuration that read the goods", async () => {
       const service = createNotificationCaptureService(

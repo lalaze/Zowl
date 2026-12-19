@@ -59,6 +59,8 @@ object PaymentPageOcr {
         platform: String,
         installationId: String,
         role: PaymentPageOcrGate.Role,
+        wechatLite: Boolean,
+        wechatPayment: WechatPaymentFlow?,
         recheck: () -> Unit,
         deliver: (CapturedPayment) -> Unit,
         recognised: (String) -> Unit = {},
@@ -88,7 +90,7 @@ object PaymentPageOcr {
         }
         inFlight = true
         attemptStartedAt = startedAt
-        sessions.began(windowId)
+        sessions.began(windowId, wechatLite)
         try {
             service.takeScreenshotOfWindow(windowId, service.mainExecutor,
                 object : AccessibilityService.TakeScreenshotCallback {
@@ -146,7 +148,7 @@ object PaymentPageOcr {
                                 if (paid != null) deliver(paid) else sessions.onOtherPage(windowId)
                                 return@recognize finish()
                             }
-                            val fields = PaymentOcrText.parse(text)
+                            val fields = wechatPayment?.parse(windowId, text) ?: PaymentOcrText.parse(text)
                             val amount = PaymentPageOcrFacts.amountMinor(fields)
                             when {
                                 fields.warning == null && amount != null -> {
@@ -190,6 +192,7 @@ object PaymentPageOcr {
                         // A protected window (password entry) is by definition not the success page.
                         if (errorCode == AccessibilityService.ERROR_TAKE_SCREENSHOT_SECURE_WINDOW) {
                             sessions.onOtherPage(windowId)
+                            wechatPayment?.onProtected(windowId)
                             reject(PaymentNotificationRejectionReason.PAGE_SCREENSHOT_PROTECTED)
                         } else if (errorCode != AccessibilityService.ERROR_TAKE_SCREENSHOT_INTERVAL_TIME_SHORT) {
                             // "Too soon" from the system is only pacing, not a fact about the page.

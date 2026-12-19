@@ -55,6 +55,7 @@ export function createAiCategoryEnrichmentService(
     userId: string,
     candidates: AiEnrichmentCandidate[],
     locale: Locale,
+    signal?: AbortSignal,
   ): Promise<AiEnrichmentResult> {
     if (!runtime.provider.enabled || !candidates.length) {
       return {
@@ -113,7 +114,7 @@ export function createAiCategoryEnrichmentService(
         categories: ownedCategories,
         items: providerItems,
         locale,
-      });
+      }, signal);
       const resultByRef = new Map(results.map((result) => [result.itemRef, result]));
       const categoryById = new Map(
         ownedCategories.map((category) => [category.id, category]),

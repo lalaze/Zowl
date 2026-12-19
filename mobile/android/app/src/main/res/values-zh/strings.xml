@@ -38,6 +38,8 @@
     <string name="capture_public_title">Zowl 通知</string>
     <string name="capture_public_text">解锁后查看</string>
     <string name="payment_page_recognized_toast">Zowl 已识别 %1$s，正在记账</string>
+    <string name="missing_payment_title">刚才付款成功了吗？</string>
+    <string name="missing_payment_text">没有采集到这笔付款。请先核对账单，确认已付款再补记。</string>
     <string name="payment_code_reminder_title">刚才用微信付款码付款了吗？</string>
     <string name="payment_code_reminder_text">付款码页面无法自动识别，点这里记一笔</string>
 

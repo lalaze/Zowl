@@ -119,3 +119,7 @@ A client-generated operation ID bound to one user's ordered screenshot contents.
 ### Quick-entry and review continuity
 
 Quick entry preserves drafts when switching modes or expanding details, asks before discarding edited fields, and supports an explicit post-and-continue option. Recent merchant templates fill descriptive fields without reusing the amount or transaction time. Android accepts one shared PNG/JPEG/WebP in memory, asks before recognition/posting, and reuses the guarded single-screenshot automatic path. App resume and successful mutations refresh ledger totals, pending work, and processed notification activity.
+
+### Payment capture review versions
+
+An edit, single confirmation, quick confirmation, or batch confirmation applies to the candidate version the user reviewed. A successful AI update also advances that version. Linking an exact duplicate binds the request to its matched transaction. If the match disappears, the user reviews the candidate again. A device reminder about an unconfirmed checkout is only a prompt to check the bill. It creates no candidate and no posting.

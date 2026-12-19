@@ -64,7 +64,7 @@ class _NotificationCaptureScreenState
   Future<void> _runItemAction({
     String? itemId,
     required Future<void> Function() action,
-    required String successMessage,
+    required String Function() resultMessage,
     bool refreshOnError = false,
     bool messageBeforeErrorRefresh = false,
   }) async {
@@ -78,7 +78,7 @@ class _NotificationCaptureScreenState
     try {
       await action();
       await _refresh();
-      if (mounted) context.showMessage(successMessage);
+      if (mounted) context.showMessage(resultMessage());
     } on ApiException catch (error) {
       if (refreshOnError && !messageBeforeErrorRefresh) {
         await _refresh();
@@ -141,7 +141,7 @@ class _NotificationCaptureScreenState
     await _runItemAction(
       action: () =>
           ref.read(repositoryProvider).confirmNotificationCaptures(selected),
-      successMessage: tr('Batch posting confirmed', '已批量入账'),
+      resultMessage: () => tr('Batch posting confirmed', '已批量入账'),
       refreshOnError: true,
       messageBeforeErrorRefresh: true,
     );
@@ -214,27 +214,37 @@ class _NotificationCaptureScreenState
           false;
       if (!proceed || !mounted) return;
     }
+    String? outcome;
     await _runItemAction(
       itemId: item.id,
-      action: () => ref
-          .read(repositoryProvider)
-          .confirmNotificationCapture(
-            item.id,
-            decision: decision,
-            assessmentDigest:
-                decision == 'post' &&
-                    item.duplicateStatus == 'possible_duplicate'
-                ? item.duplicateAssessmentDigest
-                : null,
-          ),
-      successMessage: decision == 'post'
-          ? (item.duplicateStatus == 'duplicate'
-                ? tr(
-                    'Linked to existing transaction; no new posting',
-                    '已关联到已有交易，未重复入账',
-                  )
-                : tr('Posting confirmed', '已确认入账'))
-          : tr('Skipped', '已跳过'),
+      action: () async {
+        final result = await ref
+            .read(repositoryProvider)
+            .confirmNotificationCapture(
+              item.id,
+              version: item.confirmationVersion,
+              linkTransactionId:
+                  decision == 'post' && item.duplicateStatus == 'duplicate'
+                  ? item.duplicateTransactionId
+                  : null,
+              decision: decision,
+              assessmentDigest:
+                  decision == 'post' &&
+                      item.duplicateStatus == 'possible_duplicate'
+                  ? item.duplicateAssessmentDigest
+                  : null,
+            );
+        outcome = result['outcome']?['outcome'] as String?;
+      },
+      resultMessage: () => switch (outcome) {
+        'duplicate' => tr(
+          'Linked to existing transaction; no new posting',
+          '已关联到已有交易，未重复入账',
+        ),
+        'skipped' => tr('Skipped', '已跳过'),
+        'posted' => tr('Posting confirmed', '已确认入账'),
+        _ => tr('Review updated', '已更新核对结果'),
+      },
       refreshOnError: true,
     );
   }
@@ -252,13 +262,13 @@ class _NotificationCaptureScreenState
     if (input == null || !mounted) return;
     await _runItemAction(
       itemId: item.id,
-      action: () => ref
-          .read(repositoryProvider)
-          .updateNotificationCapture(item.id, input),
-      successMessage: tr(
-        'Candidate updated and duplicates rechecked',
-        '候选已更新并重新检查重复',
+      action: () => ref.read(repositoryProvider).updateNotificationCapture(
+        item.id,
+        {...input, 'version': item.confirmationVersion},
       ),
+      refreshOnError: true,
+      resultMessage: () =>
+          tr('Candidate updated and duplicates rechecked', '候选已更新并重新检查重复'),
     );
   }
 
@@ -272,8 +282,13 @@ class _NotificationCaptureScreenState
       itemId: item.id,
       action: () => ref
           .read(repositoryProvider)
-          .quickConfirmNotificationCapture(item.id, merchantName: merchantName),
-      successMessage: tr('Merchant added and transaction posted', '已补充商户并入账'),
+          .quickConfirmNotificationCapture(
+            item.id,
+            version: item.confirmationVersion,
+            merchantName: merchantName,
+          ),
+      resultMessage: () =>
+          tr('Merchant added and transaction posted', '已补充商户并入账'),
       refreshOnError: true,
     );
   }

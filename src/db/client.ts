@@ -5,6 +5,7 @@ import BetterSqlite3 from "better-sqlite3";
 import { drizzle } from "drizzle-orm/better-sqlite3";
 
 import * as schema from "@/db/schema";
+import { normalizeMerchantName } from "@/lib/merchant";
 
 function prepareDatabasePath(source: string) {
   if (source !== ":memory:" && !source.startsWith("file:")) {
@@ -18,6 +19,7 @@ export function createDatabase(
   prepareDatabasePath(source);
 
   const sqlite = new BetterSqlite3(source);
+  sqlite.function("normalize_merchant", { deterministic: true }, normalizeMerchantName);
   sqlite.pragma("foreign_keys = ON");
   sqlite.pragma("busy_timeout = 5000");
 

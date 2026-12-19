@@ -4,6 +4,25 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class PaymentOcrTextTest {
+    @Test fun groupCollectionUsesOnlyMyPaidLineBeforeTheMemberCounts() {
+        val header = "甲发起的群收款\n共￥36.00，均摊为3份，每份金额￥12.00\n活动收款"
+        val members = "1人未支付，1人已支付\n乙\n待支付 ￥12.00\n丙\n已支付 ￥12.00"
+        fun page(result: String) = "$header\n$result\n$members"
+        val paid = page("已支付￥12.00")
+        assertNull(PaymentOcrText.parse(paid).amount)
+        assertFalse(PaymentOcrText.hasSuccessHeading(paid))
+        for (line in listOf("已支付￥12.00", "已 支 付 ¥ 12.00", "已支付\nY12.00", "已支付12.00")) {
+            assertEquals("12.00", PaymentOcrText.parse(page(line), collectionReturn = true).amount)
+        }
+        listOf(
+            page(""), page("待支付￥12.00"), page("未支付￥12.00"), page("其他人已支付￥12.00"),
+            page("已支付￥0.00"), page("已支付￥1.00\n已支付￥2.00"), page("已支付￥12.345"),
+            page("已支付￥36.00"), page("已支付￥12.00\n退款"), page("已支付￥12.00\n支付失败"),
+            page("已支付￥12.00\n已取消"), page("已支付￥12.00\n美元"), "账单详情\n$paid",
+            "已支付￥12.00\n$members", "$header\n已支付￥12.00\n丙\n已支付￥12.00",
+        ).forEach { assertNull(it, PaymentOcrText.parse(it, collectionReturn = true).amount) }
+    }
+
     @Test fun parserRequiresExplicitSuccessAndNeverGuessesMissingFacts() {
         val fields = PaymentOcrText.parse("支付成功\n￥12.80\n收款方：山岚咖啡\n完成")
         assertEquals("12.80", fields.amount)

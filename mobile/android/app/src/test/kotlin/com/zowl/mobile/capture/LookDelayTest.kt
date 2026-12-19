@@ -1,6 +1,8 @@
 package com.zowl.mobile.capture
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class LookDelayTest {
@@ -30,5 +32,21 @@ class LookDelayTest {
     fun aPaymentWindowReadByOcrIsLookedAtAtOnce() {
         assertEquals(120L, LookDelay.millis("taobao", fast = true, waited = 0))
         assertEquals(120L, LookDelay.millis("wechat", fast = true, waited = 9_000))
+    }
+
+    @Test
+    fun anOrderPageBroughtToTheFrontIsReadBeforeItCanBePaidFrom() {
+        val checkoutInFrontMillis = 440L
+        for (platform in listOf("pupu", "pinduoduo")) {
+            val delay = LookDelay.earlyRead(platform)
+            assertTrue(delay != null && delay in 1 until checkoutInFrontMillis)
+        }
+    }
+
+    @Test
+    fun otherAppsGetNoEarlyReadWhenAWindowComesToTheFront() {
+        for (platform in listOf("alipay", "wechat", "taobao", "jd", "xianyu")) {
+            assertNull(LookDelay.earlyRead(platform))
+        }
     }
 }

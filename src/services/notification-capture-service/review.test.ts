@@ -7,6 +7,7 @@ import { ZodError } from "zod";
 
 import { createDatabase } from "@/db/client";
 import { categories, notificationCaptures, transactions, users } from "@/db/schema";
+import { createLedgerTransactionService } from "@/services/ledger-transaction";
 import { localizeServerMessage } from "@/lib/i18n/server-messages";
 import {
   createNotificationCaptureService,
@@ -329,6 +330,8 @@ describe("reviewing notification capture candidates", () => {
           status: "already_accepted",
           captureId,
           reviewStatus: "completed",
+          confirmationVersion: 1,
+          resultCode: "SKIPPED_BY_USER",
         },
       ]);
       expect(service.get("user-a", captureId).amountMinor).toBe(1_880);
@@ -342,6 +345,8 @@ describe("reviewing notification capture candidates", () => {
           status: "accepted",
           captureId: expect.any(String),
           reviewStatus: "reviewing",
+          confirmationVersion: 1,
+          review: { amountMinor: 1_880, merchantName: "Hilltop Bakery" },
           resultCode: null,
         },
       ]);
@@ -406,6 +411,25 @@ describe("reviewing notification capture candidates", () => {
       const all = service.list("user-a", { status: "all" });
       expect(all.items.map((item) => item.id)).toEqual([done, newer, older]);
       expect(all.pendingCount).toBe(2);
+    });
+
+    it("counts pending work and matches each page row to the correct existing transaction", async () => {
+      const original = await capture();
+      service.confirm("user-a", original, { decision: "post" });
+      const exact = await capture({ idempotencyKey: key("b") });
+      const possible = await capture({ idempotencyKey: key("c"), postedAt: "2026-07-27T04:30:15.000Z" });
+      const unique = await capture({ idempotencyKey: key("d"), amountMinor: 9200 });
+      const page = service.list("user-a", { status: "all" });
+      expect(service.pendingCount("user-a")).toBe(3);
+      expect(service.pendingCount("user-b")).toBe(0);
+      expect(page.items.map(({ id, duplicateStatus }) => [id, duplicateStatus])).toEqual(
+        expect.arrayContaining([[exact, "duplicate"], [possible, "possible_duplicate"], [unique, "unique"]]),
+      );
+      const match = page.items.find((item) => item.id === possible)!;
+      expect(service.confirm("user-a", possible, {
+        decision: "post", version: match.confirmationVersion,
+        assessmentDigest: match.duplicateAssessmentDigest,
+      })).toMatchObject({ outcome: { outcome: "posted" } });
     });
 
     it("pages through candidates", async () => {
@@ -502,7 +526,7 @@ describe("reviewing notification capture candidates", () => {
         confirmationVersion: 2,
       });
 
-      service.confirm("user-a", captureId, { decision: "post" });
+      service.confirm("user-a", captureId, { decision: "post", version: edited.confirmationVersion });
       expect(database.db.select().from(transactions).get()).toMatchObject({
         amountMinor: 2_450,
         merchantName: "Riverside Grocer",
@@ -574,6 +598,53 @@ describe("reviewing notification capture candidates", () => {
   });
 
   describe("confirming one candidate", () => {
+    it("rejects stale edits, confirmations and quick actions before changing any facts", async () => {
+      const id = await capture();
+      const { confirmationVersion: version } = service.get("user-a", id);
+      const updated = service.edit("user-a", id, editInput({ version, amountMinor: 3400 }));
+      for (const act of [
+        () => service.edit("user-a", id, editInput({ version })),
+        () => service.confirm("user-a", id, { decision: "post", version }),
+        () => service.confirm("user-a", id, { decision: "skip", version }),
+        () => service.quickConfirm("user-a", id, { version }),
+      ]) {
+        expect(errorCode(act)).toMatchObject({ code: "CAPTURE_CHANGED", status: 409 });
+      }
+      expect(service.get("user-a", id)).toEqual(updated);
+      expect(postedCount()).toBe(0);
+      const command = { decision: "post", version: updated.confirmationVersion };
+      service.confirm("user-a", id, command);
+      expect(service.confirm("user-a", id, command)).toMatchObject({ outcome: { outcome: "posted" } });
+      expect(postedCount()).toBe(1);
+    });
+
+    it("never converts a link into a posting after its matched transaction is voided", async () => {
+      service.confirm("user-a", await capture(), { decision: "post" });
+      const tx = database.db.select().from(transactions).get()!;
+      const id = await capture({ idempotencyKey: key("c") });
+      const item = service.list("user-a", {}).items[0]!;
+      expect(item.duplicateStatus).toBe("duplicate");
+      createLedgerTransactionService(database.db).voidTransaction("user-a", {
+        operationId: "void-before-link",
+        targets: [{ transactionId: tx.id, expectedRevisionId: tx.currentRevisionId! }],
+      });
+      expect(errorCode(() => service.confirm("user-a", id, {
+        decision: "post", version: item.confirmationVersion, linkTransactionId: item.duplicateTransactionId,
+      }))).toMatchObject({ code: "CAPTURE_CHANGED", status: 409 });
+      expect(errorCode(() => service.confirm("user-a", id, { decision: "post" })))
+        .toMatchObject({ code: "CAPTURE_CHANGED", status: 409 });
+      expect(service.get("user-a", id).status).toBe("reviewing");
+      expect(postedCount()).toBe(1);
+    });
+
+    it("keeps the manually chosen category on a quick confirmation", async () => {
+      const id = await capture();
+      const edited = service.edit("user-a", id, editInput({ categoryId: "treats-a" }));
+      expect(service.quickConfirm("user-a", id, { version: edited.confirmationVersion })).toMatchObject({
+        capture: { categoryId: "treats-a", fieldOrigins: { categoryId: "manual_edit" } },
+      });
+    });
+
     it("skips a candidate without posting and answers a repeat with the same outcome", async () => {
       const captureId = await capture();
       const skipped = service.confirm("user-a", captureId, { decision: "skip" });
@@ -686,6 +757,7 @@ describe("reviewing notification capture candidates", () => {
       expect(postedCount()).toBe(1);
 
       const posted = service.confirm("user-a", possible, {
+        version: stale.capture.confirmationVersion,
         decision: "post",
         assessmentDigest: staged.duplicateAssessmentDigest,
       });
@@ -724,6 +796,7 @@ describe("reviewing notification capture candidates", () => {
       expect(
         service.confirm("user-a", second, {
           decision: "post",
+          version: held.capture.confirmationVersion,
           assessmentDigest: held.capture.duplicateAssessmentDigest!,
         }),
       ).toMatchObject({ status: "completed", outcome: { outcome: "posted" } });
@@ -745,6 +818,7 @@ describe("reviewing notification capture candidates", () => {
 
       const held = service.confirm("user-a", possible, {
         decision: "post",
+        version: staged.confirmationVersion,
         assessmentDigest: staged.duplicateAssessmentDigest!,
       });
       expect(held).toMatchObject({

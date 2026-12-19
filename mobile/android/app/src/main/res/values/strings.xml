@@ -50,6 +50,8 @@
     <string name="capture_public_text">Unlock to view</string>
     <!-- %1$s: amount -->
     <string name="payment_page_recognized_toast">Zowl recognized %1$s and is recording it</string>
+    <string name="missing_payment_title">Did the payment go through?</string>
+    <string name="missing_payment_text">No payment was captured. Check your bill before adding it.</string>
     <string name="payment_code_reminder_title">Did you just pay with your WeChat payment code?</string>
     <string name="payment_code_reminder_text">Zowl can’t read the payment code page. Tap to add the expense</string>
 

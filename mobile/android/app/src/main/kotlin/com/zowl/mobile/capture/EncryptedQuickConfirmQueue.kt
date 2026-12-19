@@ -75,6 +75,7 @@ class EncryptedQuickConfirmQueue(context: Context) {
                 val action = actions.getJSONObject(index)
                 QuickConfirmAction.create(
                     captureId = action.getString("captureId"),
+                    version = action.optInt("confirmationVersion", 1),
                     ownerUserId = action.getString("ownerUserId"),
                     merchantName =
                         action
@@ -99,6 +100,7 @@ class EncryptedQuickConfirmQueue(context: Context) {
             values.put(
                 JSONObject()
                     .put("captureId", action.captureId)
+                    .put("confirmationVersion", action.version)
                     .put("ownerUserId", action.ownerUserId)
                     .put("merchantName", action.merchantName ?: JSONObject.NULL)
                     .put("createdAtEpochMillis", action.createdAtEpochMillis),

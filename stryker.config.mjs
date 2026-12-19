@@ -10,7 +10,7 @@ const ledgerCore = [
 /** @type {import("@stryker-mutator/api/core").PartialStrykerOptions} */
 const config = {
   testRunner: "vitest",
-  vitest: { configFile: "vitest.config.ts" },
+  vitest: { pool: "forks", configFile: "vitest.config.ts" },
   checkers: ["typescript"],
   tsconfigFile: "tsconfig.json",
   coverageAnalysis: "perTest",
