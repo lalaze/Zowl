@@ -65,7 +65,19 @@ class CapturePreferences(context: Context) {
      */
     var orderDetailsEnabled: Boolean
         get() = preferences.getBoolean("order_details_enabled", false)
-        set(value) = preferences.edit().putBoolean("order_details_enabled", value).apply()
+        set(value) = synchronized(CaptureAccountLock.monitor) {
+            if (!value) {
+                preferences.edit().putBoolean("order_details_enabled", false)
+                    .putLong("order_details_epoch", orderDetailsEpoch + 1).apply()
+                EncryptedCaptureQueue(appContext).discardOrderContext()
+            } else if (!orderDetailsEnabled) {
+                EncryptedCaptureQueue(appContext).discardOrderContext()
+                preferences.edit().putBoolean("order_details_enabled", true).apply()
+            }
+        }
+
+    val orderDetailsEpoch: Long
+        get() = preferences.getLong("order_details_epoch", 0L)
 
     val installationId: String
         get() {

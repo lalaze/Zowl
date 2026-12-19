@@ -123,6 +123,20 @@ describe("capture-logs parsing and planning", () => {
 });
 
 describe("capture-logs scan", () => {
+  it("flags a reminder without a later capture", () => {
+    const dir = createTempDir();
+    writeFileSync(path.join(dir, "2026-11-17.log"), [
+      "11-17 08:00:00.000 window-state xianyu window=1 class=FpFullViewCompatDialog",
+      "11-17 08:00:15.000 payment left without a capture: reminder xianyu",
+      "11-17 09:00:15.000 payment left without a capture: reminder taobao",
+      "11-17 09:00:20.000 captured taobao parser=taobao_payment_page_v1 merchant=false",
+    ].join("\n"));
+    expect(scanMirror({ dir }).suspiciousFlows).toMatchObject([{
+      strong: true,
+      signals: [{ id: "missing-payment-reminder", count: 1 }],
+    }]);
+  });
+
   it("detects uncaptured cashier and strong payment-code-left flows while ignoring captured flows and plain browsing", () => {
     const dir = createTempDir();
     writeFileSync(

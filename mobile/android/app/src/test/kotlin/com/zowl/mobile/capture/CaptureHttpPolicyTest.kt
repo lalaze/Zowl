@@ -4,6 +4,20 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class CaptureHttpPolicyTest {
+    @Test fun retriesPreserveThePaymentAndLetNewerEventsGoFirst() {
+        val payment = CapturedPayment(
+            "offline", "taobao", "com.taobao.taobao", "2026-01-01T00:00:00Z",
+            "taobao_payment_page_v1", 1, "b".repeat(64), 9000, 1200, null,
+            OrderContext(listOf(OrderContextPage("node", listOf("sample")))),
+        )
+        val accepted = payment.copy(idempotencyKey = "accepted")
+        val next = payment.copy(idempotencyKey = "next")
+        val queue = CaptureQueueSnapshot("owner", listOf(payment, accepted, next))
+        val retry = queue.withoutOrderContext().afterUpload(setOf("accepted"), setOf("offline"))
+        assertEquals("owner", retry.ownerUserId)
+        assertEquals(listOf(next.copy(orderContext = null), payment.copy(orderContext = null)), retry.events)
+    }
+
     @Test fun onlyAcknowledgedOrPermanentlyInvalidEventsLeaveTheQueue() {
         assertEquals(CaptureReceipt.RETRY, CaptureReceipt.from("rejected", "UNSUPPORTED_PARSER"))
         assertEquals(CaptureReceipt.RETRY, CaptureReceipt.from("rejected", "INVALID_EVENT"))

@@ -10,7 +10,15 @@ import java.time.Instant
 data class CaptureQueueSnapshot(
     val ownerUserId: String,
     val events: List<CapturedPayment>,
-)
+) {
+    fun withoutOrderContext() = copy(events = events.map { it.copy(orderContext = null) })
+
+    fun afterUpload(removed: Set<String>, defer: Set<String>): CaptureQueueSnapshot {
+        val remaining = events.filterNot { it.idempotencyKey in removed }
+        val (retry, ready) = remaining.partition { it.idempotencyKey in defer }
+        return copy(events = ready + retry)
+    }
+}
 
 class EncryptedCaptureQueue(context: Context) {
     private val file = File(context.applicationContext.noBackupFilesDir, "payment-capture-queue.enc")
@@ -53,19 +61,22 @@ class EncryptedCaptureQueue(context: Context) {
     fun peek(limit: Int = 20): List<CapturedPayment> =
         snapshot(limit)?.events ?: emptyList()
 
+    fun discardOrderContext() = synchronized(lock) {
+        val current = readEnvelope() ?: return@synchronized
+        if (current.events.any { it.orderContext != null }) {
+            write(current.withoutOrderContext())
+        }
+    }
+
     fun remove(
         ownerUserId: String,
         idempotencyKeys: Set<String>,
+        defer: Set<String> = emptySet(),
     ) = synchronized(lock) {
-        if (idempotencyKeys.isEmpty()) return@synchronized
+        if (idempotencyKeys.isEmpty() && defer.isEmpty()) return@synchronized
         val current = readEnvelope() ?: return@synchronized
         if (current.ownerUserId != ownerUserId) return@synchronized
-        write(
-            CaptureQueueSnapshot(
-                ownerUserId,
-                current.events.filterNot { it.idempotencyKey in idempotencyKeys },
-            ),
-        )
+        write(current.afterUpload(idempotencyKeys, defer))
     }
 
     fun clearIfOwnedBy(ownerUserId: String) =

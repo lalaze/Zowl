@@ -84,6 +84,12 @@ export const PAYMENT_SIGNALS: readonly PaymentSignal[] = [
     description: "Payment-code page shown",
   },
   {
+    id: "missing-payment-reminder",
+    pattern: /^payment left without a capture: reminder /u,
+    description: "Payment flow triggered a manual check",
+    strong: true,
+  },
+  {
     id: "payment-code-left",
     pattern: /^payment-code left without a capture/u,
     description: "Left payment-code page without capture",

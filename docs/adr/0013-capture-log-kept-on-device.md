@@ -54,3 +54,7 @@ JVM 测试覆盖按日分文件、写满续写、重复合并、换行不能伪�
 - **导出为单个 zip**：`CaptureLog.export` / `CaptureLogFiles.exportTo` 改为生成 `zowl-capture-log-<yyyy-MM-dd>.zip`，按日期与分片顺序原样打包所有保留的 `.log` 与 `.log.gz`（分享 Intent MIME 类型改为 `application/zip`）。
 - **Mac 端拉取、扫描与排查规程**：新增 `scripts/capture-logs.ts`（`pull` / `scan` / `mark-reviewed`）用于将本机日志同步到 Mac 并扫描疑似漏记流程；完整排查与修复步骤见 `docs/agents/capture-log-investigation.md`。
 - **代价**：日志里“何时打开过哪个支付应用的哪个页面”的行为记录现在会一直保留在本机，直到卸载应用或清除应用数据才删除；内容边界不变——仍不记录页面原文、金额、商户或任何屏幕文字，也不会上传到服务器。
+
+## 可能漏记的提示，2026-12-19
+
+手机记录结构事件 `payment left without a capture: reminder <平台>`。扫描器把未伴随成功采集的提醒列为需要核对的信号。它只代表触发了提醒条件，不能证明通知已送达或付款成功。

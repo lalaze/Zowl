@@ -32,7 +32,7 @@ class CaptureDiagnosticsStore(context: Context) {
 
     /** Structural counters only; never retain a node, page text, amount or QR code. */
     fun recordPageObservation(platform: String, reason: String) = synchronized(lock) {
-        require(reason == REASON_PAGE_READABLE || reason == REASON_CHECKOUT || reason == REASON_PAYMENT_CODE_REMINDER)
+        require(reason == REASON_PAGE_READABLE || reason == REASON_CHECKOUT || reason == REASON_PAYMENT_CODE_REMINDER || reason == REASON_MISSING_PAYMENT)
         val counters = read().associateBy(::key).toMutableMap()
         increment(counters, CaptureDiagnosticCounter(platform, "${platform}_payment_page_v1", 1,
             OUTCOME_OBSERVED, reason, 0))
@@ -234,6 +234,7 @@ class CaptureDiagnosticsStore(context: Context) {
         const val REASON_PAGE_READABLE = "page_text_readable"
         const val REASON_CHECKOUT = "checkout_observed"
         const val REASON_CASHIER_AMOUNT = "cashier_amount_read"
+        const val REASON_MISSING_PAYMENT = "missing_payment_reminder"
         const val REASON_PAYMENT_CODE_REMINDER = "payment_code_reminder"
         const val REASON_OCR_WINDOW_PREFIX = "ocr_window_"
         const val REASON_OCR_WINDOW_ALLOWED = "ocr_window_allowed:"

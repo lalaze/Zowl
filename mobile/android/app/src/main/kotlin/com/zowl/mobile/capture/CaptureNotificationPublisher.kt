@@ -32,6 +32,7 @@ object CaptureNotificationPublisher {
     // The listener-health channel of builds that still read notifications; only ever deleted.
     private const val RETIRED_HEALTH_CHANNEL_ID = "payment_capture_health"
     private const val PAYMENT_CODE_NOTIFICATION_ID = 41205
+    private const val MISSING_PAYMENT_ID = 41206
     // A question about a payment from a while ago is no longer worth asking.
     private const val PAYMENT_CODE_REMINDER_TIMEOUT = 30 * 60 * 1000L
     // Kept from the zeMoney name so tracked notification IDs survive upgrades.
@@ -219,18 +220,27 @@ object CaptureNotificationPublisher {
         )
     }
 
-    /** WeChat's payment code was shown and nothing was captured: ask whether it was used to pay. */
-    fun showPaymentCodeReminder(context: Context) {
+    fun showPaymentCodeReminder(context: Context) =
+        showReminder(context, PAYMENT_CODE_NOTIFICATION_ID, R.string.payment_code_reminder_title, R.string.payment_code_reminder_text)
+
+    fun showMissingPayment(context: Context) =
+        showReminder(context, MISSING_PAYMENT_ID, R.string.missing_payment_title, R.string.missing_payment_text)
+
+    fun clearMissingPayment(context: Context) {
+        context.getSystemService(NotificationManager::class.java).cancel(MISSING_PAYMENT_ID)
+    }
+
+    private fun showReminder(context: Context, id: Int, @StringRes title: Int, @StringRes text: Int) {
         if (!canNotify(context)) return
         val strings = NativeLanguage.localized(context)
         ensureChannel(context, strings)
         context.getSystemService(NotificationManager::class.java).notify(
-            PAYMENT_CODE_NOTIFICATION_ID,
+            id,
             NotificationCompat
                 .Builder(context, CHANNEL_ID)
                 .setSmallIcon(R.mipmap.ic_launcher)
-                .setContentTitle(strings.getString(R.string.payment_code_reminder_title))
-                .setContentText(strings.getString(R.string.payment_code_reminder_text))
+                .setContentTitle(strings.getString(title))
+                .setContentText(strings.getString(text))
                 .setAutoCancel(true)
                 .setOnlyAlertOnce(true)
                 .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
@@ -246,6 +256,7 @@ object CaptureNotificationPublisher {
         manager.cancel(GROUP_NOTIFICATION_ID)
         manager.cancel(AUTH_NOTIFICATION_ID)
         manager.cancel(PAYMENT_CODE_NOTIFICATION_ID)
+        manager.cancel(MISSING_PAYMENT_ID)
         val preferences =
             context.applicationContext.getSharedPreferences(
                 NOTIFICATION_IDS_PREFERENCES,

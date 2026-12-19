@@ -26,8 +26,9 @@ class NotificationCaptureWorker(
     override suspend fun doWork(): Result =
         withContext(Dispatchers.IO) {
             val queue = EncryptedCaptureQueue(applicationContext)
-            val pending = queue.snapshot(BATCH_SIZE) ?: return@withContext Result.success()
             val preferences = CapturePreferences(applicationContext)
+            val epoch = preferences.orderDetailsEpoch
+            val pending = queue.snapshot(BATCH_SIZE) ?: return@withContext Result.success()
             val session = preferences.session()
             if (session == null || preferences.authPaused) {
                 CaptureTrace.d { "upload waiting: signed out events=${pending.events.size}" }
@@ -66,10 +67,15 @@ class NotificationCaptureWorker(
                 // The server writes captured transactions' text and its errors in this language.
                 connection.setRequestProperty("Accept-Language", NativeLanguage.acceptLanguage(applicationContext))
                 val events = JSONArray()
-                pending.events.forEach { events.put(EncryptedCaptureQueue.toApiJson(it)) }
+                val includeDetails = preferences.orderDetailsEnabled && epoch == preferences.orderDetailsEpoch
+                val upload = if (includeDetails) pending else pending.withoutOrderContext()
+                upload.events.forEach { events.put(EncryptedCaptureQueue.toApiJson(it)) }
                 val body = JSONObject().put("events", events).toString().toByteArray(Charsets.UTF_8)
                 connection.setFixedLengthStreamingMode(body.size)
-                connection.outputStream.use { it.write(body) }
+                connection.outputStream.use {
+                    if (includeDetails && epoch != preferences.orderDetailsEpoch) return@withContext Result.retry()
+                    it.write(body)
+                }
 
                 val status = connection.responseCode
                 CaptureTrace.d { "upload events=${pending.events.size} http=$status" }
@@ -86,20 +92,18 @@ class NotificationCaptureWorker(
                             val item = items.getJSONObject(index)
                             val key = item.optString("idempotencyKey")
                             val itemStatus = item.optString("status")
-                            if (
-                                key.isNotBlank() &&
-                                itemStatus in
-                                setOf("accepted", "already_accepted", "rejected")
-                            ) {
-                                removable += key
-                            }
+                            if (key !in eventByKey || key in removable) continue
+                            val disposition = CaptureReceipt.from(itemStatus, item.optString("code"))
+                            if (disposition != CaptureReceipt.RETRY) removable += key
                             if (itemStatus == "rejected") {
                                 item.optString("code").takeIf(String::isNotBlank)?.let {
                                     rejectedCodes += it
                                 }
                             }
-                            // Newly accepted and already complete: posted (or linked) without the user.
-                            if (itemStatus == "accepted" && item.optString("reviewStatus") == "completed") {
+                            if (disposition != CaptureReceipt.ACKNOWLEDGED) continue
+                            val resultCode = item.optString("resultCode").takeIf { it.isNotBlank() && it != "null" }
+                            if (item.optString("reviewStatus") == "completed" &&
+                                CaptureReceipt.showAutomatic(itemStatus, resultCode)) {
                                 val event = eventByKey[key]
                                 val captureId = item.optString("captureId")
                                 if (stillCurrent && event != null && captureId.isNotBlank()) {
@@ -109,14 +113,11 @@ class NotificationCaptureWorker(
                                         captureId = captureId,
                                         amountMinor = event.amountMinor,
                                         merchantName = event.merchantName,
-                                        resultCode = item.optString("resultCode").takeIf { it.isNotBlank() && it != "null" },
+                                        resultCode = resultCode,
                                     )
                                 }
                             }
-                            if (
-                                item.optString("reviewStatus") == "reviewing" &&
-                                itemStatus != "rejected"
-                            ) {
+                            if (item.optString("reviewStatus") == "reviewing") {
                                 val event = eventByKey[key]
                                 val captureId = item.optString("captureId")
                                 if (stillCurrent && event != null && captureId.isNotBlank()) {
@@ -148,7 +149,7 @@ class NotificationCaptureWorker(
                             }
                             "upload results $outcomes"
                         }
-                        queue.remove(ownerUserId, removable)
+                        queue.remove(ownerUserId, removable, defer = eventByKey.keys - removable)
                         if (!stillCurrent) return@withContext Result.success()
                         if (rejectedCodes.isNotEmpty()) {
                             preferences.setLastErrorIfOwnedBy(

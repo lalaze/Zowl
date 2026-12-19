@@ -44,6 +44,8 @@ class PaymentAccessibilityService : AccessibilityService() {
     // The same over Alipay's own cashier, when no result page follows it. Window ids only, in memory only.
     private val alipayDialogs = CashierOverlayDialogs("alipay", SystemClock::elapsedRealtime)
     private val paymentCode = PaymentCodeWatch(SystemClock::elapsedRealtime)
+    private val missedPayment = MissingPaymentWatch(SystemClock::elapsedRealtime)
+    private var orderEpoch = 0L
     // Whether a window-state class is one of its app's Activities. Class names only, in memory only.
     private val activityClasses = LinkedHashMap<String, Boolean?>()
     private val paymentCodeCheck = Runnable { checkPaymentCode() }
@@ -61,6 +63,10 @@ class PaymentAccessibilityService : AccessibilityService() {
     override fun onServiceConnected() {
         connected = true
         CaptureTrace.d { "service connected" }
+        val preferences = CapturePreferences(this)
+        if (preferences.enabled && preferences.queueOwnerUserId != null) {
+            NotificationCaptureWorker.enqueue(this)
+        }
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
@@ -80,6 +86,15 @@ class PaymentAccessibilityService : AccessibilityService() {
         traceReadiness(preferences, platform)
         if (!eligible(preferences, platform)) return
         val owner = preferences.queueOwnerUserId ?: return
+        syncOrderContext(preferences)
+        if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
+            val name = event.className?.toString()
+            if (PaymentPageOcrGate.isMerchantCashDesk(platform, name)) missedPayment.checkout(platform, owner)
+            if ((platform == "alipay" || platform in embeddedDialogs) &&
+                name?.substringAfterLast('.') == "FpFullViewCompatDialog") {
+                watchPayment(platform, owner, event.windowId, paidNotice = false)
+            }
+        }
         if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && platform == "taobao" &&
             PaymentPageOcrGate.role(platform, event.className?.toString()) == PaymentPageOcrGate.Role.CASHIER) {
             readTaobaoOrderPage(preferences, owner)
@@ -199,6 +214,8 @@ class PaymentAccessibilityService : AccessibilityService() {
             root.recycle()
         }
         val partial = budget[2] != 0
+        val epoch = syncOrderContext(preferences)
+        if (PaymentPageParser.paymentFailed(texts)) missedPayment.cancel(platform)
         CaptureTrace.d {
             "look $platform window=$windowId class=${PaymentPageOcrGate.label(windowClasses[windowId])} " +
                 "texts=${texts.size} partial=$partial"
@@ -270,8 +287,10 @@ class PaymentAccessibilityService : AccessibilityService() {
                     }
                     // Taobao's order and result pages have no node text; what OCR already reads of
                     // them for the payment is also what names the goods. No extra screenshot.
+                    val active = CapturePreferences(this)
+                    if (PaymentPageParser.paymentFailed(text.lines())) missedPayment.cancel(platform)
                     if (collectsContext && role == PaymentPageOcrGate.Role.RESULT &&
-                        CapturePreferences(this).orderDetailsEnabled) {
+                        active.orderDetailsEnabled && active.orderDetailsEpoch == epoch && active.queueOwnerUserId == owner) {
                         orderContext.onPage(owner, platform, windowId, "ocr", text.lines())
                     }
                 })
@@ -289,6 +308,10 @@ class PaymentAccessibilityService : AccessibilityService() {
                 }
                 "page $platform window=$windowId kind=$kind ${PaymentPageParser.orderPageShape(platform, texts)}"
             }
+            if (page is PaymentPageParser.PinduoduoPage.OrderPanel ||
+                page == PaymentPageParser.PinduoduoPage.Ambiguous) {
+                missedPayment.checkout(platform, owner)
+            }
             when (page) {
                 is PaymentPageParser.PinduoduoPage.OrderPanel -> {
                     if (preferences.orderDetailsEnabled) {
@@ -301,9 +324,11 @@ class PaymentAccessibilityService : AccessibilityService() {
                     PaymentPageOcr.onPaidNotice(this, platform, source, preferences.installationId)
                         ?.let { deliverOcr(platform, owner, it) }
                 }
-                PaymentPageParser.PinduoduoPage.Paid ->
-                    PaymentPageOcr.onPaidNotice(this, platform, source, preferences.installationId)
-                        ?.let { deliverOcr(platform, owner, it) }
+                PaymentPageParser.PinduoduoPage.Paid -> {
+                    val payment = PaymentPageOcr.onPaidNotice(this, platform, source, preferences.installationId)
+                    if (payment != null) deliverOcr(platform, owner, payment)
+                    else watchPayment(platform, owner, windowId, paidNotice = true)
+                }
                 PaymentPageParser.PinduoduoPage.Ambiguous -> PaymentPageOcr.onOrderPanelAmbiguous(platform, windowId)
                 PaymentPageParser.PinduoduoPage.Other -> Unit
             }
@@ -466,6 +491,28 @@ class PaymentAccessibilityService : AccessibilityService() {
     }
 
     /** While a payment code is being watched: is WeChat still in front, and is it time to ask? */
+    private fun syncOrderContext(preferences: CapturePreferences): Long {
+        val epoch = preferences.orderDetailsEpoch
+        if (orderEpoch != epoch) {
+            orderContext.clear()
+            orderEpoch = epoch
+        }
+        return epoch
+    }
+
+    private fun watchPayment(platform: String, owner: String, windowId: Int, paidNotice: Boolean) {
+        if (!missedPayment.start(platform, owner, windowId, paidNotice)) return
+        handler.postDelayed({
+            val current = CapturePreferences(this)
+            val source = missedPayment.takeDue(current.queueOwnerUserId, PaymentPageOcr::awaitsConfirmation)
+            if (source != null && connected && eligible(current, source)) {
+                CaptureTrace.d { "payment left without a capture: reminder $source" }
+                CaptureDiagnosticsStore(this).recordPageObservation(source, CaptureDiagnosticsStore.REASON_MISSING_PAYMENT)
+                CaptureNotificationPublisher.showMissingPayment(this)
+            }
+        }, MissingPaymentWatch.GRACE)
+    }
+
     private fun checkPaymentCode() {
         if (!paymentCode.pending()) return
         val front = try {
@@ -525,9 +572,10 @@ class PaymentAccessibilityService : AccessibilityService() {
         val now = SystemClock.elapsedRealtime()
         if (now - taobaoPageReadAt < ORDER_PAGE_READ_INTERVAL) return
         taobaoPageReadAt = now
+        val epoch = preferences.orderDetailsEpoch
         PaymentPageOcr.readOrderPage(this, "taobao", page) { text ->
             val current = CapturePreferences(this)
-            if (current.orderDetailsEnabled && current.queueOwnerUserId == owner) {
+            if (current.orderDetailsEnabled && current.queueOwnerUserId == owner && current.orderDetailsEpoch == epoch) {
                 orderContext.onPage(owner, "taobao", page, "ocr", text.lines(), checkout = true, replace = true)
             }
         }
@@ -538,6 +586,7 @@ class PaymentAccessibilityService : AccessibilityService() {
             val preferences = CapturePreferences(this)
             if (!eligible(preferences, platform) || preferences.queueOwnerUserId != owner) return
             if (platform == "wechat") paymentCode.onCaptured()
+            syncOrderContext(preferences)
             val settled = settleOrderPaidElsewhere(platform, captured)
             // The screens the payment was made from go with it, once, when the user allows it.
             val context = if (OrderContextBuffer.collects(platform) && preferences.orderDetailsEnabled) {
@@ -561,6 +610,8 @@ class PaymentAccessibilityService : AccessibilityService() {
     }
 
     private fun onCaptureQueued(preferences: CapturePreferences, platform: String, payment: CapturedPayment) {
+        preferences.queueOwnerUserId?.let(missedPayment::captured)
+        CaptureNotificationPublisher.clearMissingPayment(this)
         preferences.lastCaptureAt = System.currentTimeMillis()
         preferences.clearLastError()
         NotificationCaptureWorker.enqueue(this)
