@@ -71,10 +71,35 @@ object PaymentOcrText {
             ?.takeIf { it.toBigDecimal() > BigDecimal.ZERO && it.toBigDecimal() <= BigDecimal("99999999.99") }
     }
 
-    fun parse(text: String): Fields {
+    // The member list repeats "已支付" for other people. Only the summary above its counts is ours.
+    private val memberCount = Regex("[0-9]+人(?:未支付|已支付)")
+    private val myPayment = Regex("^已支付[¥￥Yy]?([0-9]+[.][0-9]{2})$")
+    private val share = Regex("每份金额[：:]?[¥￥Yy]?([0-9]+[.][0-9]{2})(?![0-9.])")
+
+    private fun collectionAmount(lines: List<String>): String? {
+        val compact = lines.map { line -> line.filterNot(Char::isWhitespace) }
+        val counts = compact.indexOfFirst(memberCount::containsMatchIn)
+        if (counts < 1) return null
+        val summary = compact.take(counts)
+        val heading = summary.indexOfFirst { it.endsWith("发起的群收款") }
+        val paid = summary.indices.singleOrNull { summary[it].startsWith("已支付") } ?: return null
+        if (heading < 0 || paid <= heading || paid < counts - 2) return null
+        val header = summary.joinToString("")
+        if (excluded.containsMatchIn(header) || "已取消" in header || "未支付" in header) return null
+        val line = summary.drop(paid).joinToString("")
+        val amount = myPayment.matchEntire(line)?.groupValues?.get(1) ?: return null
+        val perPerson = share.find(header)?.groupValues?.get(1)
+        if (perPerson != null && amount != perPerson) return null
+        return singleAmount(amount)
+    }
+
+    fun parse(text: String, collectionReturn: Boolean = false): Fields {
         if (text.isBlank()) return Fields(null, null, "empty_text")
         if (text.length > 12_000) return Fields(null, null, "too_much_text")
         val lines = lines(text)
+        if (collectionReturn) {
+            collectionAmount(lines)?.let { return Fields(it, null, null, lines = lines.size, amounts = 1) }
+        }
         if (lines.none(::isSuccessLine)) return Fields(null, null, "unsupported_page", "no_success_marker", lines.size)
         if (excluded.containsMatchIn(text)) return Fields(null, null, "unsupported_page", "excluded_content", lines.size)
         val values = amountValues(text, lines)

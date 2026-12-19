@@ -17,6 +17,7 @@ class PaymentPageOcrSessions(private val now: () -> Long) {
     private class Window(var firstSeen: Long) {
         var attempts = 0
         var lastAttempt: Long? = null
+        var wechatLite = false
         var generation = 0
         var consumedAmountMinor: Long? = null
         var misses = 0
@@ -32,6 +33,7 @@ class PaymentPageOcrSessions(private val now: () -> Long) {
 
     private fun interval(window: Window): Long = when {
         window.consumedAmountMinor != null -> CONSUMED_INTERVAL
+        window.wechatLite && window.attempts == 1 -> LITE_FIRST_RETRY
         window.attempts < FAST_ATTEMPTS -> FAST_INTERVAL
         window.attempts < SLOW_ATTEMPTS -> SLOW_INTERVAL
         else -> IDLE_INTERVAL
@@ -44,9 +46,10 @@ class PaymentPageOcrSessions(private val now: () -> Long) {
         return (last + interval(window) - now()).coerceAtLeast(0)
     }
 
-    fun began(windowId: Int) {
+    fun began(windowId: Int, wechatLite: Boolean = false) {
         val window = window(windowId)
         window.attempts++
+        window.wechatLite = wechatLite
         window.lastAttempt = now()
     }
 
@@ -92,6 +95,8 @@ class PaymentPageOcrSessions(private val now: () -> Long) {
         // Just above the system's minimum gap between accessibility screenshots, so a result
         // page is read within a fraction of a second instead of making the user wait on it.
         const val FAST_INTERVAL = 400L
+        // A returning WeChat lite window can disappear less than 400 ms after its first frame.
+        private const val LITE_FIRST_RETRY = 350L
         const val SLOW_INTERVAL = 2_000L
         const val IDLE_INTERVAL = 10_000L
         const val FAST_ATTEMPTS = 75
@@ -380,7 +385,7 @@ object PaymentPageOcrGate {
  * becomes a payment window only when a payment opens right next to it:
  *  - the mini-program cashier appears a moment before WalletBrandUI reports its window, or a moment
  *    after the mini-program's task proxy when WalletBrandUI never reports one;
- *  - the cashier Taobao or Pinduoduo hands to WeChat appears next to the app's cash desk;
+ *  - the cashier a shopping app hands to WeChat appears next to the app's cash desk;
  *  - the payment-code result opens while the payment-code page is still the last WeChat screen.
  * The cashier does not always report its own class: its window may only ever send events of a
  * framework view. Such an unidentified window counts next to WalletBrandUI or the cash desk,
@@ -493,6 +498,14 @@ class WechatLiteWindows(
     fun awaitsPaymentCodeResult(): Boolean {
         val at = paymentCodeDialogAt ?: return false
         return now() - at <= AFTER_PAYMENT_CODE_DIALOG
+    }
+
+    // Dianping is not a capture source. Only its checkout Activity can identify the next WeChat window.
+    fun onExternalWindow(packageName: String, className: String?, windowId: Int) {
+        if (windowId >= 0 && packageName == "com.dianping.v1" &&
+            className == "com.meituan.android.hybridcashier.HybridCashierActivity") {
+            onMerchantCashDesk(windowId)
+        }
     }
 
     /**

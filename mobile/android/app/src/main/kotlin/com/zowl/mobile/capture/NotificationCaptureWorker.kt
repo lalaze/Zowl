@@ -196,7 +196,12 @@ class NotificationCaptureWorker(
         private const val UNIQUE_WORK = "zemoney-payment-capture-upload"
         private const val BATCH_SIZE = 20
 
-        fun enqueue(context: Context) {
+        // A login or a manual sync replaces an upload waiting out its retry backoff,
+        // which can be hours; the server answers a resent event as already accepted.
+        fun enqueue(
+            context: Context,
+            policy: ExistingWorkPolicy = ExistingWorkPolicy.KEEP,
+        ) {
             val constraints =
                 Constraints
                     .Builder()
@@ -210,7 +215,7 @@ class NotificationCaptureWorker(
                     .build()
             WorkManager
                 .getInstance(context.applicationContext)
-                .enqueueUniqueWork(UNIQUE_WORK, ExistingWorkPolicy.KEEP, request)
+                .enqueueUniqueWork(UNIQUE_WORK, policy, request)
         }
 
         fun cancel(context: Context) {

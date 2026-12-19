@@ -42,6 +42,7 @@ export interface PullPlan {
   keepLocal: string[];
 }
 
+const WECHAT_DIANPING_RETURN = "wechat-dianping-return";
 const UNCAPTURED_CASHIER_SIGNAL_ID = "uncaptured-cashier";
 const UNCAPTURED_IDENTITY_CHECK_SIGNAL_ID = "uncaptured-identity-check";
 
@@ -108,6 +109,10 @@ export const PAYMENT_SIGNALS: readonly PaymentSignal[] = [
     id: "wechat-cashier",
     pattern: /^window-state wechat window=\S+ class=(?:WalletBrandUI|AppBrandTaskProxyUI)$/u,
     description: "WeChat mini-program cashier opened",
+  },
+  {
+    id: WECHAT_DIANPING_RETURN,
+    description: "Unreadable WeChat window followed by a return to Dianping",
   },
   {
     // Shown for every Taobao checkout, also one that is then paid in WeChat.
@@ -610,6 +615,7 @@ export function analyzeEntries(
 
   for (const flow of flows) {
     let hasCaptured = false;
+    let emptyWechatAt: number | undefined;
     const amountPlatforms = new Set<string>();
     const identityChecks: string[] = [];
     const signalCounts = new Map<string, number>();
@@ -621,6 +627,20 @@ export function analyzeEntries(
     for (const entry of flow) {
       if (CAPTURED_PATTERN.test(entry.message)) {
         hasCaptured = true;
+      }
+      // Older builds only saw an empty WeChat window and the switch back to the shop.
+      // A quick return is a review hint, never evidence that payment succeeded.
+      if (/^look wechat window=\d+ class=unknown texts=0 partial=false$/u.test(entry.message)) {
+        emptyWechatAt = entry.timestampMs;
+      } else if (emptyWechatAt !== undefined && entry.message.startsWith("look wechat ")) {
+        const elapsed = entry.timestampMs - emptyWechatAt;
+        if (
+          elapsed >= 0 && elapsed <= 15_000 &&
+          entry.message.endsWith(" active window belongs to com.dianping.v1")
+        ) {
+          signalCounts.set(WECHAT_DIANPING_RETURN, (signalCounts.get(WECHAT_DIANPING_RETURN) ?? 0) + 1);
+        }
+        emptyWechatAt = undefined;
       }
       const amountRead = CASHIER_AMOUNT_PATTERN.exec(entry.message);
       const identityCheck = IDENTITY_CHECK_PATTERN.exec(entry.message);

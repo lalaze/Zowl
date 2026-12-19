@@ -43,6 +43,7 @@ class PaymentAccessibilityService : AccessibilityService() {
     }
     // The same over Alipay's own cashier, when no result page follows it. Window ids only, in memory only.
     private val alipayDialogs = CashierOverlayDialogs("alipay", SystemClock::elapsedRealtime)
+    private val wechatPayment = WechatPaymentFlow(SystemClock::elapsedRealtime)
     private val paymentCode = PaymentCodeWatch(SystemClock::elapsedRealtime)
     private val missedPayment = MissingPaymentWatch(SystemClock::elapsedRealtime)
     private var orderEpoch = 0L
@@ -79,6 +80,7 @@ class PaymentAccessibilityService : AccessibilityService() {
         val platform = sourcePackage?.let(PaymentPageParser::platform)
         if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
             cashierCaller.onWindowState(eventPackage, platform)
+            if (platform == null) wechatLite.onExternalWindow(eventPackage, event.className?.toString(), event.windowId)
         }
         if (sourcePackage == null || platform == null) return
         val preferences = CapturePreferences(this)
@@ -110,6 +112,11 @@ class PaymentAccessibilityService : AccessibilityService() {
         // settle debounce the node parser relies on.
         val fast = Build.VERSION.SDK_INT >= 34 &&
             ocrRole(platform, event.windowId) != null
+        if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
+            LookDelay.earlyRead(platform)?.let { delay ->
+                handler.postDelayed({ look(sourcePackage, eventPackage, platform, owner, rereads = false) }, delay)
+            }
+        }
         scheduleLook(sourcePackage, eventPackage, platform, owner, fast)
     }
 
@@ -174,7 +181,8 @@ class PaymentAccessibilityService : AccessibilityService() {
         }
     }
 
-    private fun look(source: String, eventPackage: String, platform: String, owner: String): Look {
+    // The settled read that every event also schedules starts any rereads; an early read starts none.
+    private fun look(source: String, eventPackage: String, platform: String, owner: String, rereads: Boolean = true): Look {
         val preferences = CapturePreferences(this)
         if (!eligible(preferences, platform) || preferences.queueOwnerUserId != owner) return Look.DONE
         val diagnostics = CaptureDiagnosticsStore(this)
@@ -268,7 +276,7 @@ class PaymentAccessibilityService : AccessibilityService() {
             }
             if (role == null) {
                 // Xianyu's Flutter result page may populate its semantics tree slightly after appearing.
-                if (platform == "xianyu" && PaymentPageOcr.awaitsXianyuConfirmation() &&
+                if (rereads && platform == "xianyu" && PaymentPageOcr.awaitsXianyuConfirmation() &&
                     confirmationLooks < MAX_CONFIRMATION_LOOKS) {
                     confirmationLooks++
                     handler.postDelayed({ look(source, eventPackage, platform, owner) }, CONFIRMATION_LOOK_INTERVAL)
@@ -278,6 +286,8 @@ class PaymentAccessibilityService : AccessibilityService() {
             // Nothing is on screen to read while the display is off.
             if (!getSystemService(PowerManager::class.java).isInteractive) return Look.DONE
             PaymentPageOcr.onEmptyPage(this, windowId, source, platform, preferences.installationId, role,
+                wechatLite = platform == "wechat" && wechatLite.isPaymentWindow(windowId),
+                wechatPayment = wechatPayment.takeIf { platform == "wechat" },
                 recheck = { recheckOcr(source, eventPackage, platform, owner) },
                 deliver = { payment -> deliverOcr(platform, owner, payment) },
                 recognised = { text ->
@@ -333,7 +343,7 @@ class PaymentAccessibilityService : AccessibilityService() {
                 PaymentPageParser.PinduoduoPage.Other -> Unit
             }
             // The paid notice fills in a moment after its window appears, without a further event.
-            if (PaymentPageOcr.awaitsConfirmation(platform) && confirmationLooks < MAX_CONFIRMATION_LOOKS) {
+            if (rereads && PaymentPageOcr.awaitsConfirmation(platform) && confirmationLooks < MAX_CONFIRMATION_LOOKS) {
                 confirmationLooks++
                 handler.postDelayed({ look(source, eventPackage, platform, owner) }, CONFIRMATION_LOOK_INTERVAL)
             }
@@ -357,7 +367,7 @@ class PaymentAccessibilityService : AccessibilityService() {
                     CaptureTrace.d { "xianyu result page: ${if (payment != null) "confirmed" else "no amount waiting"}" }
                     payment?.let { deliverOcr(platform, owner, it) }
                 }
-                if (PaymentPageOcr.awaitsXianyuConfirmation() && confirmationLooks < MAX_CONFIRMATION_LOOKS) {
+                if (rereads && PaymentPageOcr.awaitsXianyuConfirmation() && confirmationLooks < MAX_CONFIRMATION_LOOKS) {
                     confirmationLooks++
                     handler.postDelayed({ look(source, eventPackage, platform, owner) }, CONFIRMATION_LOOK_INTERVAL)
                 }
@@ -390,7 +400,10 @@ class PaymentAccessibilityService : AccessibilityService() {
                 CaptureDiagnosticsStore(this).record(evaluation)
                 return Look.DONE
             }
-            if (platform == "wechat") paymentCode.onCaptured()
+            if (platform == "wechat") {
+                paymentCode.onCaptured()
+                wechatPayment.clear()
+            }
             // The cashier's own result page was the evidence; its closing must not record it again.
             if (platform == "alipay") {
                 PaymentPageOcr.onPageCaptured(platform, windowId)
@@ -436,14 +449,14 @@ class PaymentAccessibilityService : AccessibilityService() {
             if (platform == "wechat" && windowClasses[windowId] == null) wechatLite.onUnidentified(windowId)
             return cashierClosed
         }
-        if (platform == "wechat" && wechatLite.onIdentified(windowId, className, isActivity(event.packageName.toString(), className))) {
+        val wechatScreen = platform == "wechat" && isActivity(event.packageName.toString(), className)
+        if (wechatScreen) wechatPayment.onScreen(windowId, className)
+        if (platform == "wechat" && wechatLite.onIdentified(windowId, className, wechatScreen)) {
             CaptureTrace.d { "payment window wechat window=$windowId is another screen: dropped" }
         }
         // A payment window stays a payment window even if a later in-window view reports another class.
         if (ocrRole(platform, windowId) != null && !PaymentPageOcrGate.allows(platform, className)) return cashierClosed
-        var wechatScreen = true
         if (platform == "wechat") {
-            wechatScreen = isActivity(event.packageName.toString(), className)
             if (!wechatScreen) CaptureTrace.d { "window-state wechat window=$windowId is a dialog or popup" }
             wechatLite.onWindowState(windowId, className, wechatScreen)
         }
@@ -585,7 +598,10 @@ class PaymentAccessibilityService : AccessibilityService() {
         synchronized(CaptureAccountLock.monitor) {
             val preferences = CapturePreferences(this)
             if (!eligible(preferences, platform) || preferences.queueOwnerUserId != owner) return
-            if (platform == "wechat") paymentCode.onCaptured()
+            if (platform == "wechat") {
+                paymentCode.onCaptured()
+                wechatPayment.clear()
+            }
             syncOrderContext(preferences)
             val settled = settleOrderPaidElsewhere(platform, captured)
             // The screens the payment was made from go with it, once, when the user allows it.
@@ -707,6 +723,7 @@ class PaymentAccessibilityService : AccessibilityService() {
         PaymentPageOcr.cancel()
         orderContext.clear()
         cashierCaller.clear()
+        wechatPayment.clear()
         pending?.let(handler::removeCallbacks)
         handler.removeCallbacks(paymentCodeCheck)
         return super.onUnbind(intent)
@@ -717,6 +734,7 @@ class PaymentAccessibilityService : AccessibilityService() {
         PaymentPageOcr.cancel()
         orderContext.clear()
         cashierCaller.clear()
+        wechatPayment.clear()
         handler.removeCallbacksAndMessages(null)
         super.onDestroy()
     }
