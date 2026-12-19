@@ -126,6 +126,20 @@ jobs:
           sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL \
             /usr/local/share/boost /usr/share/swift
           df -h /
+      - name: Build Android Debug APK and prepare the Gradle wrapper
+        run: flutter build apk --debug --no-pub
+        working-directory: mobile
+      - name: Test Android payment capture and compile device tests
+        run: ./gradlew :app:testDebugUnitTest --tests 'com.zowl.mobile.capture.*' :app:compileDebugAndroidTestKotlin
+        working-directory: mobile/android
+      - name: Preserve Android Debug build
+        if: github.event_name != 'pull_request' && success()
+        uses: actions/upload-artifact@v7
+        with:
+          name: zowl-android-debug
+          path: mobile/build/app/outputs/flutter-apk/app-debug.apk
+          if-no-files-found: error
+          retention-days: 7
       - name: Enable KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -140,10 +154,6 @@ jobs:
           profile: pixel_7
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
           script: npm run test:mobile:e2e:android
-      - name: Build Android Debug APK
-        if: github.event_name != 'pull_request'
-        run: flutter build apk --debug
-        working-directory: mobile
       - name: Preserve Android E2E diagnostics
         if: failure()
         uses: actions/upload-artifact@v7
@@ -152,14 +162,6 @@ jobs:
           path: .artifacts/mobile-e2e/android
           if-no-files-found: warn
           retention-days: 14
-      - name: Preserve Android Debug build
-        if: github.event_name != 'pull_request' && success()
-        uses: actions/upload-artifact@v7
-        with:
-          name: zowl-android-debug
-          path: mobile/build/app/outputs/flutter-apk/app-debug.apk
-          if-no-files-found: error
-          retention-days: 7
 
   ios-e2e:
     name: iOS simulator E2E

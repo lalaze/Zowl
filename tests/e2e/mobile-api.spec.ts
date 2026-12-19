@@ -183,3 +183,51 @@ test("an invalid bearer token does not fall back to a valid web cookie", async (
   });
   expect(response.status()).toBe(401);
 });
+
+test("mobile capture retries show the latest review and reject stale actions", async ({ request }) => {
+  const login = await request.post("/api/auth/token", { data: credentials });
+  expect(login.status()).toBe(200);
+  const headers = { authorization: `Bearer ${(await login.json()).data.accessToken}` };
+  const events = [{
+    idempotencyKey: randomUUID().replaceAll("-", "").repeat(2),
+    evidenceDigest: "a".repeat(64),
+    platform: "alipay",
+    sourcePackage: "com.eg.android.AlipayGphone",
+    parserId: "alipay_payment_page_v1",
+    parserVersion: 1,
+    postedAt: "2026-01-05T09:00:00.000Z",
+    confidenceBasisPoints: 9000,
+    facts: { amountMinor: 1700, merchantName: "Sample Store" },
+  }];
+  const url = "/api/captures/notifications";
+  async function upload() {
+    const response = await request.post(url, { headers, data: { events } });
+    expect(response.status()).toBe(201);
+    return (await response.json()).data.items[0];
+  }
+  const first = await upload();
+  expect(first).toMatchObject({ status: "accepted", confirmationVersion: 1 });
+  const path = `${url}/${first.captureId}`;
+  const edit = await request.patch(path, {
+    headers,
+    data: {
+      version: 1, amountMinor: 1800, merchantName: "Updated Store",
+      categoryId: null, description: null, paymentMethod: null, transactionTime: events[0]!.postedAt,
+    },
+  });
+  expect(edit.status()).toBe(200);
+  expect(await upload()).toMatchObject({
+    status: "already_accepted", confirmationVersion: 2,
+    review: { amountMinor: 1800, merchantName: "Updated Store" },
+  });
+  for (const route of ["confirm", "quick-confirm"]) {
+    const stale = await request.post(`${path}/${route}`, {
+      headers, data: { decision: "post", version: first.confirmationVersion },
+    });
+    expect(stale.status()).toBe(409);
+    expect((await stale.json()).error.code).toBe("CAPTURE_CHANGED");
+  }
+  const skipped = await request.post(`${path}/confirm`, { headers, data: { decision: "skip", version: 2 } });
+  expect(skipped.status()).toBe(200);
+  expect(await upload()).toMatchObject({ reviewStatus: "completed", resultCode: "SKIPPED_BY_USER" });
+});
