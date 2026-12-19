@@ -413,6 +413,25 @@ describe("reviewing notification capture candidates", () => {
       expect(all.pendingCount).toBe(2);
     });
 
+    it("counts pending work and matches each page row to the correct existing transaction", async () => {
+      const original = await capture();
+      service.confirm("user-a", original, { decision: "post" });
+      const exact = await capture({ idempotencyKey: key("b") });
+      const possible = await capture({ idempotencyKey: key("c"), postedAt: "2026-07-27T04:30:15.000Z" });
+      const unique = await capture({ idempotencyKey: key("d"), amountMinor: 9200 });
+      const page = service.list("user-a", { status: "all" });
+      expect(service.pendingCount("user-a")).toBe(3);
+      expect(service.pendingCount("user-b")).toBe(0);
+      expect(page.items.map(({ id, duplicateStatus }) => [id, duplicateStatus])).toEqual(
+        expect.arrayContaining([[exact, "duplicate"], [possible, "possible_duplicate"], [unique, "unique"]]),
+      );
+      const match = page.items.find((item) => item.id === possible)!;
+      expect(service.confirm("user-a", possible, {
+        decision: "post", version: match.confirmationVersion,
+        assessmentDigest: match.duplicateAssessmentDigest,
+      })).toMatchObject({ outcome: { outcome: "posted" } });
+    });
+
     it("pages through candidates", async () => {
       const ids = [];
       for (let index = 0; index < 5; index += 1) {
