@@ -23,6 +23,7 @@ class QuickConfirmReceiver : BroadcastReceiver() {
             runCatching {
                 QuickConfirmAction.create(
                     captureId = captureId,
+                    version = intent.getIntExtra(EXTRA_VERSION, 1),
                     ownerUserId = ownerUserId,
                     merchantName = merchantName,
                 )
@@ -38,6 +39,7 @@ class QuickConfirmReceiver : BroadcastReceiver() {
 
     companion object {
         const val ACTION_QUICK_CONFIRM = "com.zowl.mobile.action.QUICK_CONFIRM"
+        const val EXTRA_VERSION = "confirmation_version"
         const val EXTRA_CAPTURE_ID = "capture_id"
         const val EXTRA_OWNER_USER_ID = "owner_user_id"
     }

@@ -197,6 +197,23 @@ describe("order details on shopping-app payment candidates", () => {
     ).toEqual(details);
   });
 
+  it("requires a fresh review after the model fills in a visible candidate", async () => {
+    const { promise, resolve } = Promise.withResolvers<OrderDetailsResult>();
+    const service = createNotificationCaptureService(database.db, runtime({ extractOrderDetails: () => promise }));
+    const upload = ingestOne(service, shoppingEvent());
+    const seen = service.list("user-a", {}).items[0]!;
+    resolve(pens);
+    const receipt = await upload;
+    expect(() => service.confirmMany("user-a", {
+      items: [{ id: seen.id, version: seen.confirmationVersion }],
+    })).toThrow(/selected candidate changed/i);
+    expect(database.db.select().from(transactions).all()).toHaveLength(0);
+    expect(receipt).toMatchObject({ confirmationVersion: 2 });
+    expect(service.quickConfirm("user-a", seen.id, { version: 2 })).toMatchObject({
+      capture: { categoryId: "stationery-a", fieldOrigins: { categoryId: "ai_suggestion" } },
+    });
+  });
+
   it("stores none of the uploaded page text", async () => {
     const service = createNotificationCaptureService(
       database.db,

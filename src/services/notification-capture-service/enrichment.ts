@@ -1,5 +1,3 @@
-import { isDeepStrictEqual } from "node:util";
-
 import { and, eq } from "drizzle-orm";
 
 import type { Database } from "@/db/client";
@@ -32,7 +30,7 @@ export function createNotificationCaptureEnrichment(
   function unchangedReviewingRow(userId: string, item: StagedCapture) {
     const row = getCaptureRow(database, userId, item.captureId);
     return row?.status === "reviewing" &&
-      isDeepStrictEqual(row.normalizedData, item.facts)
+      row.confirmationVersion === item.confirmationVersion
       ? row
       : null;
   }
@@ -45,30 +43,21 @@ export function createNotificationCaptureEnrichment(
     userId: string,
     accepted: StagedCapture[],
     locale: Locale,
+    signal: AbortSignal,
   ) {
     const eligible = accepted.filter(
       (item) => item.orderContext && item.duplicateStatus !== "duplicate",
     );
     if (!eligible.length) return;
     const orderDetails = createOrderDetailsService(database, aiRuntimeFor(userId));
-    const outcomes = await Promise.all(
-      eligible.map((item) =>
-        orderDetails.extract(
-          userId,
-          {
-            platform: item.platform,
-            amountMinor: item.facts.amountMinor,
-            currency: item.facts.currency,
-            pages: item.orderContext!,
-          },
-          locale,
-        ),
-      ),
-    );
-    eligible.forEach((item, index) => {
-      const outcome = outcomes[index]!;
-      // One model call per candidate: the device waits for this response, so a
-      // candidate the model was asked about is not sent for plain categorization too.
+    await Promise.all(eligible.map(async (item) => {
+      const outcome = await orderDetails.extract(userId, {
+        platform: item.platform,
+        amountMinor: item.facts.amountMinor,
+        currency: item.facts.currency,
+        pages: item.orderContext!,
+      }, locale, signal);
+      if (signal.aborted) return;
       item.orderDetailsAttempted = outcome.attempted;
       const details = outcome.details;
       if (!details) return;
@@ -108,9 +97,10 @@ export function createNotificationCaptureEnrichment(
       const duplicate = merchantFilled
         ? deduplicate(userId, item.platform, nextFacts)
         : null;
-      database
+      const update = database
         .update(notificationCaptures)
         .set({
+          confirmationVersion: row.confirmationVersion + 1,
           normalizedData: nextFacts,
           fieldOrigins: {
             ...origins,
@@ -132,10 +122,14 @@ export function createNotificationCaptureEnrichment(
           and(
             eq(notificationCaptures.id, item.captureId),
             eq(notificationCaptures.userId, userId),
+            eq(notificationCaptures.status, "reviewing"),
+            eq(notificationCaptures.confirmationVersion, row.confirmationVersion),
           ),
         )
         .run();
-    });
+      if (update.changes) item.confirmationVersion = row.confirmationVersion + 1;
+    }));
+    if (!signal.aborted) await enrichWithAiCategories(userId, eligible, locale, signal);
   }
 
   // 通知链路的 AI 分类：本地规则只能落到兜底的候选，在接收时自动请求一次
@@ -145,6 +139,7 @@ export function createNotificationCaptureEnrichment(
     userId: string,
     accepted: StagedCapture[],
     locale: Locale,
+    signal: AbortSignal,
   ) {
     const eligible = accepted.filter(
       (item) =>
@@ -165,7 +160,9 @@ export function createNotificationCaptureEnrichment(
         description: item.facts.description,
       })),
       locale,
+      signal,
     );
+    if (signal.aborted) return;
     for (const item of eligible) {
       const suggestion = result.suggestions.get(item.captureId);
       if (
@@ -178,9 +175,10 @@ export function createNotificationCaptureEnrichment(
       const row = unchangedReviewingRow(userId, item);
       if (!row) continue;
       const nextFacts = { ...item.facts, categoryId: suggestion.categoryId };
-      database
+      const update = database
         .update(notificationCaptures)
         .set({
+          confirmationVersion: row.confirmationVersion + 1,
           normalizedData: nextFacts,
           fieldOrigins: {
             ...resolvedFieldOrigins(row),
@@ -192,11 +190,39 @@ export function createNotificationCaptureEnrichment(
           and(
             eq(notificationCaptures.id, item.captureId),
             eq(notificationCaptures.userId, userId),
+            eq(notificationCaptures.status, "reviewing"),
+            eq(notificationCaptures.confirmationVersion, row.confirmationVersion),
           ),
         )
         .run();
+      if (update.changes) item.confirmationVersion = row.confirmationVersion + 1;
     }
   }
 
-  return { enrichWithOrderDetails, enrichWithAiCategories };
+  async function enrich(userId: string, accepted: StagedCapture[], locale: Locale) {
+    if (!accepted.length) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    const timeout = setTimeout(() => controller.abort(), 80_000);
+    const deadline = new Promise<void>((resolve) => {
+      signal.addEventListener("abort", () => resolve(), { once: true });
+    });
+    const ordinary = accepted.filter((item) => !item.orderContext);
+    const tasks = [
+      enrichWithOrderDetails(userId, accepted, locale, signal).catch((error) => {
+        console.error("Notification capture order details failed", error instanceof Error ? error.name : "unknown");
+      }),
+      enrichWithAiCategories(userId, ordinary, locale, signal).catch((error) => {
+        console.error("Notification capture AI categorization failed", error instanceof Error ? error.name : "unknown");
+      }),
+    ];
+    try {
+      await Promise.race([Promise.all(tasks), deadline]);
+    } finally {
+      clearTimeout(timeout);
+      controller.abort();
+    }
+  }
+
+  return { enrich };
 }

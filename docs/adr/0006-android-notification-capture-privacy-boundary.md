@@ -17,3 +17,13 @@ Listener disconnection records a generic health error, requests Android rebindin
 Devices may retain local counts by source + parserId/version + acceptance/rejection reason, including accepted-without-merchant counts, for current and previous parser versions only. Counts contain no text, amount, merchant, summary, or evidence hash, are never uploaded/exported, and can be reset. Server field origins must explicitly be `parser`, `system_default`, `categorization_rule`, `quick_input`, `manual_edit`, or `bill_enrichment`. Unprovable historical origins migrate to `legacy_unknown`; nonempty fields must never be assumed to be user input.
 
 Deduplication algorithm v2 treats CMB debits and Alipay/WeChat payments with equal amount and currency within five minutes as possible duplicates even if merchant labels differ or are absent. Amount and time alone never authorize automatic merging. The shared review inbox paginates notifications, includes all pending screenshot jobs, and shows recently completed captures with transaction links. Batch confirmation accepts at most 20 reviewed unique candidates with explicit confirmation versions, rechecks current facts in one transaction, and rolls back the entire batch if any item changes or needs review.
+
+## 核对版本和离线重试，2026-12-19
+
+手机、Web 和通知栏用看到的 `confirmationVersion` 作为 `version` 提交编辑、单笔确认和快捷确认。缺省版本按 1 处理。已完成的请求重放原结果。待核对候选版本过期时返回 `409 CAPTURE_CHANGED`。确定重复的关联请求还携带 `linkTransactionId`。目标改变或被作废时要求重新核对。批量确认仍逐笔检查并在同一事务中提交。
+
+模型写回也推进版本。自动入账只接受本次接收过程生成的版本，人工编辑后保留待核对。快捷确认没有改动商户时沿用分类与来源，补商户时也保留人工指定的分类。自动处理结果码与入账或关联在同一事务里写入。
+
+首次接收与重试都返回当前版本和结果码。待核对回执附上当前金额和商户，通知栏显示和确认同一份事实。设备只对已接收的候选和明确来源包不匹配的拒收移除队列记录。其余拒收和缺失的回执移到队尾，随网络恢复或服务重连重试。原有 7 天和 100 条上限保持不变。上传重试不会再次执行自动入账。重新登录或手动同步会替换正在等待退避的上传任务，让新付款能够尽快上传。
+
+先部署服务端，再更新 App。旧客户端提交已变更的候选可能需要更新 App 或使用新版 Web 重新核对。

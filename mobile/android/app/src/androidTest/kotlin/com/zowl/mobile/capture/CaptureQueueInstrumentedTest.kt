@@ -72,6 +72,24 @@ class CaptureQueueInstrumentedTest {
     }
 
     @Test
+    fun turningOffOrderDetailsKeepsThePaymentWithoutItsContextAfterReenabling() {
+        preferences.orderDetailsEnabled = true
+        val event = CapturedPayment(
+            "a".repeat(64), "taobao", "com.taobao.taobao", Instant.now().toString(),
+            "taobao_payment_page_v1", 1, "b".repeat(64), 9000, 1200, null,
+            OrderContext(listOf(OrderContextPage("node", listOf("sample")))),
+        )
+        queue.enqueue(event, "owner")
+        val snapshot = queue.snapshot()!!
+        assertEquals(event, snapshot.events.single())
+        preferences.orderDetailsEnabled = false
+        preferences.orderDetailsEnabled = true
+        assertEquals(event.copy(orderContext = null), queue.peek().single())
+        assertFalse(EncryptedCaptureQueue.toApiJson(queue.peek().single()).has("orderContext"))
+        preferences.orderDetailsEnabled = false
+    }
+
+    @Test
     fun encryptedQueueEnforcesCapacityAndRetention() {
         val now = Instant.now()
         val template =

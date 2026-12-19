@@ -1,4 +1,5 @@
-import { and, eq, gte, isNull, lte, ne, sql } from "drizzle-orm";
+import { and, eq, gte, inArray, isNull, lte, ne, sql } from "drizzle-orm";
+import { unionAll } from "drizzle-orm/sqlite-core";
 
 import { db, type Database } from "@/db/client";
 import {
@@ -129,100 +130,118 @@ export function createDeduplicationService(database: Database = db) {
       }
     }
 
-    const exactFingerprint = database
-      .select({ id: transactions.id })
+    return checkFacts(userId, [{ ...input, transactionTime, fingerprint }], options.excludeTransactionId)[0]!;
+  }
+
+  type FactCheck = Omit<DeduplicationInput, "platformTransactionId"> & { fingerprint: string };
+  type Nearby = Pick<typeof transactions.$inferSelect, "id" | "source" | "merchantName" | "transactionTime">;
+
+  function checkCaptures(userId: string, inputs: Omit<DeduplicationInput, "platformTransactionId">[]) {
+    return checkFacts(userId, inputs.map((input) => ({
+      ...input,
+      transactionTime: normalizeTransactionTime(input.transactionTime),
+      fingerprint: createTransactionFingerprint(input),
+    })));
+  }
+
+  function checkFacts(userId: string, inputs: FactCheck[], excludeId?: string) {
+    if (!inputs.length) return [];
+    const active = and(
+      eq(transactions.userId, userId),
+      isNull(transactions.voidedAt),
+      excludeId ? ne(transactions.id, excludeId) : undefined,
+    );
+    const exact = database
+      .select({ id: transactions.id, fingerprint: transactions.fingerprint })
       .from(transactions)
-      .where(
-        and(
-          eq(transactions.userId, userId),
-          isNull(transactions.voidedAt),
-          options.excludeTransactionId
-            ? ne(transactions.id, options.excludeTransactionId)
-            : undefined,
-          eq(transactions.fingerprint, fingerprint),
-        ),
-      )
-      .get();
-    if (exactFingerprint) {
+      .where(and(active, inArray(transactions.fingerprint, inputs.map((item) => item.fingerprint))))
+      .orderBy(transactions.id)
+      .all();
+    const exactByFingerprint = new Map(exact.map((row) => [row.fingerprint, row.id]));
+    const queries = inputs.flatMap((input, slot) => {
+      if (exactByFingerprint.has(input.fingerprint)) return [];
+      const time = Date.parse(input.transactionTime);
+      return [database.select({
+        slot: sql<number>`${slot}`.as("slot"),
+        id: transactions.id,
+        merchantName: transactions.merchantName,
+        transactionTime: transactions.transactionTime,
+        source: transactions.source,
+      }).from(transactions).where(and(
+        active,
+        eq(transactions.type, input.type),
+        eq(transactions.amountMinor, input.amountMinor),
+        eq(transactions.currency, input.currency),
+        gte(transactions.transactionTime, new Date(time - 300_000).toISOString()),
+        lte(transactions.transactionTime, new Date(time + 300_000).toISOString()),
+      ))];
+    });
+    const nearby: Nearby[][] = inputs.map(() => []);
+    if (queries.length) {
+      const [first, second, ...rest] = queries;
+      const query = second ? unionAll(first!, second, ...rest) : first!;
+      for (const row of query.all()) nearby[row.slot]!.push(row);
+    }
+    return inputs.map((input, slot) => {
+      const match = exactByFingerprint.get(input.fingerprint);
+      if (match) {
+        return {
+          status: "duplicate" as const,
+          transactionId: match,
+          reason: "Identical source, amount, merchant, and time",
+          reasonCode: "exact_fingerprint" as const,
+          algorithmVersion: deduplicationAlgorithmVersion,
+          fingerprint: input.fingerprint,
+        };
+      }
+      return assessNearby(input, nearby[slot]!);
+    });
+  }
+
+  function assessNearby(input: FactCheck, candidates: Nearby[]) {
+    const { fingerprint } = input;
+    const normalizedMerchant = normalizeMerchantName(input.merchantName);
+    const time = Date.parse(input.transactionTime);
+    // Missing merchant data is uncertainty, not evidence of a new payment.
+    // Never merge on this heuristic: preserve the second candidate for review.
+    const possible = candidates.find((candidate) => {
+      const otherMerchant = normalizeMerchantName(candidate.merchantName);
+      if (normalizedMerchant && otherMerchant === normalizedMerchant) return true;
+      const captureSources = ["alipay", "wechat", "cmb", "taobao", "pinduoduo", "jd", "pupu", "xianyu"];
+      const near = Math.abs(new Date(candidate.transactionTime).getTime() - time) <= 30_000;
+      return near && (
+        !normalizedMerchant || !otherMerchant ||
+        (input.source !== candidate.source && captureSources.includes(input.source) &&
+          captureSources.includes(candidate.source))
+      );
+    });
+    if (possible) {
       return {
-        status: "duplicate" as const,
-        transactionId: exactFingerprint.id,
-        reason: "Identical source, amount, merchant, and time",
-        reasonCode: "exact_fingerprint" as const,
+        status: "possible_duplicate" as const,
+        transactionId: possible.id,
+        reason: normalizedMerchant && normalizeMerchantName(possible.merchantName) === normalizedMerchant
+          ? "Same amount and merchant; transaction times differ by at most 5 minutes"
+          : "Same amount within 30 seconds; merchant or payment channel differs or is missing",
+        reasonCode: normalizedMerchant && normalizeMerchantName(possible.merchantName) === normalizedMerchant
+          ? "same_amount_merchant_near_time" as const
+          : "same_amount_uncertain_merchant_near_time" as const,
         algorithmVersion: deduplicationAlgorithmVersion,
         fingerprint,
       };
     }
-
-    const normalizedMerchant = normalizeMerchantName(input.merchantName);
-    {
-      const time = new Date(transactionTime).getTime();
-      const from = new Date(time - 5 * 60_000).toISOString();
-      const to = new Date(time + 5 * 60_000).toISOString();
-      const candidates = database
-        .select({
-          id: transactions.id,
-          merchantName: transactions.merchantName,
-          transactionTime: transactions.transactionTime,
-          source: transactions.source,
-        })
-        .from(transactions)
-        .where(
-          and(
-            eq(transactions.userId, userId),
-            isNull(transactions.voidedAt),
-            options.excludeTransactionId
-              ? ne(transactions.id, options.excludeTransactionId)
-              : undefined,
-            eq(transactions.type, input.type),
-            eq(transactions.amountMinor, input.amountMinor),
-            eq(transactions.currency, input.currency),
-            gte(transactions.transactionTime, from),
-            lte(transactions.transactionTime, to),
-          ),
-        )
-        .all();
-      // Missing merchant data is uncertainty, not evidence of a new payment.
-      // Never merge on this heuristic: preserve the second candidate for review.
-      const possible = candidates.find((candidate) => {
-        const otherMerchant = normalizeMerchantName(candidate.merchantName);
-        if (normalizedMerchant && otherMerchant === normalizedMerchant) return true;
-        const captureSources = ["alipay", "wechat", "cmb", "taobao", "pinduoduo", "jd", "pupu", "xianyu"];
-        const near = Math.abs(new Date(candidate.transactionTime).getTime() - time) <= 30_000;
-        return near && (
-          !normalizedMerchant || !otherMerchant ||
-          (input.source !== candidate.source && captureSources.includes(input.source) &&
-            captureSources.includes(candidate.source))
-        );
-      });
-      if (possible) {
-        return {
-          status: "possible_duplicate" as const,
-          transactionId: possible.id,
-          reason: normalizedMerchant && normalizeMerchantName(possible.merchantName) === normalizedMerchant
-            ? "Same amount and merchant; transaction times differ by at most 5 minutes"
-            : "Same amount within 30 seconds; merchant or payment channel differs or is missing",
-          reasonCode: normalizedMerchant && normalizeMerchantName(possible.merchantName) === normalizedMerchant
-            ? "same_amount_merchant_near_time" as const
-            : "same_amount_uncertain_merchant_near_time" as const,
-          algorithmVersion: deduplicationAlgorithmVersion,
-          fingerprint,
-        };
-      }
-      const bankPaymentMatch = input.type === "expense" && candidates.find((candidate) =>
-        (input.source === "cmb" && ["alipay", "wechat"].includes(candidate.source)) ||
-        (candidate.source === "cmb" && ["alipay", "wechat"].includes(input.source)),
-      );
-      if (bankPaymentMatch) {
-        return {
-          status: "possible_duplicate" as const,
-          transactionId: bankPaymentMatch.id,
-          reason: "A bank debit and payment-app transaction have the same amount within 5 minutes; merchant labels may differ",
-          reasonCode: "bank_payment_near_time" as const,
-          algorithmVersion: deduplicationAlgorithmVersion,
-          fingerprint,
-        };
-      }
+    const bankPaymentMatch = input.type === "expense" && candidates.find((candidate) =>
+      (input.source === "cmb" && ["alipay", "wechat"].includes(candidate.source)) ||
+      (candidate.source === "cmb" && ["alipay", "wechat"].includes(input.source)),
+    );
+    if (bankPaymentMatch) {
+      return {
+        status: "possible_duplicate" as const,
+        transactionId: bankPaymentMatch.id,
+        reason: "A bank debit and payment-app transaction have the same amount within 5 minutes; merchant labels may differ",
+        reasonCode: "bank_payment_near_time" as const,
+        algorithmVersion: deduplicationAlgorithmVersion,
+        fingerprint,
+      };
     }
 
     return {
@@ -235,7 +254,7 @@ export function createDeduplicationService(database: Database = db) {
     };
   }
 
-  return { check };
+  return { check, checkCaptures };
 }
 
 export const deduplicationService = createDeduplicationService();

@@ -30,18 +30,13 @@ export default async function HomePage() {
     locale,
   );
   // Screenshot jobs and import batches still awaiting review (not yet posted).
-  const reviewingBatches = importService
-    .listBatches(user.id)
-    .filter((batch) => batch.status === "reviewing")
-    .map((batch) => ({ id: batch.id, count: batch.totalCount }));
+  const reviewingBatches = importService.pendingBatches(user.id);
   const reviewingJobs = screenshotRecognitionService
     .pendingJobs(user.id)
     .filter((job) => job.status === "reviewing")
     .map((job) => ({ id: job.id, count: job.totalCount }));
   // Payment notifications captured on the phone and awaiting confirmation.
-  const notificationCount = notificationCaptureService.list(user.id, {
-    limit: 1,
-  }).pendingCount;
+  const notificationCount = notificationCaptureService.pendingCount(user.id);
   // Recent entries seed merchant templates in quick entry.
   const recentTransactions = transactionService.list(user.id, 20);
   const model = buildHomeModel({

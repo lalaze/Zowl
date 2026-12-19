@@ -323,6 +323,7 @@ export class OpenAiCompatibleCategorizationProvider
 
   async classifyBatch(
     rawInput: AiCategoryBatchInput,
+    signal?: AbortSignal,
   ): Promise<AiCategoryResult[]> {
     const input = sanitizeAiCategoryBatchInput(rawInput);
     return this.chatJson(
@@ -334,6 +335,8 @@ export class OpenAiCompatibleCategorizationProvider
         refusal: "AI categorization service refused this batch",
       },
       (content) => parseAiCategoryResults(content, input),
+      this.timeoutMs,
+      signal,
     );
   }
 
@@ -343,6 +346,7 @@ export class OpenAiCompatibleCategorizationProvider
    */
   async extractOrderDetails(
     rawInput: OrderDetailsInput,
+    signal?: AbortSignal,
   ): Promise<OrderDetailsResult> {
     const input = sanitizeOrderDetailsInput(rawInput);
     return this.chatJson(
@@ -371,6 +375,7 @@ export class OpenAiCompatibleCategorizationProvider
       },
       (content) => parseOrderDetailsResult(content, input),
       Math.max(this.timeoutMs, ORDER_DETAILS_MIN_TIMEOUT_MS),
+      signal,
     );
   }
 
@@ -384,7 +389,8 @@ export class OpenAiCompatibleCategorizationProvider
       refusal: string;
     },
     parse: (content: unknown) => T,
-    timeoutMs = this.timeoutMs,
+    timeoutMs: number,
+    signal?: AbortSignal,
   ): Promise<T> {
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), timeoutMs);
@@ -420,7 +426,7 @@ export class OpenAiCompatibleCategorizationProvider
         method: "POST",
         headers,
         body: JSON.stringify(body),
-        signal: controller.signal,
+        signal: signal ? AbortSignal.any([controller.signal, signal]) : controller.signal,
         redirect: "manual",
       });
       if (!response.ok) {
@@ -456,7 +462,7 @@ export class OpenAiCompatibleCategorizationProvider
       }
     } catch (error) {
       if (error instanceof AiCategorizationError) throw error;
-      if (controller.signal.aborted) {
+      if (controller.signal.aborted || signal?.aborted) {
         throw new AiCategorizationError(
           "PROVIDER_TIMEOUT",
           "AI categorization service timed out",

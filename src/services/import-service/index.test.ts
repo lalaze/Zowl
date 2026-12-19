@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createDatabase } from "@/db/client";
 import {
   categories,
+  importBatches,
   importItems,
   merchantCategoryRules,
   notificationCaptures,
@@ -136,6 +137,21 @@ describe("import service", () => {
     database.sqlite.close();
     await rm(storageRoot, { recursive: true, force: true });
     delete process.env.FILE_STORAGE_ROOT;
+  });
+
+  it("keeps pending imports visible outside the recent history window", async () => {
+    const bytes = await readFile(path.resolve("src/services/import-service/fixtures/alipay.csv"));
+    const { batchId } = await service.upload("import-user", new File([bytes], "alipay.csv", { type: "text/csv" }));
+    const row = database.db.select().from(importBatches).get()!;
+    for (let i = 1; i <= 10; i++) {
+      database.db.insert(importBatches).values({
+        ...row, id: "completed-" + i, status: "completed",
+        createdAt: new Date(Date.parse(row.createdAt) + i * 1000).toISOString(),
+      }).run();
+    }
+    expect(service.listBatches("import-user").some((batch) => batch.id === batchId)).toBe(false);
+    expect(service.pendingBatches("import-user")).toEqual([{ id: batchId, count: row.totalCount }]);
+    expect(service.pendingBatches("other")).toEqual([]);
   });
 
   it("stages, confirms and then detects a repeated Alipay file", async () => {

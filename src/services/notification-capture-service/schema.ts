@@ -34,7 +34,10 @@ export const notificationCaptureBatchSchema = z.object({
   events: z.array(z.unknown()).min(1).max(20),
 });
 
+const reviewVersion = z.number().int().positive().default(1);
+
 export const notificationCaptureEditSchema = z.object({
+  version: reviewVersion,
   amountMinor: z.number().int().positive(),
   merchantName: nullableText(120),
   description: nullableText(240),
@@ -46,6 +49,8 @@ export const notificationCaptureEditSchema = z.object({
 });
 
 export const notificationCaptureConfirmSchema = z.object({
+  version: z.number().int().positive().optional(),
+  linkTransactionId: z.string().trim().min(1).max(128).optional(),
   decision: z.enum(["post", "skip"]),
   assessmentDigest: z
     .string()
@@ -56,6 +61,7 @@ export const notificationCaptureConfirmSchema = z.object({
 });
 
 export const notificationCaptureQuickConfirmSchema = z.object({
+  version: reviewVersion,
   merchantName: z.string().trim().min(1).max(120).optional(),
 });
 

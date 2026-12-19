@@ -393,6 +393,9 @@ object PaymentPageParser {
         "完成", "查看订单", "查看订单详情", "订单详情", "返回首页", "回到首页", "继续逛逛", "继续购物",
     )
     private val shoppingFailure = setOf("支付失败", "付款失败", "支付未完成", "支付已取消")
+
+    fun paymentFailed(lines: List<String>): Boolean =
+        lines.any { it.trim() in shoppingFailure }
     private val shoppingForeign = listOf("美元", "港币", "欧元", "日元", "USD", "HKD", "EUR", "JPY", "$", "€")
     // Longest first, so "实付款" is not read as "实付" followed by "款".
     private val shoppingAmountLabels = listOf("实付金额", "支付金额", "付款金额", "订单金额", "实付款", "实付")
@@ -418,7 +421,7 @@ object PaymentPageParser {
     private fun shoppingResult(lines: List<String>, partial: Boolean): ShoppingResult {
         val heading = lines.indexOfFirst(::isShoppingSuccess)
         if (heading < 0) return ShoppingResult.Rejected(PaymentNotificationRejectionReason.UNSUPPORTED_PAYMENT_PAGE)
-        if (lines.any { it in shoppingFailure }) {
+        if (paymentFailed(lines)) {
             return ShoppingResult.Rejected(PaymentNotificationRejectionReason.EXCLUDED_SEMANTICS)
         }
         val terminal = (heading + 1..lines.lastIndex).firstOrNull { lines[it] in shoppingTerminal }

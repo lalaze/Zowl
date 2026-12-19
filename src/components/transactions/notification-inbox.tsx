@@ -59,16 +59,28 @@ export function NotificationInbox({ initialPage, categories }: { initialPage: Pa
     try {
       const single = items[0]!;
       const batch = decision === "post" && items.every((item) => item.duplicateStatus === "unique");
-      await requestApi(!batch ? `/api/captures/notifications/${single.id}/confirm` : "/api/captures/notifications/confirm", {
+      const result = await requestApi<{
+        outcome?: { outcome: "posted" | "duplicate" | "skipped" };
+      }>(!batch ? `/api/captures/notifications/${single.id}/confirm` : "/api/captures/notifications/confirm", {
         method: "POST",
-        json: !batch ? { decision, assessmentDigest: single.duplicateStatus === "possible_duplicate" ? single.duplicateAssessmentDigest : undefined } : { items: items.map((item) => ({ id: item.id, version: item.confirmationVersion })) },
+        json: batch
+          ? { items: items.map((item) => ({ id: item.id, version: item.confirmationVersion })) }
+          : {
+              decision,
+              version: single.confirmationVersion,
+              linkTransactionId: decision === "post" && single.duplicateStatus === "duplicate"
+                ? single.duplicateTransactionId : undefined,
+              assessmentDigest: single.duplicateStatus === "possible_duplicate"
+                ? single.duplicateAssessmentDigest : undefined,
+            },
+        requireData: true,
         fallbackError: t("Review changed candidates individually before posting", "候选已变化，请逐条核对后再入账"),
       });
       setReview(null);
       setMessage(
-        decision === "skip"
+        result?.outcome?.outcome === "skipped"
           ? t("Skipped", "已跳过")
-          : single.duplicateStatus === "duplicate" && items.length === 1
+          : result?.outcome?.outcome === "duplicate"
             ? t("Linked to existing transaction; no new posting", "已关联到已有交易，没有新入账")
             : t("Posting confirmed", "已确认入账"),
       );
@@ -87,14 +99,20 @@ export function NotificationInbox({ initialPage, categories }: { initialPage: Pa
     try {
       await requestApi(`/api/captures/notifications/${editing.id}`, {
         method: "PATCH",
-        json: { amountMinor: decimalToMinor(String(form.get("amount")), editing.currency),
+        json: { version: editing.confirmationVersion, amountMinor: decimalToMinor(String(form.get("amount")), editing.currency),
           merchantName: form.get("merchantName") || null, categoryId: form.get("categoryId") || null,
           transactionTime: new Date(String(form.get("transactionTime"))).toISOString(),
           description: editing.description, paymentMethod: editing.paymentMethod },
         fallbackError: t("Could not update candidate", "无法更新候选"),
       });
       setEditing(null); await load();
-    } catch (error) { setError(formatError(error)); } finally { setBusy(false); }
+    } catch (error) {
+      setError(formatError(error));
+      if (error instanceof ApiRequestError && error.status === 409) {
+        setEditing(null);
+        await load().catch((refreshError) => setError(formatError(refreshError)));
+      }
+    } finally { setBusy(false); }
   }
   const categoryName = (id: string | null) =>
     categories.find((category) => category.id === id)?.name ?? t("Uncategorized", "未分类");

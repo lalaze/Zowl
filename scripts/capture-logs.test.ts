@@ -123,6 +123,20 @@ describe("capture-logs parsing and planning", () => {
 });
 
 describe("capture-logs scan", () => {
+  it("flags a reminder without a later capture", () => {
+    const dir = createTempDir();
+    writeFileSync(path.join(dir, "2026-11-17.log"), [
+      "11-17 08:00:00.000 window-state xianyu window=1 class=FpFullViewCompatDialog",
+      "11-17 08:00:15.000 payment left without a capture: reminder xianyu",
+      "11-17 09:00:15.000 payment left without a capture: reminder taobao",
+      "11-17 09:00:20.000 captured taobao parser=taobao_payment_page_v1 merchant=false",
+    ].join("\n"));
+    expect(scanMirror({ dir }).suspiciousFlows).toMatchObject([{
+      strong: true,
+      signals: [{ id: "missing-payment-reminder", count: 1 }],
+    }]);
+  });
+
   it("detects uncaptured cashier and strong payment-code-left flows while ignoring captured flows and plain browsing", () => {
     const dir = createTempDir();
     writeFileSync(
@@ -214,6 +228,32 @@ describe("capture-logs scan", () => {
       [{ id: "wechat-cashier", count: 2 }],
       [{ id: "taobao-cash-desk", count: 1 }],
     ]);
+  });
+
+  it("flags an empty WeChat window returning to Dianping only when no payment was captured", () => {
+    const dir = createTempDir();
+    writeFileSync(
+      path.join(dir, "2026-11-23.log"),
+      [
+        "11-23 08:00:00.000 window-state wechat window=20 class=FrameLayout",
+        "11-23 08:00:00.100 window-state wechat window=8 class=LauncherUI",
+        "11-23 08:00:01.000 look wechat window=20 class=unknown texts=0 partial=false",
+        "11-23 08:00:08.000 look wechat window=21 active window belongs to com.dianping.v1",
+        "11-23 08:00:08.200 look wechat window=21 active window belongs to com.dianping.v1",
+        "11-23 10:00:00.000 look wechat window=22 class=unknown texts=0 partial=false",
+        "11-23 10:00:05.000 captured wechat parser=wechat_payment_page_ocr_v1 merchant=false",
+        "11-23 10:00:06.000 look wechat window=23 active window belongs to com.dianping.v1",
+        "11-23 12:00:00.000 look wechat window=24 class=LauncherUI texts=0 partial=false",
+        "11-23 12:00:02.000 look wechat window=25 active window belongs to com.dianping.v1",
+        "11-23 14:00:00.000 look wechat window=26 class=unknown texts=0 partial=false",
+        "11-23 14:01:00.000 look wechat window=27 active window belongs to com.dianping.v1",
+      ].join("\n"),
+    );
+    const { suspiciousFlows } = scanMirror({ dir });
+    expect(suspiciousFlows.map((flow) => flow.signals)).toEqual([
+      [{ id: "wechat-dianping-return", count: 1 }],
+    ]);
+    expect(suspiciousFlows[0].strong).toBe(false);
   });
 
   it("flags Pinduoduo orders paid elsewhere or noticed as paid without a capture", () => {

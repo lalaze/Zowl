@@ -7,6 +7,7 @@ import android.os.Build
 import android.provider.Settings
 import androidx.core.app.ActivityCompat
 import androidx.core.content.FileProvider
+import androidx.work.ExistingWorkPolicy
 import com.zowl.mobile.capture.CaptureNotificationPublisher
 import com.zowl.mobile.capture.CaptureAccountLock
 import com.zowl.mobile.capture.CaptureDiagnosticsStore
@@ -153,7 +154,9 @@ class MainActivity : FlutterActivity() {
                         }
                         preferences.configureSession(apiBaseUrl, token, userId)
                     }
-                    if (preferences.enabled) NotificationCaptureWorker.enqueue(applicationContext)
+                    if (preferences.enabled) {
+                        NotificationCaptureWorker.enqueue(applicationContext, ExistingWorkPolicy.REPLACE)
+                    }
                     QuickConfirmWorker.enqueue(applicationContext)
                     result.success(captureStatus(preferences, queue, quickConfirmQueue))
                 }
@@ -175,7 +178,7 @@ class MainActivity : FlutterActivity() {
                 result.success(captureStatus(preferences, queue, quickConfirmQueue))
             }
             "flushNow" -> {
-                NotificationCaptureWorker.enqueue(applicationContext)
+                NotificationCaptureWorker.enqueue(applicationContext, ExistingWorkPolicy.REPLACE)
                 QuickConfirmWorker.enqueue(applicationContext)
                 result.success(null)
             }

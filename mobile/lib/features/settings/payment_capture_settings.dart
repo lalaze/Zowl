@@ -480,8 +480,8 @@ class _PaymentCaptureSettingsScreenState
                             ),
                             subtitle: Text(
                               tr(
-                                'Sends text from the order page (goods, shop, prices) to your server and the AI provider you configured, after removing phone numbers and address lines on the device. For Taobao, the order page is screenshotted once as the cashier opens and recognised on this device; the image is never stored or uploaded. Off by default.',
-                                '把下单页上的文字（商品、店铺、价格）在手机上去掉手机号和地址行后，发送到你的服务器和你配置的 AI 服务商，用来整理商品清单。淘宝会在收银台打开时对下单页截一次图并在本机识别，图片不保存、不上传。默认关闭。',
+                                'Sends text from the order page (goods, shop, prices) to your server and the AI provider you configured, after removing phone numbers and address lines on the device. For Taobao, the order page is screenshotted once as the cashier opens and recognised on this device; the image is never stored or uploaded. Turning this off removes order text from queued payments. Off by default.',
+                                '把下单页上的文字（商品、店铺、价格）在手机上去掉手机号和地址行后，发送到你的服务器和你配置的 AI 服务商，用来整理商品清单。淘宝会在收银台打开时对下单页截一次图并在本机识别，图片不保存、不上传。关闭后会移除待上传付款中的订单文字。默认关闭。',
                               ),
                             ),
                             value: status.orderDetailsEnabled,
@@ -781,6 +781,10 @@ class _CaptureDiagnosticsPanel extends StatelessWidget {
         'page_text_readable' => tr('Page text readable', '已读取页面文字'),
         'checkout_observed' => tr('Payment flow observed', '已看到付款流程或付款码'),
         'cashier_amount_read' => tr('Cashier amount read', '已读到收银台金额'),
+        'missing_payment_reminder' => tr(
+          'Asked to check a possible payment',
+          '已提醒核对可能漏记的付款',
+        ),
         'payment_code_reminder' => tr(
           'Asked about a payment-code payment',
           '已提醒补记付款码付款',

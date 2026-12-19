@@ -529,12 +529,16 @@ class FakeZowlRepository extends ZowlRepository {
   @override
   Future<Map<String, dynamic>> confirmNotificationCapture(
     String id, {
+    required int version,
+    String? linkTransactionId,
     required String decision,
     String? assessmentDigest,
   }) {
     notificationCaptureInputs.add({
       'id': id,
       'decision': decision,
+      'version': version,
+      'linkTransactionId': ?linkTransactionId,
       'assessmentDigest': ?assessmentDigest,
     });
     return confirmNotificationCaptureHandler?.call(
@@ -548,9 +552,14 @@ class FakeZowlRepository extends ZowlRepository {
   @override
   Future<Map<String, dynamic>> quickConfirmNotificationCapture(
     String id, {
+    required int version,
     String? merchantName,
   }) {
-    notificationCaptureInputs.add({'id': id, 'merchantName': ?merchantName});
+    notificationCaptureInputs.add({
+      'id': id,
+      'version': version,
+      'merchantName': ?merchantName,
+    });
     return quickConfirmNotificationCaptureHandler?.call(id, merchantName) ??
         Future.value({'status': 'completed'});
   }

@@ -50,6 +50,7 @@ export function createImportService(
     getNextUnresolvedError: reviewQueries.getNextUnresolvedError,
     getNextUnresolvedDuplicate: reviewQueries.getNextUnresolvedDuplicate,
     listBatches: reviewQueries.listBatches,
+    pendingBatches: reviewQueries.pendingBatches,
     updateMapping: staging.updateMapping,
     updateItem: reviewCommands.updateItem,
     setItemDecision: reviewCommands.setItemDecision,

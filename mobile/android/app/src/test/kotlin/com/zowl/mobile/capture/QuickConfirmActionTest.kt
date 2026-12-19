@@ -13,12 +13,14 @@ class QuickConfirmActionTest {
                 ownerUserId = "user-1",
                 merchantName = "  山岚咖啡  ",
                 createdAtEpochMillis = 1234L,
+                version = 2,
             )
 
         assertEquals("capture-1", action.captureId)
         assertEquals("user-1", action.ownerUserId)
         assertEquals("山岚咖啡", action.merchantName)
         assertEquals(1234L, action.createdAtEpochMillis)
+        assertEquals(2, action.version)
     }
 
     @Test

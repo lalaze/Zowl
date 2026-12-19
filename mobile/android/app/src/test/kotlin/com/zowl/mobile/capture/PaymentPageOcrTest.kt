@@ -4,9 +4,80 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class PaymentPageOcrTest {
+    @Test fun transferNeedsTheSameAmountOnTheEntryAndTheCleanSuccessFrame() {
+        var now = 0L
+        val flow = WechatPaymentFlow { now }
+        flow.onScreen(10, "com.tencent.mm.plugin.remittance.ui.RemittanceUI")
+        flow.parse(10, "转账\n￥12")
+        flow.onScreen(12, paymentCode)
+        val result = "支付成功\n待甲确认收款\n图标12.00\n完成"
+        assertNull(flow.parse(12, result).amount)
+        flow.onProtected(12)
+        assertNull(flow.parse(12, "转账\n支付成功\n￥12.00\n图标12.00").amount)
+        assertNull(flow.parse(12, result.replace("12.00", "13.00")).amount)
+        assertNull(flow.parse(12, "$result\n图标1.00").amount)
+        assertNull(flow.parse(12, result.replace("支付成功", "支付失败")).amount)
+        assertNull(flow.parse(12, "$result\n交易详情").amount)
+        assertNull(flow.parse(13, result).amount)
+        val fields = flow.parse(12, result)
+        assertEquals("12.00", fields.amount)
+        assertEquals("甲", fields.merchant)
+        assertNull(fields.warning)
+        now += 6_000
+        assertNull(flow.parse(12, result).amount)
+    }
+
+    @Test fun editedOrUnrelatedTransferCannotSupplyAnEarlierAmount() {
+        val flow = WechatPaymentFlow { 0L }
+        flow.onScreen(10, "com.tencent.mm.plugin.remittance.ui.RemittanceUI")
+        flow.parse(10, "转账\n￥12")
+        flow.parse(10, "转账\n￥13")
+        flow.onScreen(12, paymentCode)
+        flow.onProtected(12)
+        assertNull(flow.parse(12, "支付成功\n图标12.00").amount)
+        flow.onScreen(14, launcher)
+        assertNull(flow.parse(12, "支付成功\n图标13.00").amount)
+    }
+
     private fun candidate(text: String, windowId: Int = 7, generation: Int = 0, boot: Int = 3) =
         PaymentPageOcrFacts.candidate(PaymentOcrText.parse(text), text, "wechat", "com.tencent.mm",
             "install-1", boot, windowId, generation, 1_800_000_000_000)
+
+    @Test fun onlyARecentReturnToTheSameLiteWindowCanConfirmAChatCollection() {
+        var now = 0L
+        val windows = WechatPaymentFlow { now }
+        windows.onScreen(10, liteResult)
+        now += 3_000
+        windows.onScreen(12, paymentCode)
+        windows.onProtected(12)
+        assertFalse(windows.isCollectionReturn(10))
+        now += 500
+        windows.onScreen(10, liteResult)
+        val page = "甲发起的群收款\n每份金额￥12.00\n已支付￥12.00\n1人已支付\n乙\n待支付￥12.00"
+        assertEquals("12.00", windows.parse(10, page).amount)
+        assertTrue(windows.isCollectionReturn(10))
+        assertFalse(windows.isCollectionReturn(12))
+        now += 6_000
+        assertFalse(windows.isCollectionReturn(10))
+        assertNull(windows.parse(10, page).amount)
+    }
+
+    @Test fun anotherWindowAnUnprotectedPageOrAPriorCaptureCannotConfirmACollection() {
+        fun flow(protectedId: Int, captured: Boolean = false, interrupt: Boolean = false, result: Int = 10): Boolean {
+            val windows = WechatPaymentFlow { 0L }
+            windows.onScreen(10, liteResult)
+            windows.onScreen(12, paymentCode)
+            windows.onProtected(protectedId)
+            if (captured) windows.clear()
+            if (interrupt) windows.onScreen(13, launcher)
+            windows.onScreen(result, liteResult)
+            return windows.isCollectionReturn(result)
+        }
+        assertFalse(flow(99))
+        assertFalse(flow(12, captured = true))
+        assertFalse(flow(12, interrupt = true))
+        assertFalse(flow(12, result = 15))
+    }
 
     @Test fun pendingTransferPageBecomesAnExpenseToThePayeeUnderTheOcrIdentity() {
         val payment = candidate("O 支付成功\n待某某（昵称）确认收款\n¥1.00")!!
@@ -66,6 +137,23 @@ class PaymentPageOcrTest {
         assertTrue(sessions.isCaptured(9))
         sessions.onOtherPage(9)
         assertFalse(sessions.isCaptured(9))
+    }
+
+    @Test fun aBriefWechatLiteReturnHasTimeForASecondReadAfterAnUnsettledFrame() {
+        var time = 0L
+        val sessions = PaymentPageOcrSessions { time }
+        sessions.began(8, wechatLite = true)
+        sessions.onOtherPage(8)
+        assertTrue(sessions.delayBeforeAttempt(8) in 334L..380L)
+        time += 380
+        assertEquals(0L, sessions.delayBeforeAttempt(8))
+        sessions.began(8, wechatLite = true)
+        assertEquals(PaymentPageOcrSessions.FAST_INTERVAL, sessions.delayBeforeAttempt(8))
+        sessions.onSuccessPage(8, 100)
+        assertFalse(sessions.shouldChain(8))
+        sessions.began(9, wechatLite = true)
+        sessions.onSuccessPage(9, 100)
+        assertEquals(PaymentPageOcrSessions.CONSUMED_INTERVAL, sessions.delayBeforeAttempt(9))
     }
 
     @Test fun attemptsArePacedBackOffAndStopChainingOnceCapturedOrStale() {
@@ -494,6 +582,35 @@ class PaymentPageOcrTest {
         // It is not screenshotted itself.
         assertFalse(PaymentPageOcrGate.allows("taobao", "com.taobao.tao.alipay.cashdesk.CashDeskActivity"))
         assertFalse(PaymentPageOcrGate.allows("pinduoduo", pinduoduoPay))
+    }
+
+    @Test fun dianpingCashierLinksOnlyTheNewWechatWindowAcrossAStaleLauncherEvent() {
+        var now = 0L
+        val windows = WechatLiteWindows { now }
+        val desk = "com.meituan.android.hybridcashier.HybridCashierActivity"
+        val dianping = "com.dianping.v1"
+        assertNull(PaymentPageParser.platform(dianping))
+        windows.onExternalWindow(dianping, desk, -1)
+        windows.onExternalWindow("other.app", desk, 10)
+        windows.onExternalWindow(dianping, "com.meituan.android.mrn.container.MRNBaseActivity", 11)
+        windows.onUnidentified(12)
+        assertFalse(windows.isPaymentWindow(12))
+
+        windows.onExternalWindow(dianping, desk, 20)
+        now += 2_000
+        windows.onUnidentified(25)
+        windows.onWindowState(7, launcher)
+        assertTrue(windows.isPaymentWindow(25))
+        assertFalse(windows.isPaymentWindow(7))
+        now += 3_000
+        windows.onUnidentified(25)
+        assertTrue(windows.isPaymentWindow(25))
+
+        now += 5_000
+        windows.onExternalWindow(dianping, "com.dianping.v1.wxapi.WXPayEntryActivity", 26)
+        windows.onExternalWindow(dianping, desk, 20)
+        windows.onUnidentified(27)
+        assertFalse(windows.isPaymentWindow(27))
     }
 
     @Test fun aPinduoduoOrderPaidInWechatIsReadInWechatsCashier() {

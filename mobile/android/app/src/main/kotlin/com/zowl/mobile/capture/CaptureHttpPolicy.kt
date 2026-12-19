@@ -1,5 +1,24 @@
 package com.zowl.mobile.capture
 
+enum class CaptureReceipt {
+    ACKNOWLEDGED, RETRY, REJECTED;
+
+    companion object {
+        fun from(status: String, code: String?): CaptureReceipt = when (status) {
+            "accepted", "already_accepted" -> ACKNOWLEDGED
+            "rejected" -> if (code == "SOURCE_PACKAGE_MISMATCH") REJECTED else RETRY
+            else -> RETRY
+        }
+
+        fun showAutomatic(status: String, resultCode: String?): Boolean =
+            when (resultCode) {
+                "AUTO_POSTED", "AUTO_SKIPPED_DUPLICATE" -> status == "accepted" || status == "already_accepted"
+                null -> status == "accepted"
+                else -> false
+            }
+    }
+}
+
 enum class CaptureUploadDisposition {
     ACCEPT_RESPONSE,
     UNAUTHORIZED,
