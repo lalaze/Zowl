@@ -65,33 +65,116 @@ void main() {
     expect(find.text('Open Zowl'), findsOneWidget);
   });
 
+  Future<void> submit(WidgetTester tester) async {
+    await tester.ensureVisible(find.text('Open Zowl'));
+    await tester.tap(find.text('Open Zowl'));
+    await tester.pumpAndSettle();
+  }
+
+  void expectFieldErrors(WidgetTester tester, bool expected) {
+    final fields = tester.widgetList<InputDecorator>(
+      find.byType(InputDecorator),
+    );
+    expect(fields, hasLength(2));
+    for (final field in fields) {
+      expect(
+        field.decoration.error != null || field.decoration.errorText != null,
+        expected,
+      );
+    }
+  }
+
+  const credentials = ApiException(
+    statusCode: 401,
+    code: 'INVALID_CREDENTIALS',
+    message: 'Unauthorized',
+  );
+  const network = ApiException(
+    statusCode: 0,
+    code: 'NETWORK_ERROR',
+    message: 'Offline',
+  );
+
   testWidgets(
-    'login renders API and unexpected failures without losing the form',
+    'a retry distinguishes rejected credentials from a network failure',
     (tester) async {
       final harness = await MobileTestHarness.create(token: null);
-      harness.repository.loginHandler = (_, _) async =>
-          throw const ApiException(
-            statusCode: 401,
-            code: 'INVALID_CREDENTIALS',
-            message: 'Incorrect email or password',
-          );
+      harness.repository.loginHandler = (_, _) async => throw network;
       await tester.pumpWidget(harness.screen(const LoginScreen()));
-
-      await tester.ensureVisible(find.text('Open Zowl'));
-      await tester.tap(find.text('Open Zowl'));
-      await tester.pumpAndSettle();
+      await submit(tester);
+      expect(find.text("Can't reach the server"), findsOneWidget);
       expect(
-        find.text('Incorrect email or password. Check both and try again'),
+        find.text(
+          "Your password wasn't checked. Check your connection and try again",
+        ),
         findsOneWidget,
       );
+      expect(find.byIcon(Icons.wifi_off_rounded), findsOneWidget);
+      expectFieldErrors(tester, false);
 
-      harness.repository.loginHandler = (_, _) async =>
-          throw StateError('offline');
-      await tester.ensureVisible(find.text('Open Zowl'));
-      await tester.tap(find.text('Open Zowl'));
-      await tester.pumpAndSettle();
-      expect(find.text('Login failed. Try again later'), findsOneWidget);
-      expect(find.byType(TextFormField), findsNWidgets(2));
+      harness.repository.loginHandler = (_, _) async => throw credentials;
+      for (final field in ['Email', 'Password']) {
+        await submit(tester);
+        expect(find.text("Can't reach the server"), findsNothing);
+        expect(find.text('Incorrect email or password'), findsOneWidget);
+        expect(
+          find.text('Reached the server. Check your email and password'),
+          findsOneWidget,
+        );
+        expectFieldErrors(tester, true);
+        await tester.enterText(
+          _field(field),
+          field == 'Email' ? 'new@example.com' : 'new-password',
+        );
+        await tester.pumpAndSettle();
+        expectFieldErrors(tester, false);
+      }
     },
   );
+
+  testWidgets('an identical failure reappears after retrying', (tester) async {
+    final harness = await MobileTestHarness.create(token: null);
+    harness.repository.loginHandler = (_, _) async => throw network;
+    await tester.pumpWidget(harness.screen(const LoginScreen()));
+    await submit(tester);
+    final title = find.text("Can't reach the server");
+    expect(title, findsOneWidget);
+
+    final retry = Completer<TokenSession>();
+    harness.repository.loginHandler = (_, _) => retry.future;
+    await tester.ensureVisible(find.text('Open Zowl'));
+    await tester.tap(find.text('Open Zowl'));
+    await tester.pump();
+    expect(title, findsNothing);
+    retry.completeError(network);
+    await tester.pumpAndSettle();
+    expect(title, findsOneWidget);
+  });
+
+  testWidgets('other API failures preserve the server message', (tester) async {
+    final harness = await MobileTestHarness.create(token: null);
+    harness.repository.loginHandler = (_, _) async => throw const ApiException(
+      statusCode: 429,
+      code: 'RATE_LIMITED',
+      message: 'Too many attempts',
+    );
+    await tester.pumpWidget(harness.screen(const LoginScreen()));
+    await submit(tester);
+    expect(find.text('Sign-in failed'), findsOneWidget);
+    expect(find.text('Too many attempts'), findsOneWidget);
+    expectFieldErrors(tester, false);
+  });
+
+  testWidgets('unexpected failures keep the form and show a generic message', (
+    tester,
+  ) async {
+    final harness = await MobileTestHarness.create(token: null);
+    harness.repository.loginHandler = (_, _) async =>
+        throw StateError('unexpected');
+    await tester.pumpWidget(harness.screen(const LoginScreen()));
+    await submit(tester);
+    expect(find.text('Sign-in failed'), findsOneWidget);
+    expect(find.text('Try again later'), findsOneWidget);
+    expectFieldErrors(tester, false);
+  });
 }
