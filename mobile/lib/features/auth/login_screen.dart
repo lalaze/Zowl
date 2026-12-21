@@ -87,6 +87,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   }
 
   Future<void> _submit() async {
+    // The keyboard's done action reaches here even while the button is off.
+    if (_submitting) return;
     // A field emptied during the last attempt must show its validator text,
     // and InputDecoration allows only one of `error` and `errorText`.
     if (_flagCredentials) setState(() => _flagCredentials = false);
