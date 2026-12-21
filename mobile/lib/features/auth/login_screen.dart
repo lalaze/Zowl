@@ -87,11 +87,13 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   }
 
   Future<void> _submit() async {
+    // A field emptied during the last attempt must show its validator text,
+    // and InputDecoration allows only one of `error` and `errorText`.
+    if (_flagCredentials) setState(() => _flagCredentials = false);
     if (!_formKey.currentState!.validate()) return;
     setState(() {
       _submitting = true;
       _failure = null;
-      _flagCredentials = false;
     });
     try {
       await ref

@@ -151,6 +151,29 @@ void main() {
     expect(title, findsOneWidget);
   });
 
+  testWidgets(
+    'a field emptied while signing in shows its own validation message',
+    (tester) async {
+      final harness = await MobileTestHarness.create(token: null);
+      final pending = Completer<TokenSession>();
+      harness.repository.loginHandler = (_, _) => pending.future;
+      await tester.pumpWidget(harness.screen(const LoginScreen()));
+      await tester.ensureVisible(find.text('Open Zowl'));
+      await tester.tap(find.text('Open Zowl'));
+      await tester.pump();
+
+      await tester.enterText(_field('Password'), '');
+      pending.completeError(credentials);
+      await tester.pumpAndSettle();
+      expect(find.text('Incorrect email or password'), findsOneWidget);
+
+      await submit(tester);
+      expect(tester.takeException(), isNull);
+      expect(find.text('Enter your password'), findsOneWidget);
+      expect(harness.repository.loginCalls, 1);
+    },
+  );
+
   testWidgets('other API failures preserve the server message', (tester) async {
     final harness = await MobileTestHarness.create(token: null);
     harness.repository.loginHandler = (_, _) async => throw const ApiException(
