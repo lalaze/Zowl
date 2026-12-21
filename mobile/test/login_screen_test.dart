@@ -174,6 +174,28 @@ void main() {
     },
   );
 
+  testWidgets('the keyboard cannot submit again while signing in', (
+    tester,
+  ) async {
+    final harness = await MobileTestHarness.create(token: null);
+    final pending = Completer<TokenSession>();
+    harness.repository.loginHandler = (_, _) => pending.future;
+    await tester.pumpWidget(harness.screen(const LoginScreen()));
+    await tester.ensureVisible(find.text('Open Zowl'));
+    await tester.tap(find.text('Open Zowl'));
+    await tester.pump();
+
+    await tester.enterText(_field('Password'), '');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pump();
+    pending.completeError(credentials);
+    await tester.pumpAndSettle();
+
+    expect(tester.takeException(), isNull);
+    expect(harness.repository.loginCalls, 1);
+    expect(find.text('Incorrect email or password'), findsOneWidget);
+  });
+
   testWidgets('other API failures preserve the server message', (tester) async {
     final harness = await MobileTestHarness.create(token: null);
     harness.repository.loginHandler = (_, _) async => throw const ApiException(
