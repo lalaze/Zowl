@@ -140,18 +140,19 @@ extension _TransactionFormPickers on _TransactionFormScreenState {
                             ),
                           ),
                         ),
-                        SizedBox.square(
-                          dimension: 20,
-                          child: Checkbox(
-                            value: _postAnother,
-                            visualDensity: VisualDensity.compact,
-                            materialTapTargetSize:
-                                MaterialTapTargetSize.shrinkWrap,
-                            onChanged: _saving
-                                ? null
-                                : (value) => _update(
-                                    () => _postAnother = value ?? false,
-                                  ),
+                        SizedBox(
+                          height: 26,
+                          child: FittedBox(
+                            child: Switch(
+                              value: _postAnother,
+                              materialTapTargetSize:
+                                  MaterialTapTargetSize.shrinkWrap,
+                              padding: EdgeInsets.zero,
+                              onChanged: _saving
+                                  ? null
+                                  : (value) =>
+                                        _update(() => _postAnother = value),
+                            ),
                           ),
                         ),
                       ],

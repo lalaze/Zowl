@@ -199,7 +199,7 @@ class ZeTokens extends ThemeExtension<ZeTokens> {
       raised: paper.raised,
       ink: dark ? const Color(0xfff3efe7) : const Color(0xff1e2230),
       sub: dark ? const Color(0xffa7a8b2) : const Color(0xff6b665f),
-      faint: dark ? const Color(0xff6f7280) : const Color(0xffa39d92),
+      faint: dark ? const Color(0xff8b8e9c) : const Color(0xff8c857a),
       line: paper.line,
       track: paper.track,
       bar: paper.bar,
@@ -486,7 +486,7 @@ ThemeData buildTheme(
       fontWeight: FontWeight.w600,
     ),
     labelSmall: text.labelSmall?.copyWith(
-      fontSize: 11,
+      fontSize: 11.5,
       color: t.faint,
       fontWeight: FontWeight.w600,
     ),

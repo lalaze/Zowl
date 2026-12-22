@@ -633,19 +633,44 @@ class _Highlight extends StatelessWidget {
             color: t.well,
             borderRadius: BorderRadius.circular(20),
           ),
-          child: Text(
-            message,
+          child: Text.rich(
+            TextSpan(
+              children: [
+                for (final (text, strong) in _emphasised(message))
+                  TextSpan(
+                    text: text,
+                    style: strong
+                        ? TextStyle(color: t.ink, fontWeight: FontWeight.w800)
+                        : null,
+                  ),
+              ],
+            ),
             style: TextStyle(
-              color: t.ink,
+              color: t.sub,
               fontSize: 14,
-              height: 1.4,
-              fontWeight: FontWeight.w700,
+              height: 1.5,
+              fontWeight: FontWeight.w600,
+              fontFeatures: tabularFigures,
             ),
           ),
         ),
       ),
     );
   }
+}
+
+/// Splits [message] into plain words and the figures and names worth a glance.
+Iterable<(String, bool)> _emphasised(String message) sync* {
+  final figures = RegExp(
+    r'「[^」]*」|\d+月\d+日|[¥$€£]\s?[\d,]+(?:\.\d+)?|\d+(?:\.\d+)?%',
+  );
+  var at = 0;
+  for (final match in figures.allMatches(message)) {
+    if (match.start > at) yield (message.substring(at, match.start), false);
+    yield (match[0]!, true);
+    at = match.end;
+  }
+  if (at < message.length) yield (message.substring(at), false);
 }
 
 class _UpBubbleTail extends CustomPainter {

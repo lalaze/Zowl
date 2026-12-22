@@ -103,7 +103,7 @@ extension _TransactionListView on _TransactionListScreenState {
                 child: ColoredBox(
                   color: t.canvas,
                   child: Padding(
-                    padding: const EdgeInsets.fromLTRB(24, 8, 24, 8),
+                    padding: const EdgeInsets.fromLTRB(24, 14, 24, 8),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       spacing: 8,

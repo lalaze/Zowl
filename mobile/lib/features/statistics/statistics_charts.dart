@@ -237,15 +237,12 @@ class _CategoryBreakdown extends StatelessWidget {
         (head[index].sharePercent / 100, visuals[index].color),
       if (otherShare > 0) (otherShare / 100, t.faint),
     ];
-    final maxShare = ranked.first.sharePercent == 0
-        ? 1.0
-        : ranked.first.sharePercent;
     return Column(
       children: [
         Row(
           children: [
             SizedBox.square(
-              dimension: 128,
+              dimension: 136,
               child: CustomPaint(
                 painter: _DonutPainter(slices),
                 child: Center(
@@ -254,14 +251,16 @@ class _CategoryBreakdown extends StatelessWidget {
                     children: [
                       Text(
                         '${ranked.length}',
-                        style: Theme.of(context).textTheme.headlineSmall,
+                        style: Theme.of(
+                          context,
+                        ).textTheme.headlineMedium?.copyWith(height: 1.1),
                       ),
                       Text(
                         tr(
                           ranked.length == 1 ? 'category' : 'categories',
                           '个分类',
                         ),
-                        style: Theme.of(context).textTheme.labelSmall,
+                        style: Theme.of(context).textTheme.labelMedium,
                       ),
                     ],
                   ),
@@ -296,7 +295,6 @@ class _CategoryBreakdown extends StatelessWidget {
             title: ranked[index].name ?? tr('Uncategorized', '未分类'),
             item: ranked[index],
             currency: currency,
-            maxShare: maxShare,
             onTap: onSelect == null ? null : () => onSelect!(ranked[index]),
           ),
       ],
@@ -304,14 +302,13 @@ class _CategoryBreakdown extends StatelessWidget {
   }
 }
 
-/// One part of the month's spending, its bar drawn against the largest part.
+/// One part of the month's spending, its bar drawn against the whole.
 class _ShareRow extends StatelessWidget {
   const _ShareRow({
     required this.visual,
     required this.title,
     required this.item,
     required this.currency,
-    required this.maxShare,
     this.onTap,
   });
 
@@ -319,7 +316,6 @@ class _ShareRow extends StatelessWidget {
   final String title;
   final DistributionItem item;
   final String currency;
-  final double maxShare;
   final VoidCallback? onTap;
 
   @override
@@ -343,6 +339,7 @@ class _ShareRow extends StatelessWidget {
                     spacing: 8,
                     children: [
                       Expanded(
+                        flex: 3,
                         child: Text(
                           title,
                           maxLines: 1,
@@ -350,9 +347,11 @@ class _ShareRow extends StatelessWidget {
                           style: theme.titleMedium?.copyWith(fontSize: 15),
                         ),
                       ),
-                      Flexible(
+                      Expanded(
+                        flex: 2,
                         child: FittedBox(
                           fit: BoxFit.scaleDown,
+                          alignment: Alignment.centerRight,
                           child: Text(
                             formatMoneyWithSymbol(item.amountMinor, currency),
                             style: TextStyle(
@@ -368,7 +367,7 @@ class _ShareRow extends StatelessWidget {
                   ),
                   const SizedBox(height: 7),
                   ZeProgress(
-                    value: item.sharePercent / maxShare,
+                    value: item.sharePercent / 100,
                     color: visual.color,
                     height: 6,
                   ),
@@ -388,7 +387,21 @@ class _ShareRow extends StatelessWidget {
                             '${item.transactionCount} 笔交易',
                           ),
                         ),
-                        Text('${item.sharePercent.toStringAsFixed(1)}%'),
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text('${item.sharePercent.toStringAsFixed(1)}%'),
+                            if (onTap != null)
+                              Transform.translate(
+                                offset: const Offset(4, 0),
+                                child: Icon(
+                                  Icons.chevron_right_rounded,
+                                  size: 15,
+                                  color: t.faint,
+                                ),
+                              ),
+                          ],
+                        ),
                       ],
                     ),
                   ),

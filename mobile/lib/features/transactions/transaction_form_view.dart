@@ -212,7 +212,7 @@ extension _TransactionFormView on _TransactionFormScreenState {
                 textBaseline: TextBaseline.alphabetic,
                 children: [
                   Padding(
-                    padding: const EdgeInsets.only(right: 4),
+                    padding: const EdgeInsets.only(right: 8),
                     child: Text(
                       currencySymbol(code).trim(),
                       style: TextStyle(
@@ -228,6 +228,9 @@ extension _TransactionFormView on _TransactionFormScreenState {
                       controller: _amount,
                       focusNode: _amountFocus,
                       cursorColor: palette.foreground,
+                      cursorWidth: 2.5,
+                      cursorHeight: size * .8,
+                      cursorRadius: const Radius.circular(2),
                       keyboardType: const TextInputType.numberWithOptions(
                         decimal: true,
                       ),

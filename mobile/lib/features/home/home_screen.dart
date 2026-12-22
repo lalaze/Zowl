@@ -106,7 +106,7 @@ class HomeScreen extends ConsumerWidget {
               SliverPadding(
                 padding: EdgeInsets.fromLTRB(
                   24,
-                  8,
+                  14,
                   24,
                   MediaQuery.paddingOf(context).bottom + 24,
                 ),
@@ -151,10 +151,10 @@ class HomeScreen extends ConsumerWidget {
                             context.go('/statistics');
                           },
                         ),
-                        const SizedBox(height: 22),
+                        const SizedBox(height: 26),
                         _Recent(items: data.recentTransactions),
                         if (data.summary.incomeMinor > 0) ...[
-                          const SizedBox(height: 24),
+                          const SizedBox(height: 26),
                           _Savings(data: data),
                         ],
                       ],
@@ -210,7 +210,7 @@ class _Avatar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final t = context.ze;
+    final palette = SkyPalette.of(context);
     return Tooltip(
       message: tr('Me', '我的'),
       child: InkWell(
@@ -221,8 +221,8 @@ class _Avatar extends StatelessWidget {
           child: Center(
             child: CircleAvatar(
               radius: 19,
-              backgroundColor: t.primary,
-              child: Icon(icon, color: t.onPrimary, size: 20),
+              backgroundColor: palette.frost,
+              child: Icon(icon, color: palette.foreground, size: 20),
             ),
           ),
         ),
@@ -371,7 +371,7 @@ class _DailySpending extends StatelessWidget {
           const SizedBox(height: 12),
           ZeBars(
             values: daily,
-            height: 44,
+            height: 52,
             gap: 4,
             highlight: isCurrentMonth ? now.day - 1 : null,
             futureAfter: isCurrentMonth ? now.day - 1 : null,

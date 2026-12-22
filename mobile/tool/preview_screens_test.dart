@@ -467,7 +467,7 @@ void main() {
         router.go(route);
         await tester.pumpAndSettle();
         await capture2('${name}_$mode');
-        if (name == 'home' || name == 'insights') {
+        if (name == 'home' || name == 'insights' || name == 'activity') {
           await tester.drag(
             find.byType(Scrollable).last,
             const Offset(0, -420),

@@ -13,10 +13,6 @@ class _SourcePanel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final maxShare = items.fold<double>(
-      0,
-      (max, item) => math.max(max, item.sharePercent),
-    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -36,7 +32,6 @@ class _SourcePanel extends StatelessWidget {
             title: sourceLabel(item.source),
             item: item,
             currency: currency,
-            maxShare: maxShare == 0 ? 1 : maxShare,
             onTap: onSelect == null ? null : () => onSelect!(item),
           ),
       ],

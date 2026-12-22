@@ -376,8 +376,9 @@ class _ImportScreenState extends ConsumerState<ImportScreen> {
                           ),
                         ],
                       ),
-                      const SizedBox(height: 14),
+                      const SizedBox(height: 18),
                       const Divider(),
+                      const SizedBox(height: 6),
                       ZeGroup(
                         children: [
                           ZeNavRow(
