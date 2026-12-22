@@ -92,7 +92,7 @@ class SkyHeader extends StatelessWidget {
                 if (bubble != null && owl != null)
                   Positioned(
                     right: width - owl.dx * width / 360 + owlSize * .31,
-                    bottom: owl.dy * scale + owlSize * .24,
+                    bottom: owl.dy * scale + owlSize * .36,
                     child: bubble!,
                   ),
               ],
@@ -121,7 +121,7 @@ List<Widget> skyStripSlivers({
   const SliverToBoxAdapter(
     child: SkyHeader(
       layout: SkyLayout.strip,
-      padding: EdgeInsets.only(bottom: 66),
+      padding: EdgeInsets.only(bottom: 70),
       child: SizedBox.shrink(),
     ),
   ),

@@ -305,7 +305,7 @@ class _HillGeometry {
     final mid = from + _fall / 2;
     return path
       ..lineTo(from, top)
-      ..cubicTo(mid, top, mid, _yOf(0), foot, _yOf(0));
+      ..cubicTo(mid, top, mid, _yOf(0), foot, _yOf(0) + 12);
   }
 
   /// Where the far side of today's hill meets the meadow.
@@ -406,8 +406,8 @@ class _HillsPainter extends CustomPainter {
       _HillGeometry.sunRadius,
       palette,
     );
-    SkyPainter.paintCloud(canvas, const Offset(20, 24), .76, palette.cloud);
-    SkyPainter.paintCloud(canvas, Offset(width * .46, 6), .52, palette.cloud);
+    SkyPainter.paintCloud(canvas, const Offset(20, 24), .76, palette);
+    SkyPainter.paintCloud(canvas, Offset(width * .44, 2), .52, palette);
     canvas.save();
     canvas.clipRect(Offset.zero & size);
     final hills = this.hills;
@@ -420,7 +420,7 @@ class _HillsPainter extends CustomPainter {
         palette,
       );
       canvas.restore();
-      SkyPainter.paintPaperHill(canvas, size, paper, crest: 20);
+      SkyPainter.paintPaperHill(canvas, size, palette, paper, crest: 20);
       return;
     }
     if (hills.behind.isNotEmpty) {
@@ -497,10 +497,13 @@ class _HillsPainter extends CustomPainter {
       );
     }
 
-    // The field in front, with its furrow and three trees.
+    // Three trees, and the field over their feet with its furrow.
     final stretch = width / 360;
     double x(double value) => value * stretch;
     double up(double value) => size.height - value;
+    if (end > width * .4) {
+      SkyPainter.paintTrees(canvas, Offset(x(62), up(50)), .6, palette);
+    }
     canvas.drawPath(
       Path()
         ..moveTo(0, size.height)
@@ -519,12 +522,9 @@ class _HillsPainter extends CustomPainter {
         ..close(),
       Paint()..color = palette.furrow,
     );
-    if (end > width * .4) {
-      SkyPainter.paintTrees(canvas, Offset(x(62), up(50)), .6, palette);
-    }
     canvas.restore();
     // Signature paper hill joining the landscape to the warm page below.
-    SkyPainter.paintPaperHill(canvas, size, paper, crest: 20);
+    SkyPainter.paintPaperHill(canvas, size, palette, paper, crest: 20);
   }
 
   @override

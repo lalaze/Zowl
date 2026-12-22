@@ -43,7 +43,7 @@ class _SkyScrollScopeState extends State<SkyScrollScope> {
 
   /// Scrolling over which the bar's edge bends, and over which its hills rise.
   static const _bend = 24.0;
-  static const _rise = 44.0;
+  static const _rise = 22.0;
 
   bool _onScroll(ScrollNotification notification) {
     if (notification.depth != 0 || notification.metrics.axis != Axis.vertical) {
@@ -184,7 +184,7 @@ class _SkyBarPainter extends CustomPainter {
 
   /// The docked slope and hills, against the ones in the open landscape.
   static const _slope = .62;
-  static const _hills = .3;
+  static const _hills = .25;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -209,8 +209,8 @@ class _SkyBarPainter extends CustomPainter {
     );
     sky.paintSky(canvas, Size(size.width, size.height + 20));
     if (dock.hills > 0) {
-      canvas.translate(0, size.height + 5 + 16 * (1 - dock.hills));
-      SkyPainter.paintHills(canvas, stretch, _hills, palette);
+      canvas.translate(0, size.height + 6 + 16 * (1 - dock.hills));
+      SkyPainter.paintHills(canvas, stretch, _hills, palette, treeScale: 0);
     }
     canvas.restore();
   }

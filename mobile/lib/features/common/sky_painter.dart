@@ -32,35 +32,65 @@ class SkyPainter extends CustomPainter {
     final width = size.width;
     final stretch = width / 360;
     final scale = SkyLayout.scaleFor(width);
-    paintSky(canvas, size);
-    if (!landscape) return;
     double up(double value) => size.height - value * scale;
+    paintSky(
+      canvas,
+      size,
+      clear: landscape
+          ? Rect.fromCircle(
+              center: Offset(layout.sun.dx * stretch, up(layout.sun.dy)),
+              radius: layout.sunRadius * scale * 1.3,
+            )
+          : null,
+    );
+    if (!landscape) return;
 
     final sun = Offset(layout.sun.dx * stretch, up(layout.sun.dy));
-    paintSun(canvas, sun, layout.sunRadius * scale, palette);
+    final radius = layout.sunRadius * scale;
+    canvas.save();
+    canvas.clipRect(Rect.fromLTRB(0, -bleed, width, size.height));
+    paintSun(canvas, sun, radius, palette, halo: layout.halo);
+    canvas.restore();
     for (final (x, y, s) in layout.clouds) {
-      paintCloud(canvas, Offset(x * stretch, up(y)), s * scale, palette.cloud);
+      paintCloud(canvas, Offset(x * stretch, up(y)), s * scale, palette);
     }
 
     canvas.save();
     canvas.clipRect(Offset.zero & size);
     canvas.translate(0, up(layout.horizon));
-    paintHills(canvas, stretch, scale * layout.hillScale, palette);
+    paintHills(
+      canvas,
+      stretch,
+      scale * layout.hillScale,
+      palette,
+      treeScale: layout.treeScale,
+    );
     canvas.restore();
 
     if (paper case final paper?) {
       canvas.save();
       canvas.translate(0, up(layout.crest));
       canvas.scale(stretch, scale);
-      canvas.drawPath(
-        _paperHill(layout._hill, layout.crest + 1),
-        Paint()..color = paper,
-      );
+      _fillPaperHill(canvas, layout._hill, layout.crest + 1, palette, paper);
       canvas.restore();
+      if (layout.owl case final owl?) {
+        canvas.drawOval(
+          Rect.fromCenter(
+            center: Offset(owl.dx * stretch, up(owl.dy) + 1.5),
+            width: layout.owlSize * scale * .54,
+            height: layout.owlSize * scale * .044,
+          ),
+          Paint()..color = _shade(paper).withValues(alpha: .16),
+        );
+      }
     }
   }
 
-  void paintSky(Canvas canvas, Size size) {
+  static Color _shade(Color paper) =>
+      paper.computeLuminance() > .5 ? const Color(0xff1e2230) : Colors.black;
+
+  /// Paints the sky, with no star inside [clear].
+  void paintSky(Canvas canvas, Size size, {Rect? clear}) {
     final width = size.width;
     final rect = Rect.fromLTRB(0, -bleed, width, size.height);
     canvas.drawRect(
@@ -70,7 +100,7 @@ class SkyPainter extends CustomPainter {
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
           colors: palette.sky,
-          stops: const [0, .5, .9],
+          stops: const [0, .45, .8, 1],
         ).createShader(Rect.fromLTWH(0, -top, width, layout.skyHeight)),
     );
     final stretch = width / 360;
@@ -78,9 +108,9 @@ class SkyPainter extends CustomPainter {
     canvas.clipRect(Offset.zero & size);
     for (final (x, y, r) in _stars.take(palette.stars)) {
       final at = Offset(x * stretch, y - top);
+      if (y > layout.starFloor || (clear?.contains(at) ?? false)) continue;
       final paint = Paint()
-        ..color = (palette.moon ? palette.sun : const Color(0xfff2b36a))
-            .withValues(alpha: .85);
+        ..color = palette.sun.withValues(alpha: r > 1.3 ? .85 : .5);
       r > 2
           ? canvas.drawPath(_star(at, r * 2.4), paint)
           : canvas.drawCircle(at, r, paint);
@@ -93,12 +123,15 @@ class SkyPainter extends CustomPainter {
     (252.0, 112.0, 2.2),
     (350.0, 152.0, 1.4),
     (196.0, 238.0, 1.5),
-    (350.0, 106.0, 1.2),
-    (150.0, 254.0, 1.2),
-    (92.0, 240.0, 1.4),
-    (216.0, 266.0, 2.1),
-    (40.0, 264.0, 1.2),
+    (330.0, 104.0, 1.2),
+    (150.0, 250.0, 1.2),
+    (92.0, 236.0, 1.4),
+    (222.0, 262.0, 1.8),
     (300.0, 150.0, 1.2),
+    (276.0, 132.0, 1.0),
+    (340.0, 196.0, 1.6),
+    (178.0, 268.0, 1.0),
+    (120.0, 262.0, 1.0),
   ];
 
   static Path _star(Offset at, double r) => Path()
@@ -109,25 +142,62 @@ class SkyPainter extends CustomPainter {
     ..quadraticBezierTo(at.dx, at.dy, at.dx, at.dy - r)
     ..close();
 
+  /// The sun or moon in its two rings of light.
   static void paintSun(
     Canvas canvas,
     Offset center,
     double radius,
-    SkyPalette palette,
-  ) {
+    SkyPalette palette, {
+    (double, double) halo = const (1.25, 1.55),
+  }) {
+    for (final (reach, alpha) in [(halo.$2, .12), (halo.$1, .18)]) {
+      canvas.drawCircle(
+        center,
+        radius * reach,
+        Paint()
+          ..color = palette.halo.withValues(
+            alpha: alpha * palette.haloStrength,
+          ),
+      );
+    }
     canvas.drawCircle(center, radius, Paint()..color = palette.sun);
     if (!palette.moon) return;
-    final crater = Paint()..color = const Color(0xfff3d8a9);
-    for (final (dx, dy, r) in const [
-      (-.32, -.34, .12),
-      (.53, -.53, .08),
-      (-.53, .1, .065),
+    // A crescent of shade along the right, and craters clear of the owl.
+    canvas.save();
+    canvas.translate(center.dx, center.dy);
+    canvas.scale(radius);
+    canvas.clipPath(
+      Path()..addOval(Rect.fromCircle(center: Offset.zero, radius: 1)),
+    );
+    canvas.drawPath(
+      Path()
+        ..fillType = PathFillType.evenOdd
+        ..addRect(const Rect.fromLTRB(-1.2, -1.2, 1.2, 1.2))
+        ..addOval(
+          Rect.fromCircle(center: const Offset(-.12, -.08), radius: .98),
+        ),
+      Paint()..color = const Color(0xfff6d9a6),
+    );
+    final crater = Paint()..color = const Color(0xffefcf9a);
+    for (final (x, y, r) in const [
+      (-.2, -.74, .13),
+      (.12, -.86, .05),
+      (.62, -.5, .1),
+      (-.8, -.18, .09),
+      (-.7, -.42, .045),
+      (.78, -.12, .06),
     ]) {
-      canvas.drawCircle(center + Offset(dx, dy) * radius, r * radius, crater);
+      canvas.drawCircle(Offset(x, y), r, crater);
     }
+    canvas.restore();
   }
 
-  static void paintCloud(Canvas canvas, Offset at, double scale, Color color) {
+  static void paintCloud(
+    Canvas canvas,
+    Offset at,
+    double scale,
+    SkyPalette palette,
+  ) {
     canvas.save();
     canvas.translate(at.dx, at.dy);
     canvas.scale(scale);
@@ -142,7 +212,20 @@ class SkyPainter extends CustomPainter {
         ..lineTo(2, 11.5)
         ..quadraticBezierTo(0, 11.5, 0, 10)
         ..close(),
-      Paint()..color = color,
+      Paint()..color = palette.cloud,
+    );
+    canvas.drawPath(
+      Path()
+        ..moveTo(0, 10)
+        ..quadraticBezierTo(1, 7.5, 5, 7.5)
+        ..lineTo(34, 7.5)
+        ..quadraticBezierTo(44, 7.5, 50.4, 5)
+        ..quadraticBezierTo(51, 7.5, 51, 10)
+        ..quadraticBezierTo(51, 11.5, 49, 11.5)
+        ..lineTo(2, 11.5)
+        ..quadraticBezierTo(0, 11.5, 0, 10)
+        ..close(),
+      Paint()..color = palette.cloudShade,
     );
     canvas.restore();
   }
@@ -152,42 +235,83 @@ class SkyPainter extends CustomPainter {
     Canvas canvas,
     double stretch,
     double scale,
-    SkyPalette palette,
-  ) {
+    SkyPalette palette, {
+    double treeScale = .78,
+  }) {
     void fill(Path path, Color color) =>
         canvas.drawPath(path, Paint()..color = color);
     canvas.save();
     canvas.scale(stretch, scale);
     fill(
       Path()
-        ..moveTo(-10, 2)
-        ..cubicTo(40, -30, 92, -38, 138, -38)
+        ..moveTo(-60, 10)
+        ..cubicTo(40, -8, 110, -32, 170, -45)
+        ..cubicTo(204, -52, 236, -47, 262, -37)
+        ..cubicTo(300, -24, 336, -36, 420, -44)
+        ..lineTo(420, 90)
+        ..lineTo(-60, 90)
+        ..close(),
+      palette.haze,
+    );
+    canvas.drawPath(
+      Path()
+        ..moveTo(-60, 22)
+        ..cubicTo(10, -24, 80, -38, 138, -38)
         ..cubicTo(200, -38, 262, -18, 330, 4)
         ..lineTo(330, 90)
-        ..lineTo(-10, 90)
+        ..lineTo(-60, 90)
         ..close(),
-      palette.far,
+      // Fades into the haze lying in the valley.
+      Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [palette.far, palette.haze],
+        ).createShader(const Rect.fromLTRB(0, -30, 360, 14)),
+    );
+    fill(
+      Path()
+        ..moveTo(128, -38)
+        ..cubicTo(200, -39, 262, -18, 330, 4)
+        ..cubicTo(262, -14, 200, -34.5, 128, -38)
+        ..close(),
+      palette.farLit,
     );
     fill(
       Path()
         ..moveTo(238, 4)
         ..cubicTo(276, -26, 316, -38, 352, -36)
-        ..lineTo(372, -33)
-        ..lineTo(372, 80)
+        ..lineTo(420, -28)
+        ..lineTo(420, 80)
         ..lineTo(238, 80)
         ..close(),
       palette.ridge,
     );
+    fill(
+      Path()
+        ..moveTo(238, 4)
+        ..cubicTo(276, -26, 316, -38, 352, -36)
+        ..cubicTo(316, -35, 280, -22, 238, 4)
+        ..close(),
+      palette.farLit.withValues(alpha: .55),
+    );
     canvas.restore();
-    paintTrees(canvas, Offset(206 * stretch, scale), .78 * scale, palette);
+    if (treeScale > 0) {
+      paintTrees(
+        canvas,
+        Offset(206 * stretch, scale),
+        treeScale * scale,
+        palette,
+      );
+    }
     canvas.save();
     canvas.scale(stretch, scale);
     fill(
       Path()
         ..moveTo(96, 40)
         ..cubicTo(150, 6, 226, -6, 300, -6)
-        ..cubicTo(330, -6, 350, -3, 372, 1)
-        ..lineTo(372, 120)
+        ..cubicTo(330, -6, 350, -3, 420, 7)
+        ..lineTo(420, 120)
         ..lineTo(96, 120)
         ..close(),
       palette.field,
@@ -195,8 +319,8 @@ class SkyPainter extends CustomPainter {
     fill(
       Path()
         ..moveTo(140, 62)
-        ..cubicTo(200, 14, 276, -1, 372, 1.5)
-        ..lineTo(372, 3.5)
+        ..cubicTo(200, 14, 276, -1, 420, 1)
+        ..lineTo(420, 3.5)
         ..cubicTo(286, 3, 226, 22, 160, 66)
         ..close(),
       palette.furrow,
@@ -204,46 +328,69 @@ class SkyPainter extends CustomPainter {
     fill(
       Path()
         ..moveTo(196, 90)
-        ..cubicTo(244, 34, 300, 10, 372, 5)
-        ..lineTo(372, 8)
+        ..cubicTo(244, 34, 300, 10, 420, 3)
+        ..lineTo(420, 6)
         ..cubicTo(312, 16, 262, 44, 220, 92)
         ..close(),
       palette.furrow,
     );
     fill(
       Path()
-        ..moveTo(-10, 18)
-        ..cubicTo(30, 0, 64, -5, 96, -3)
+        ..moveTo(-60, 40)
+        ..cubicTo(10, 2, 64, -5, 96, -3)
         ..cubicTo(160, 1, 210, 40, 262, 86)
         ..lineTo(262, 120)
-        ..lineTo(-10, 120)
+        ..lineTo(-60, 120)
         ..close(),
       palette.near,
+    );
+    fill(
+      Path()
+        ..moveTo(60, -3.4)
+        ..cubicTo(130, -7, 186, 20, 262, 86)
+        ..cubicTo(190, 30, 132, 2, 60, -3.4)
+        ..close(),
+      palette.nearLit,
     );
     canvas.restore();
   }
 
+  /// Three trees rooted just below [at], for the ground to be painted over
+  /// their feet. The sun stands to their right.
   static void paintTrees(
     Canvas canvas,
     Offset at,
     double scale,
     SkyPalette palette,
   ) {
+    void fill(Path path, Color color) =>
+        canvas.drawPath(path, Paint()..color = color);
     canvas.save();
     canvas.translate(at.dx, at.dy);
     canvas.scale(scale);
     final trunk = Paint()
       ..color = palette.cypress
       ..strokeWidth = 3.6;
-    canvas.drawLine(const Offset(-21, 2), const Offset(-21, -24), trunk);
-    canvas.drawLine(const Offset(0, 2), const Offset(0, -24), trunk);
-    canvas.drawLine(const Offset(18, 2), const Offset(18, -16), trunk);
+    canvas.drawLine(const Offset(-21, 14), const Offset(-21, -24), trunk);
+    canvas.drawLine(const Offset(0, 12), const Offset(0, -24), trunk);
+    canvas.drawLine(const Offset(18, 10), const Offset(18, -16), trunk);
     canvas.drawCircle(
       const Offset(-21, -27),
       14.5,
       Paint()..color = palette.roundTree,
     );
-    canvas.drawPath(
+    fill(
+      Path()
+        ..moveTo(-15, -40.2)
+        ..arcToPoint(
+          const Offset(-15, -13.8),
+          radius: const Radius.circular(14.5),
+        )
+        ..quadraticBezierTo(-17, -27, -15, -40.2)
+        ..close(),
+      palette.roundTreeLit,
+    );
+    fill(
       Path()
         ..moveTo(0, -52)
         ..cubicTo(5, -44, 8.2, -33, 8.2, -25)
@@ -251,14 +398,74 @@ class SkyPainter extends CustomPainter {
         ..cubicTo(-4.5, -14, -8.2, -17, -8.2, -25)
         ..cubicTo(-8.2, -33, -5, -44, 0, -52)
         ..close(),
-      Paint()..color = palette.cypress,
+      palette.cypress,
+    );
+    fill(
+      Path()
+        ..moveTo(0, -52)
+        ..cubicTo(5, -44, 8.2, -33, 8.2, -25)
+        ..cubicTo(8.2, -17, 4.5, -14, 0, -14)
+        ..quadraticBezierTo(4.4, -30, 0, -52)
+        ..close(),
+      palette.cypressLit,
     );
     canvas.drawCircle(
       const Offset(18, -18),
       8.8,
       Paint()..color = palette.smallTree,
     );
+    fill(
+      Path()
+        ..moveTo(21.6, -26)
+        ..arcToPoint(
+          const Offset(21.6, -10),
+          radius: const Radius.circular(8.8),
+        )
+        ..quadraticBezierTo(20.4, -18, 21.6, -26)
+        ..close(),
+      palette.smallTreeLit,
+    );
     canvas.restore();
+  }
+
+  /// Fills a paper hill whose crest is at the origin, with a grassy verge
+  /// behind its edge.
+  static void _fillPaperHill(
+    Canvas canvas,
+    _PaperHill hill,
+    double bottom,
+    SkyPalette palette,
+    Color paper,
+  ) {
+    // Short of the paper's bottom, or it would show there as a hairline.
+    canvas.drawPath(_verge(hill, bottom - 6), Paint()..color = palette.verge);
+    canvas.drawPath(_paperHill(hill, bottom), Paint()..color = paper);
+  }
+
+  /// The verge follows the paper hill, a little higher where it faces the sun.
+  static Path _verge(_PaperHill hill, double bottom) {
+    final path = Path();
+    switch (hill) {
+      case _PaperHill.slope:
+        path
+          ..moveTo(0, 20)
+          ..cubicTo(70, 23, 150, 14, 214, 0)
+          ..cubicTo(250, -8, 300, -7, 360, 14);
+      case _PaperHill.gentle:
+        path
+          ..moveTo(0, 12)
+          ..cubicTo(90, 15, 180, 8, 250, -2)
+          ..cubicTo(290, -7, 330, -3, 360, 8);
+      case _PaperHill.dome:
+        path
+          ..moveTo(0, 24)
+          ..cubicTo(80, 2, 130, -5, 190, -5)
+          ..cubicTo(262, -5, 312, 8, 360, 27);
+    }
+    return path
+      ..lineTo(360, bottom)
+      ..lineTo(0, bottom)
+      ..close();
   }
 
   /// The gentle hill's line from left to right, its crest at height [y].
@@ -299,6 +506,7 @@ class SkyPainter extends CustomPainter {
   static void paintPaperHill(
     Canvas canvas,
     Size size,
+    SkyPalette palette,
     Color paper, {
     double crest = 22,
   }) {
@@ -307,10 +515,7 @@ class SkyPainter extends CustomPainter {
     canvas.save();
     canvas.translate(0, size.height - crest * scale);
     canvas.scale(stretch, scale);
-    canvas.drawPath(
-      _paperHill(_PaperHill.gentle, crest + 2),
-      Paint()..color = paper,
-    );
+    _fillPaperHill(canvas, _PaperHill.gentle, crest + 2, palette, paper);
     canvas.restore();
   }
 

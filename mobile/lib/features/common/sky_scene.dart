@@ -7,36 +7,61 @@ class SkyPalette {
   const SkyPalette({
     required this.sky,
     required this.sun,
+    Color? halo,
+    this.haloStrength = 1,
+    required this.haze,
     required this.far,
-    required this.near,
-    required this.field,
+    required this.farLit,
     required this.ridge,
+    required this.near,
+    required this.nearLit,
+    required this.field,
     required this.furrow,
     required this.roundTree,
+    required this.roundTreeLit,
     required this.cypress,
+    required this.cypressLit,
     required this.smallTree,
+    required this.smallTreeLit,
     required this.cloud,
+    required this.cloudShade,
+    required this.verge,
     required this.foreground,
     required this.muted,
     this.stars = 0,
     this.moon = false,
-  });
+  }) : halo = halo ?? sun;
 
-  /// Top, middle and horizon.
+  /// From the top of the screen to the horizon.
   final List<Color> sky;
   final Color sun;
 
-  /// Pale hill at the back left, the hill in front of it, the sunlit field on
-  /// the right, and the ridge behind that field.
+  /// The two flat rings of light around the sun or moon.
+  final Color halo;
+  final double haloStrength;
+
+  /// Back to front: the palest hills, the wide hill at the back left, the
+  /// ridge behind the field, the hill at the front left, and the field on the
+  /// right with its furrows. The lit colours are the sides facing the sun.
+  final Color haze;
   final Color far;
-  final Color near;
-  final Color field;
+  final Color farLit;
   final Color ridge;
+  final Color near;
+  final Color nearLit;
+  final Color field;
   final Color furrow;
   final Color roundTree;
+  final Color roundTreeLit;
   final Color cypress;
+  final Color cypressLit;
   final Color smallTree;
+  final Color smallTreeLit;
   final Color cloud;
+  final Color cloudShade;
+
+  /// The grassy edge between the landscape and the paper hill.
+  final Color verge;
 
   /// Text and icons on the sky.
   final Color foreground;
@@ -68,131 +93,259 @@ class SkyPalette {
     return forTime(t.time, dark: t.dark);
   }
 
-  static SkyPalette forTime(SceneTime time, {required bool dark}) =>
-      switch (time) {
-        SceneTime.dawn => dark ? _dawnDark : _dawn,
-        SceneTime.day => dark ? _dayDark : _day,
-        SceneTime.dusk => dark ? _duskDark : _dusk,
-        // Night is dark already, so both themes share it.
-        SceneTime.night => _night,
-      };
+  static SkyPalette forTime(
+    SceneTime time, {
+    required bool dark,
+  }) => switch (time) {
+    SceneTime.dawn => dark ? _dawnDark : _dawn,
+    SceneTime.day => dark ? _dayDark : _day,
+    SceneTime.dusk => dark ? _duskDark : _dusk,
+    // Night is dark already, so both themes share it but for the paper's edge.
+    SceneTime.night => dark ? _nightDark : _night,
+  };
 
   static const _ink = Color(0xff1e2230);
 
   static const _dawn = SkyPalette(
-    sky: [Color(0xfffdc1b9), Color(0xfffbd2c2), Color(0xfffde5c9)],
+    sky: [
+      Color(0xfffdc1b9),
+      Color(0xfffbd2c2),
+      Color(0xfffde5c9),
+      Color(0xfffff0cf),
+    ],
     sun: Color(0xfffc8452),
-    far: Color(0xffd1c5cd),
-    near: Color(0xff8e9e6c),
-    field: Color(0xffb5b871),
-    ridge: Color(0xff92a27b),
-    furrow: Color(0xffe1d78c),
-    roundTree: Color(0xff8b954f),
-    cypress: Color(0xff6c795b),
-    smallTree: Color(0xffa5aa56),
-    cloud: Color(0xfffdf2de),
+    haze: Color(0xffecc9c4),
+    far: Color(0xffcdb3bd),
+    farLit: Color(0xfff3cdb4),
+    ridge: Color(0xff9aa083),
+    near: Color(0xff84966a),
+    nearLit: Color(0xffa9ad72),
+    field: Color(0xffbab773),
+    furrow: Color(0xffecd88f),
+    roundTree: Color(0xff7f8a4e),
+    roundTreeLit: Color(0xffa9a85c),
+    cypress: Color(0xff5f6d58),
+    cypressLit: Color(0xff7f8664),
+    smallTree: Color(0xff97a057),
+    smallTreeLit: Color(0xffbdb566),
+    cloud: Color(0xfffff3e2),
+    cloudShade: Color(0xfff8d9c8),
+    verge: Color(0xffe6d3a6),
     foreground: _ink,
     muted: Color(0xff594639),
   );
 
   static const _day = SkyPalette(
-    sky: [Color(0xff88ccf3), Color(0xffa0daf0), Color(0xffc4eeea)],
+    sky: [
+      Color(0xff88ccf3),
+      Color(0xffa0daf0),
+      Color(0xffc4eeea),
+      Color(0xffe6f5dc),
+    ],
     sun: Color(0xfffdc75a),
-    far: Color(0xff93d0d5),
-    near: Color(0xff6ca065),
-    field: Color(0xffadc35e),
+    halo: Color(0xfffff3b8),
+    haloStrength: 2.2,
+    haze: Color(0xffb4dfe0),
+    far: Color(0xff8fc9cf),
+    farLit: Color(0xffc3e4cf),
     ridge: Color(0xff62a079),
+    near: Color(0xff5f9862),
+    nearLit: Color(0xff86b266),
+    field: Color(0xffadc35e),
     furrow: Color(0xffdfdd78),
-    roundTree: Color(0xff779f49),
-    cypress: Color(0xff3c5e6a),
-    smallTree: Color(0xffa1ba54),
-    cloud: Color(0xfff4f6f1),
+    roundTree: Color(0xff6b9548),
+    roundTreeLit: Color(0xff94b454),
+    cypress: Color(0xff38606a),
+    cypressLit: Color(0xff4f7f78),
+    smallTree: Color(0xff93b152),
+    smallTreeLit: Color(0xffbccb63),
+    cloud: Color(0xffffffff),
+    cloudShade: Color(0xffd5ebf1),
+    verge: Color(0xffdbe3a4),
     foreground: _ink,
     muted: Color(0xff31414f),
   );
 
   static const _dusk = SkyPalette(
-    sky: [Color(0xff2a1b42), Color(0xff582b5c), Color(0xffb85a70)],
+    sky: [
+      Color(0xff2a1b42),
+      Color(0xff582b5c),
+      Color(0xffb85a70),
+      Color(0xfff0936a),
+    ],
     sun: Color(0xfff4942d),
-    far: Color(0xff75426d),
-    near: Color(0xff461d3d),
-    field: Color(0xff405c55),
-    ridge: Color(0xff572848),
-    furrow: Color(0xffd6a54c),
-    roundTree: Color(0xff596237),
-    cypress: Color(0xff34284e),
-    smallTree: Color(0xff82883e),
-    cloud: Color(0xff945574),
+    haze: Color(0xffa0506f),
+    far: Color(0xff7a3f68),
+    farLit: Color(0xffc9686a),
+    ridge: Color(0xff5c2a4c),
+    near: Color(0xff451d40),
+    nearLit: Color(0xff743452),
+    field: Color(0xff7c4152),
+    furrow: Color(0xffdd9a50),
+    roundTree: Color(0xff4c2747),
+    roundTreeLit: Color(0xff8d4750),
+    cypress: Color(0xff331c42),
+    cypressLit: Color(0xff64324f),
+    smallTree: Color(0xff5f2f4a),
+    smallTreeLit: Color(0xffa9584f),
+    cloud: Color(0xffa65c78),
+    cloudShade: Color(0xff834568),
+    verge: Color(0xffd59a83),
     foreground: Colors.white,
     muted: Color(0xfff0dfe6),
-    stars: 3,
+    stars: 5,
   );
 
   static const _night = SkyPalette(
-    sky: [Color(0xff111634), Color(0xff1b2247), Color(0xff3d4a7a)],
+    sky: [
+      Color(0xff111634),
+      Color(0xff1b2247),
+      Color(0xff3d4a7a),
+      Color(0xff5a6b9c),
+    ],
     sun: Color(0xffffe7c0),
-    far: Color(0xff4c6494),
-    near: Color(0xff153149),
-    field: Color(0xff2b4c68),
-    ridge: Color(0xff1c3750),
-    furrow: Color(0xff54779c),
-    roundTree: Color(0xff103649),
-    cypress: Color(0xff11273f),
-    smallTree: Color(0xff113a4c),
-    cloud: Color(0xff3a4a77),
+    haloStrength: .56,
+    haze: Color(0xff4b5c8e),
+    far: Color(0xff405587),
+    farLit: Color(0xff7487b3),
+    ridge: Color(0xff223c5e),
+    near: Color(0xff17304c),
+    nearLit: Color(0xff2b4b6e),
+    field: Color(0xff2b4c6b),
+    furrow: Color(0xff4f7196),
+    roundTree: Color(0xff153650),
+    roundTreeLit: Color(0xff2d5670),
+    cypress: Color(0xff10253f),
+    cypressLit: Color(0xff244463),
+    smallTree: Color(0xff1a4058),
+    smallTreeLit: Color(0xff386480),
+    cloud: Color(0xff46568a),
+    cloudShade: Color(0xff36457a),
+    verge: Color(0xff8fa0bf),
     foreground: Colors.white,
     muted: Color(0xffd5d8ee),
-    stars: 9,
+    stars: 12,
     moon: true,
   );
 
   static const _dawnDark = SkyPalette(
-    sky: [Color(0xff4f293e), Color(0xff653946), Color(0xff8d504a)],
+    sky: [
+      Color(0xff4f293e),
+      Color(0xff653946),
+      Color(0xff8d504a),
+      Color(0xffb4694f),
+    ],
     sun: Color(0xfffd725b),
-    far: Color(0xff916b83),
-    near: Color(0xff53593d),
-    field: Color(0xff6d6a41),
-    ridge: Color(0xff52563d),
-    furrow: Color(0xffad9251),
-    roundTree: Color(0xff67632c),
-    cypress: Color(0xff4d5339),
-    smallTree: Color(0xff807736),
-    cloud: Color(0xff9a6268),
+    haze: Color(0xff8c5760),
+    far: Color(0xff75485e),
+    farLit: Color(0xffb56c62),
+    ridge: Color(0xff57503f),
+    near: Color(0xff454a36),
+    nearLit: Color(0xff6a6241),
+    field: Color(0xff6d6240),
+    furrow: Color(0xffad8a51),
+    roundTree: Color(0xff4c5230),
+    roundTreeLit: Color(0xff7d7040),
+    cypress: Color(0xff383f33),
+    cypressLit: Color(0xff5e5a40),
+    smallTree: Color(0xff686238),
+    smallTreeLit: Color(0xff96824a),
+    cloud: Color(0xffa2666a),
+    cloudShade: Color(0xff81505a),
+    verge: Color(0xff332f2c),
     foreground: Colors.white,
     muted: Color(0xfff0dfd6),
   );
 
   static const _dayDark = SkyPalette(
-    sky: [Color(0xff1c364f), Color(0xff264f65), Color(0xff38777e)],
+    sky: [
+      Color(0xff1c364f),
+      Color(0xff264f65),
+      Color(0xff38777e),
+      Color(0xff5a9583),
+    ],
     sun: Color(0xfff9a71d),
-    far: Color(0xff296468),
-    near: Color(0xff1c4c31),
-    field: Color(0xff50702c),
-    ridge: Color(0xff175041),
-    furrow: Color(0xff93963c),
-    roundTree: Color(0xff315d2c),
-    cypress: Color(0xff092435),
-    smallTree: Color(0xff748833),
-    cloud: Color(0xff567c88),
+    haze: Color(0xff36737a),
+    far: Color(0xff28616a),
+    farLit: Color(0xff4c8a7c),
+    ridge: Color(0xff1c5145),
+    near: Color(0xff1b4634),
+    nearLit: Color(0xff33643a),
+    field: Color(0xff4a672f),
+    furrow: Color(0xff8b9040),
+    roundTree: Color(0xff2a5230),
+    roundTreeLit: Color(0xff55783a),
+    cypress: Color(0xff0f2d3a),
+    cypressLit: Color(0xff2a5250),
+    smallTree: Color(0xff526f34),
+    smallTreeLit: Color(0xff86953f),
+    cloud: Color(0xff5b838e),
+    cloudShade: Color(0xff426b79),
+    verge: Color(0xff22342f),
     foreground: Colors.white,
     muted: Color(0xffd6e4ec),
   );
 
   static const _duskDark = SkyPalette(
-    sky: [Color(0xff1e0e29), Color(0xff351637), Color(0xff772e4f)],
+    sky: [
+      Color(0xff1e0e29),
+      Color(0xff351637),
+      Color(0xff772e4f),
+      Color(0xffb0523f),
+    ],
     sun: Color(0xfff9a437),
-    far: Color(0xff4b2242),
-    near: Color(0xff281028),
-    field: Color(0xff183b38),
-    ridge: Color(0xff2e122b),
-    furrow: Color(0xffeca842),
-    roundTree: Color(0xff4d5e30),
-    cypress: Color(0xff221735),
-    smallTree: Color(0xff79853f),
-    cloud: Color(0xff6b3350),
+    haze: Color(0xff6b2b49),
+    far: Color(0xff4d2142),
+    farLit: Color(0xff97434c),
+    ridge: Color(0xff3a1733),
+    near: Color(0xff2d122d),
+    nearLit: Color(0xff562540),
+    field: Color(0xff532839),
+    furrow: Color(0xffb8743f),
+    roundTree: Color(0xff351a35),
+    roundTreeLit: Color(0xff6d343f),
+    cypress: Color(0xff24122f),
+    cypressLit: Color(0xff4b233d),
+    smallTree: Color(0xff472238),
+    smallTreeLit: Color(0xff854440),
+    cloud: Color(0xff743855),
+    cloudShade: Color(0xff562645),
+    verge: Color(0xff33202f),
     foreground: Colors.white,
     muted: Color(0xfff0dfe6),
-    stars: 3,
+    stars: 5,
+  );
+
+  static const _nightDark = SkyPalette(
+    sky: [
+      Color(0xff111634),
+      Color(0xff1b2247),
+      Color(0xff3d4a7a),
+      Color(0xff5a6b9c),
+    ],
+    sun: Color(0xffffe7c0),
+    haloStrength: .56,
+    haze: Color(0xff4b5c8e),
+    far: Color(0xff405587),
+    farLit: Color(0xff7487b3),
+    ridge: Color(0xff223c5e),
+    near: Color(0xff17304c),
+    nearLit: Color(0xff2b4b6e),
+    field: Color(0xff2b4c6b),
+    furrow: Color(0xff4f7196),
+    roundTree: Color(0xff153650),
+    roundTreeLit: Color(0xff2d5670),
+    cypress: Color(0xff10253f),
+    cypressLit: Color(0xff244463),
+    smallTree: Color(0xff1a4058),
+    smallTreeLit: Color(0xff386480),
+    cloud: Color(0xff46568a),
+    cloudShade: Color(0xff36457a),
+    verge: Color(0xff26324a),
+    foreground: Colors.white,
+    muted: Color(0xffd5d8ee),
+    stars: 12,
+    moon: true,
   );
 }
 
@@ -212,7 +365,10 @@ class SkyLayout {
     required _PaperHill hill,
     required this.sun,
     required this.sunRadius,
+    this.halo = const (1.25, 1.55),
+    this.starFloor = double.infinity,
     this.hillScale = 1,
+    this.treeScale = .78,
     this.owl,
     this.owlSize = 0,
     this.clouds = const [],
@@ -228,8 +384,16 @@ class SkyLayout {
   final Offset sun;
   final double sunRadius;
 
+  /// Radius of the two rings of light, against the sun's.
+  final (double, double) halo;
+
+  /// No stars below this height of the screen, where something else is drawn
+  /// over the sky.
+  final double starFloor;
+
   /// Height of the hills and trees against the full landscape's.
   final double hillScale;
+  final double treeScale;
 
   /// Where the owl's feet are.
   final Offset? owl;
@@ -246,7 +410,8 @@ class SkyLayout {
     sunRadius: 72,
     owl: Offset(274, 28),
     owlSize: 152,
-    clouds: [(22, 114, .76), (300, 196, .68)],
+    treeScale: .7,
+    clouds: [(22, 114, .76), (312, 150, .8)],
   );
 
   /// Tab pages, the entry form and the detail page.
@@ -259,7 +424,9 @@ class SkyLayout {
     sunRadius: 46,
     owl: Offset(290, 20),
     owlSize: 104,
-    clouds: [(34, 82, .55)],
+    // The outer ring just clears the bar above the shortest header.
+    halo: (1.17, 1.32),
+    clouds: [(52, 72, .8), (318, 98, .55)],
   );
 
   /// Secondary pages: a sun setting behind a strip of hills.
@@ -268,9 +435,9 @@ class SkyLayout {
     horizon: 24,
     crest: 24,
     hill: _PaperHill.gentle,
-    hillScale: .66,
-    sun: Offset(296, 42),
-    sunRadius: 19,
+    hillScale: .64,
+    sun: Offset(252, 44),
+    sunRadius: 17,
   );
 
   /// Insights: only the sky; the month's own hills stand in for the
@@ -282,6 +449,7 @@ class SkyLayout {
     hill: _PaperHill.gentle,
     sun: Offset.zero,
     sunRadius: 0,
+    starFloor: 225,
   );
 
   static const login = SkyLayout._(
@@ -293,7 +461,8 @@ class SkyLayout {
     sunRadius: 106,
     owl: Offset(180, 34),
     owlSize: 208,
-    clouds: [(26, 132, 1), (292, 240, .9)],
+    halo: (1.1, 1.19),
+    clouds: [(26, 132, 1), (290, 196, .9)],
   );
 
   /// Sizes grow a little on wide screens, positions stretch with the width.
