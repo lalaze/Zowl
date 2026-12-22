@@ -6,51 +6,104 @@ const skyBarHeight = 56.0;
 double skyBarExtent(BuildContext context) =>
     MediaQuery.paddingOf(context).top + skyBarHeight;
 
-/// Tracks whether a vertical [CustomScrollView] has scrolled past the top, so
-/// its pinned [SkyBar] can fade in a subtle bottom edge over scrolled content.
+/// How far a page's landscape has slid under its pinned [SkyBar].
+@immutable
+class _Dock {
+  const _Dock({this.edge = 0, this.hills = 0});
+
+  /// 0 at rest, where the bar runs straight on into the sky below it; 1 once
+  /// its lower edge has become the slope of the paper hill.
+  final double edge;
+
+  /// 1 once the page's own hills are gone and small ones stand in the bar.
+  final double hills;
+
+  @override
+  bool operator ==(Object other) =>
+      other is _Dock && other.edge == edge && other.hills == hills;
+
+  @override
+  int get hashCode => Object.hash(edge, hills);
+}
+
+/// Follows a vertical [CustomScrollView], so its pinned [SkyBar] can take over
+/// the landscape as the [SkyLandscape] below scrolls away.
 class SkyScrollScope extends StatefulWidget {
   const SkyScrollScope({super.key, required this.child});
 
   final Widget child;
-
-  static bool isScrolledOf(BuildContext context) =>
-      context
-          .dependOnInheritedWidgetOfExactType<_SkyScrolledInherited>()
-          ?.scrolled ??
-      false;
 
   @override
   State<SkyScrollScope> createState() => _SkyScrollScopeState();
 }
 
 class _SkyScrollScopeState extends State<SkyScrollScope> {
-  bool _scrolled = false;
+  final _dock = ValueNotifier(const _Dock());
+  final _landscape = GlobalKey();
+
+  /// Scrolling over which the bar's edge bends, and over which its hills rise.
+  static const _bend = 24.0;
+  static const _rise = 44.0;
 
   bool _onScroll(ScrollNotification notification) {
     if (notification.depth != 0 || notification.metrics.axis != Axis.vertical) {
       return false;
     }
-    final next = notification.metrics.pixels > 12;
-    if (next != _scrolled) setState(() => _scrolled = next);
+    final offset = notification.metrics.pixels;
+    final height = _landscape.currentContext?.size?.height ?? 0;
+    _dock.value = _Dock(
+      edge: (offset / _bend).clamp(0, 1),
+      hills: ((offset - height + _rise) / _rise).clamp(0, 1),
+    );
     return false;
+  }
+
+  @override
+  void dispose() {
+    _dock.dispose();
+    super.dispose();
   }
 
   @override
   Widget build(BuildContext context) =>
       NotificationListener<ScrollNotification>(
         onNotification: _onScroll,
-        child: _SkyScrolledInherited(scrolled: _scrolled, child: widget.child),
+        child: _SkyDock(
+          dock: _dock,
+          landscape: _landscape,
+          child: widget.child,
+        ),
       );
 }
 
-class _SkyScrolledInherited extends InheritedWidget {
-  const _SkyScrolledInherited({required this.scrolled, required super.child});
+class _SkyDock extends InheritedWidget {
+  const _SkyDock({
+    required this.dock,
+    required this.landscape,
+    required super.child,
+  });
 
-  final bool scrolled;
+  final ValueListenable<_Dock> dock;
+  final GlobalKey landscape;
+
+  static _SkyDock? of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<_SkyDock>();
 
   @override
-  bool updateShouldNotify(_SkyScrolledInherited oldWidget) =>
-      oldWidget.scrolled != scrolled;
+  bool updateShouldNotify(_SkyDock oldWidget) =>
+      oldWidget.dock != dock || oldWidget.landscape != landscape;
+}
+
+/// Marks the landscape below a [SkyBar], so the bar knows when it has scrolled
+/// away.
+class SkyLandscape extends StatelessWidget {
+  const SkyLandscape({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) =>
+      KeyedSubtree(key: _SkyDock.of(context)?.landscape, child: child);
 }
 
 /// Bar that stays at the top of a page: its title and actions on the sky.
@@ -71,67 +124,41 @@ class SkyBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = SkyPalette.of(context);
-    final scrolled = SkyScrollScope.isScrolledOf(context);
     return RepaintBoundary(
       child: AnnotatedRegion<SystemUiOverlayStyle>(
         value: palette.overlay,
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 160),
-          curve: Curves.easeOut,
-          decoration: BoxDecoration(
-            boxShadow: scrolled
-                ? [
-                    BoxShadow(
-                      color: Colors.black.withValues(
-                        alpha: context.ze.dark ? .28 : .08,
-                      ),
-                      blurRadius: 10,
-                      offset: const Offset(0, 2),
-                    ),
-                  ]
-                : const [],
+        child: CustomPaint(
+          painter: _SkyBarPainter(
+            palette: palette,
+            layout: layout,
+            dock: _SkyDock.of(context)?.dock,
           ),
-          child: CustomPaint(
-            painter: SkyPainter(
-              palette: palette,
-              layout: layout,
-              landscape: false,
-              bleed: 600,
-            ),
-            foregroundPainter: scrolled
-                ? _SkyBarEdgePainter(
-                    palette.onDark
-                        ? Colors.white.withValues(alpha: .10)
-                        : Colors.black.withValues(alpha: .07),
-                  )
-                : null,
-            child: SizedBox(
-              height: skyBarExtent(context),
-              child: Padding(
-                padding: EdgeInsets.fromLTRB(
-                  leading == null ? 24 : 6,
-                  MediaQuery.paddingOf(context).top,
-                  // Actions are 38 px circles in 48 px targets, so the last one
-                  // ends on the 24 px page margin.
-                  19,
-                  0,
-                ),
-                child: _OnSky(
-                  palette: palette,
-                  child: Row(
-                    children: [
-                      ?leading,
-                      Expanded(
-                        // Large type already; let it grow only as far as the bar.
-                        child: MediaQuery.withClampedTextScaling(
-                          maxScaleFactor: 1.5,
-                          child: title,
-                        ),
+          child: SizedBox(
+            height: skyBarExtent(context),
+            child: Padding(
+              padding: EdgeInsets.fromLTRB(
+                leading == null ? 24 : 6,
+                MediaQuery.paddingOf(context).top,
+                // Actions are 38 px circles in 48 px targets, so the last one
+                // ends on the 24 px page margin.
+                19,
+                0,
+              ),
+              child: _OnSky(
+                palette: palette,
+                child: Row(
+                  children: [
+                    ?leading,
+                    Expanded(
+                      // Large type already; let it grow only as far as the bar.
+                      child: MediaQuery.withClampedTextScaling(
+                        maxScaleFactor: 1.5,
+                        child: title,
                       ),
-                      const SizedBox(width: 8),
-                      ...actions,
-                    ],
-                  ),
+                    ),
+                    const SizedBox(width: 8),
+                    ...actions,
+                  ],
                 ),
               ),
             ),
@@ -142,25 +169,57 @@ class SkyBar extends StatelessWidget {
   }
 }
 
-class _SkyBarEdgePainter extends CustomPainter {
-  const _SkyBarEdgePainter(this.color);
+/// The bar's slice of the sky. As the page scrolls, its lower edge bends into
+/// the paper hill's slope and a small run of hills rises behind it.
+class _SkyBarPainter extends CustomPainter {
+  _SkyBarPainter({required this.palette, required this.layout, this.dock})
+    : super(repaint: dock);
 
-  final Color color;
+  final SkyPalette palette;
+  final SkyLayout layout;
+  final ValueListenable<_Dock>? dock;
+
+  /// Sky painted above the bar, for overscroll.
+  static const _bleed = 600.0;
+
+  /// The docked slope and hills, against the ones in the open landscape.
+  static const _slope = .62;
+  static const _hills = .3;
 
   @override
   void paint(Canvas canvas, Size size) {
-    canvas.drawLine(
-      Offset(0, size.height - .5),
-      Offset(size.width, size.height - .5),
-      Paint()
-        ..color = color
-        ..strokeWidth = 1,
+    final dock = this.dock?.value ?? const _Dock();
+    final sky = SkyPainter(
+      palette: palette,
+      layout: layout,
+      landscape: false,
+      bleed: _bleed,
     );
+    if (dock.edge == 0) return sky.paintSky(canvas, size);
+
+    final stretch = size.width / 360;
+    final edge = Path();
+    SkyPainter.traceSlope(edge, stretch, _slope * dock.edge, size.height);
+    canvas.save();
+    canvas.clipPath(
+      edge
+        ..lineTo(size.width, -_bleed)
+        ..lineTo(0, -_bleed)
+        ..close(),
+    );
+    sky.paintSky(canvas, Size(size.width, size.height + 20));
+    if (dock.hills > 0) {
+      canvas.translate(0, size.height + 5 + 16 * (1 - dock.hills));
+      SkyPainter.paintHills(canvas, stretch, _hills, palette);
+    }
+    canvas.restore();
   }
 
   @override
-  bool shouldRepaint(_SkyBarEdgePainter oldDelegate) =>
-      oldDelegate.color != color;
+  bool shouldRepaint(_SkyBarPainter oldDelegate) =>
+      oldDelegate.palette != palette ||
+      oldDelegate.layout != layout ||
+      oldDelegate.dock != dock;
 }
 
 /// Page title in a [SkyBar].

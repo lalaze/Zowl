@@ -212,6 +212,7 @@ class SkyLayout {
     required _PaperHill hill,
     required this.sun,
     required this.sunRadius,
+    this.hillScale = 1,
     this.owl,
     this.owlSize = 0,
     this.clouds = const [],
@@ -226,6 +227,9 @@ class SkyLayout {
   final _PaperHill _hill;
   final Offset sun;
   final double sunRadius;
+
+  /// Height of the hills and trees against the full landscape's.
+  final double hillScale;
 
   /// Where the owl's feet are.
   final Offset? owl;
@@ -260,12 +264,13 @@ class SkyLayout {
 
   /// Secondary pages: a sun setting behind a strip of hills.
   static const strip = SkyLayout._(
-    skyHeight: 150,
-    horizon: 22,
+    skyHeight: 162,
+    horizon: 24,
     crest: 24,
     hill: _PaperHill.gentle,
-    sun: Offset(288, 28),
-    sunRadius: 17,
+    hillScale: .66,
+    sun: Offset(296, 42),
+    sunRadius: 19,
   );
 
   /// Insights: only the sky; the month's own hills stand in for the

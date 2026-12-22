@@ -475,7 +475,7 @@ class _SpendingSky extends StatelessWidget {
       fontSize: 13.5,
       fontWeight: FontWeight.w700,
     );
-    return RepaintBoundary(
+    return SkyLandscape(
       child: CustomPaint(
         painter: SkyPainter(
           palette: palette,

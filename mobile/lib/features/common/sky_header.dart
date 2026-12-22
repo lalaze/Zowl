@@ -64,7 +64,7 @@ class SkyHeader extends StatelessWidget {
         final scale = SkyLayout.scaleFor(width);
         final owl = layout.owl;
         final owlSize = layout.owlSize * scale;
-        return RepaintBoundary(
+        return SkyLandscape(
           child: CustomPaint(
             painter: SkyPainter(
               palette: palette,
@@ -105,7 +105,7 @@ class SkyHeader extends StatelessWidget {
 }
 
 /// Pinned slim [SkyBar] plus a scrollable strip of hills, so secondary pages
-/// keep the storybook skyline without sacrificing 138 px while scrolling.
+/// keep the storybook skyline without giving up the room while scrolling.
 List<Widget> skyStripSlivers({
   required String title,
   List<Widget> actions = const [],
@@ -121,7 +121,7 @@ List<Widget> skyStripSlivers({
   const SliverToBoxAdapter(
     child: SkyHeader(
       layout: SkyLayout.strip,
-      padding: EdgeInsets.only(bottom: 46),
+      padding: EdgeInsets.only(bottom: 66),
       child: SizedBox.shrink(),
     ),
   ),

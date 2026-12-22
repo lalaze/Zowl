@@ -45,7 +45,7 @@ class SkyPainter extends CustomPainter {
     canvas.save();
     canvas.clipRect(Offset.zero & size);
     canvas.translate(0, up(layout.horizon));
-    paintHills(canvas, stretch, scale, palette);
+    paintHills(canvas, stretch, scale * layout.hillScale, palette);
     canvas.restore();
 
     if (paper case final paper?) {
@@ -261,6 +261,17 @@ class SkyPainter extends CustomPainter {
     canvas.restore();
   }
 
+  /// The gentle hill's line from left to right, its crest at height [y].
+  static void traceSlope(Path path, double stretch, double scale, double y) {
+    Offset at(double dx, double dy) => Offset(dx * stretch, y + dy * scale);
+    void curve(Offset a, Offset b, Offset to) =>
+        path.cubicTo(a.dx, a.dy, b.dx, b.dy, to.dx, to.dy);
+    final start = at(0, 18);
+    path.moveTo(start.dx, start.dy);
+    curve(at(90, 22), at(180, 14), at(250, 3));
+    curve(at(290, -2), at(330, 2), at(360, 12));
+  }
+
   /// A hill whose crest is at the origin, filled down to [bottom].
   static Path _paperHill(_PaperHill hill, double bottom) {
     final path = Path();
@@ -271,10 +282,7 @@ class SkyPainter extends CustomPainter {
           ..cubicTo(70, 30, 150, 22, 214, 6)
           ..cubicTo(250, -3, 300, -3, 360, 18);
       case _PaperHill.gentle:
-        path
-          ..moveTo(0, 18)
-          ..cubicTo(90, 22, 180, 14, 250, 3)
-          ..cubicTo(290, -2, 330, 2, 360, 12);
+        traceSlope(path, 1, 1, 0);
       case _PaperHill.dome:
         path
           ..moveTo(0, 30)
