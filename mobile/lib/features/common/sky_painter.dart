@@ -438,7 +438,7 @@ class SkyPainter extends CustomPainter {
     Color paper,
   ) {
     // Short of the paper's bottom, or it would show there as a hairline.
-    canvas.drawPath(_verge(hill, bottom - 6), Paint()..color = palette.verge);
+    canvas.drawPath(_verge(hill, bottom - 1), Paint()..color = palette.verge);
     canvas.drawPath(_paperHill(hill, bottom), Paint()..color = paper);
   }
 
