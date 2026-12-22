@@ -46,11 +46,9 @@ class _SkyScrollScopeState extends State<SkyScrollScope> {
   static const _bend = 24.0;
   static const _rise = 22.0;
 
-  bool _onScroll(ScrollNotification notification) {
-    if (notification.depth != 0 || notification.metrics.axis != Axis.vertical) {
-      return false;
-    }
-    final offset = notification.metrics.pixels;
+  bool _follow(ScrollMetrics metrics, int depth) {
+    if (depth != 0 || metrics.axis != Axis.vertical) return false;
+    final offset = metrics.pixels;
     _scroll.value = math.max(0, offset);
     _dock.value = _Dock(
       edge: (offset / _bend).clamp(0, 1),
@@ -69,12 +67,16 @@ class _SkyScrollScopeState extends State<SkyScrollScope> {
   @override
   Widget build(BuildContext context) =>
       NotificationListener<ScrollNotification>(
-        onNotification: _onScroll,
-        child: _SkyDock(
-          dock: _dock,
-          scroll: _scroll,
-          landscape: _landscape,
-          child: widget.child,
+        onNotification: (notice) => _follow(notice.metrics, notice.depth),
+        // A page that gets shorter is moved back without a scroll.
+        child: NotificationListener<ScrollMetricsNotification>(
+          onNotification: (notice) => _follow(notice.metrics, notice.depth),
+          child: _SkyDock(
+            dock: _dock,
+            scroll: _scroll,
+            landscape: _landscape,
+            child: widget.child,
+          ),
         ),
       );
 }

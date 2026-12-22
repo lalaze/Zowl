@@ -511,9 +511,13 @@ void main() {
       await sheet('filters', '/transactions', find.byTooltip('更多筛选'));
       router.push('/transactions/new');
       await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('全部分类'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('全部分类'));
       await capture2('more_categories');
       router.pop();
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('CNY'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('CNY'));
       await capture2('more_currency');
@@ -585,6 +589,13 @@ void main() {
         if (name == 'inbox') router.push(route);
         await tester.pumpAndSettle();
         await capture2('empty_$name');
+        if (name == 'home') {
+          await tester.drag(
+            find.byType(CustomScrollView).first,
+            const Offset(0, -2000),
+          );
+          await capture2('empty_home_end');
+        }
       }
       harness.repository.statisticsHandler = (_, _) async =>
           throw const ApiException(

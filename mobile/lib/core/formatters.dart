@@ -79,11 +79,12 @@ String formatWhen(String iso, {DateTime? now}) {
   final value = DateTime.tryParse(iso)?.toLocal();
   if (value == null) return iso;
   final current = now ?? DateTime.now();
-  final daysAgo = DateTime(
+  // In UTC, where every day is 24 hours long.
+  final daysAgo = DateTime.utc(
     current.year,
     current.month,
     current.day,
-  ).difference(DateTime(value.year, value.month, value.day)).inDays;
+  ).difference(DateTime.utc(value.year, value.month, value.day)).inDays;
   final day = switch (daysAgo) {
     0 => null,
     1 => tr('Yesterday', '昨天'),

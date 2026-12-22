@@ -386,6 +386,15 @@ void main() {
     expect(sourceLabel(null), 'Other');
   });
 
+  // Run under TZ=America/New_York too: days there can be 23 or 25 hours long.
+  test('yesterday is the calendar day before, whatever its length', () {
+    for (var day = 2; day <= 365; day++) {
+      final now = DateTime(2026, 1, day, 9);
+      final before = DateTime(2026, 1, day - 1, 20, 5).toIso8601String();
+      expect(formatWhen(before, now: now), 'Yesterday, 20:05', reason: '$now');
+    }
+  });
+
   test(
     'labels list days, sources, and unnamed transactions in Chinese',
     () async {

@@ -39,6 +39,7 @@ class HomeScreen extends ConsumerWidget {
 
     final pending = screenshots + captures;
     final data = overview.value;
+    final footed = data != null && data.recentTransactions.isNotEmpty;
 
     return Scaffold(
       body: RefreshIndicator(
@@ -110,7 +111,14 @@ class HomeScreen extends ConsumerWidget {
                 ),
               ),
               SliverPadding(
-                padding: const EdgeInsets.fromLTRB(24, 10, 24, 0),
+                // The footer leaves the tab bar its room; without one, the
+                // page does.
+                padding: EdgeInsets.fromLTRB(
+                  24,
+                  10,
+                  24,
+                  footed ? 0 : MediaQuery.paddingOf(context).bottom + 24,
+                ),
                 sliver: overview.when(
                   loading: () => const SliverFillRemaining(
                     hasScrollBody: false,
@@ -163,8 +171,7 @@ class HomeScreen extends ConsumerWidget {
                   ),
                 ),
               ),
-              if (data != null && data.recentTransactions.isNotEmpty)
-                const SkyFooter(),
+              if (footed) const SkyFooter(),
             ],
           ),
         ),

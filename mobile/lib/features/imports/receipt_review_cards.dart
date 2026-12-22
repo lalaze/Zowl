@@ -22,6 +22,8 @@ class _ReceiptCard extends ConsumerWidget {
         item.transactionTime == null ||
         item.currency == null;
     final duplicate = item.duplicateKind == 'possible_duplicate';
+    final posting = duplicate ? 'import_anyway' : 'import';
+    final chosen = item.decision == posting;
     final category = item.categoryId == null
         ? null
         : watchCategoryLookup(ref)[item.categoryId];
@@ -290,16 +292,13 @@ class _ReceiptCard extends ConsumerWidget {
                       minimumSize: const Size(0, 46),
                       backgroundColor: t.primarySoft,
                       foregroundColor: t.accentText,
-                      side: item.decision == 'import' && !duplicate
+                      side: chosen
                           ? BorderSide(color: t.primary, width: 2)
                           : null,
                     ),
-                    onPressed: () => onDecision(
-                      item,
-                      duplicate ? 'import_anyway' : 'import',
-                    ),
+                    onPressed: () => onDecision(item, posting),
                     icon: Icon(
-                      item.decision == 'import' && !duplicate
+                      chosen
                           ? Icons.check_circle_rounded
                           : Icons.radio_button_unchecked_rounded,
                       size: 19,
@@ -307,7 +306,7 @@ class _ReceiptCard extends ConsumerWidget {
                     label: Text(
                       duplicate
                           ? tr('Post anyway', '仍然入账')
-                          : item.decision == 'import'
+                          : chosen
                           ? tr('Selected for posting', '已选入账')
                           : tr('Select for posting', '选择入账'),
                     ),

@@ -125,6 +125,23 @@ void main() {
     },
   );
 
+  testWidgets('a duplicate chosen for posting shows as chosen', (tester) async {
+    final harness = await MobileTestHarness.create();
+    harness.repository.review = _review([
+      _item(duplicateKind: 'possible_duplicate', decision: 'import_anyway'),
+    ]);
+    final (widget, router) = _app(harness);
+    addTearDown(router.dispose);
+    await tester.pumpWidget(widget);
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.text('Post anyway'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.byIcon(Icons.check_circle_rounded), findsOneWidget);
+  });
+
   testWidgets('review decisions are sent through the item command interface', (
     tester,
   ) async {

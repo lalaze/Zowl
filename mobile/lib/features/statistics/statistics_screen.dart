@@ -611,7 +611,12 @@ class _DayAxis extends StatelessWidget {
       builder: (context, constraints) => Stack(
         children: [
           // Gives the axis its height at any text size.
-          Text('$days', style: style?.copyWith(color: Colors.transparent)),
+          ExcludeSemantics(
+            child: Text(
+              '$days',
+              style: style?.copyWith(color: Colors.transparent),
+            ),
+          ),
           for (final tick in ticks)
             Positioned(
               left: tick == days

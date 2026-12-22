@@ -46,6 +46,36 @@ const _missingMerchantCapture = NotificationCaptureItem(
 );
 
 void main() {
+  testWidgets('a time from another year fits beside its source', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(360, 900));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final harness = await MobileTestHarness.create();
+    harness.repository.notificationCapturePage = NotificationCapturePage(
+      items: [
+        const NotificationCaptureItem(
+          id: 'old-capture',
+          platform: 'cmb',
+          notificationPostedAt: '2024-12-07T10:00:00.000',
+          amountMinor: 1880,
+          currency: 'CNY',
+          transactionTime: '2024-12-07T10:00:00.000',
+          confidenceBasisPoints: 9000,
+          merchantName: 'Cafe',
+          duplicateStatus: 'unique',
+          status: 'reviewing',
+        ),
+      ],
+      pagination: const Pagination(page: 1, limit: 20, total: 1, totalPages: 1),
+      pendingCount: 1,
+    );
+    await tester.pumpWidget(harness.screen(const NotificationCaptureScreen()));
+    await tester.pumpAndSettle();
+    expect(find.text('Dec 7, 2024, 10:00'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('a candidate card keeps its rows on the same edges', (
     tester,
   ) async {

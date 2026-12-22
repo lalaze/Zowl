@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:zowl_mobile/core/api.dart';
+import 'package:zowl_mobile/core/formatters.dart';
 import 'package:zowl_mobile/core/l10n.dart';
 import 'package:zowl_mobile/core/models.dart';
 import 'package:zowl_mobile/features/common/sky.dart';
@@ -356,5 +357,83 @@ void main() {
       );
       await tester.pumpWidget(const SizedBox.shrink());
     }
+  });
+
+  testWidgets('an empty ledger\'s button scrolls clear of the tab bar', (
+    tester,
+  ) async {
+    const tabBar = 90.0;
+    tester.view
+      ..devicePixelRatio = 1
+      ..physicalSize = const Size(320, 568)
+      ..padding = const FakeViewPadding(top: 36, bottom: tabBar);
+    addTearDown(tester.view.reset);
+    final harness = await MobileTestHarness.create();
+    harness.repository.statisticsValue = StatisticsOverview(
+      month: monthKey(),
+      currency: 'CNY',
+      summary: const FlowSummary(
+        grossExpenseMinor: 0,
+        refundMinor: 0,
+        netExpenseMinor: 0,
+        incomeMinor: 0,
+        transferMinor: 0,
+        balanceMinor: 0,
+        expenseCount: 0,
+        refundCount: 0,
+        incomeCount: 0,
+        transferCount: 0,
+        transactionCount: 0,
+      ),
+      recentTransactions: const [],
+      dailyTrend: const [],
+    );
+    await tester.pumpWidget(harness.screen(const HomeScreen()));
+    await tester.pumpAndSettle();
+    await tester.drag(find.byType(CustomScrollView), const Offset(0, -2000));
+    await tester.pumpAndSettle();
+    expect(
+      tester.getRect(find.text('Add transaction')).bottom,
+      lessThan(568 - tabBar),
+    );
+  });
+
+  testWidgets('the bar follows a page that shrinks back to its top', (
+    tester,
+  ) async {
+    tester.view
+      ..devicePixelRatio = 1
+      ..physicalSize = const Size(400, 600);
+    addTearDown(tester.view.reset);
+    final harness = await MobileTestHarness.create();
+    Widget page(double height) => harness.screen(
+      Scaffold(
+        body: SkyScrollScope(
+          child: CustomScrollView(
+            slivers: [
+              const PinnedHeaderSliver(
+                child: SkyBar(
+                  layout: SkyLayout.page,
+                  title: SkyTitleSwap(
+                    after: 78,
+                    title: Text('Greeting'),
+                    docked: Text('Docked'),
+                  ),
+                ),
+              ),
+              SliverToBoxAdapter(child: SizedBox(height: height)),
+            ],
+          ),
+        ),
+      ),
+    );
+    await tester.pumpWidget(page(2000));
+    await tester.drag(find.byType(CustomScrollView), const Offset(0, -400));
+    await tester.pumpAndSettle();
+    expect(find.text('Docked'), findsOneWidget);
+    await tester.pumpWidget(page(100));
+    await tester.pumpAndSettle();
+    expect(find.text('Greeting'), findsOneWidget);
+    expect(find.text('Docked'), findsNothing);
   });
 }

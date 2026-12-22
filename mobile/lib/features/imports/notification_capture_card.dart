@@ -199,17 +199,30 @@ class _CaptureCard extends StatelessWidget {
                       style: Theme.of(context).textTheme.bodySmall,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      child: Row(
-                        spacing: 10,
-                        children: [
-                          Expanded(child: Text(subtitle)),
-                          Text(
-                            when,
-                            style: const TextStyle(
-                              fontFeatures: tabularFigures,
+                      child: LayoutBuilder(
+                        builder: (context, constraints) => Row(
+                          spacing: 10,
+                          children: [
+                            Expanded(child: Text(subtitle)),
+                            // A date with its year in large type is longer
+                            // than the row; it shrinks rather than losing
+                            // its end.
+                            ConstrainedBox(
+                              constraints: BoxConstraints(
+                                maxWidth: constraints.maxWidth * .7,
+                              ),
+                              child: FittedBox(
+                                fit: BoxFit.scaleDown,
+                                child: Text(
+                                  when,
+                                  style: const TextStyle(
+                                    fontFeatures: tabularFigures,
+                                  ),
+                                ),
+                              ),
                             ),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
                     ),
                   ],
