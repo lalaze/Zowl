@@ -436,8 +436,9 @@ class SkyLayout {
     crest: 24,
     hill: _PaperHill.gentle,
     hillScale: .64,
-    sun: Offset(256, 47),
+    sun: Offset(256, 46),
     sunRadius: 17,
+    halo: (1.18, 1.34),
   );
 
   /// Insights: only the sky; the month's own hills stand in for the
