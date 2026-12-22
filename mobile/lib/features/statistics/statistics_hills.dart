@@ -497,10 +497,27 @@ class _HillsPainter extends CustomPainter {
       ..lineTo(hills.foot, size.height)
       ..close();
     canvas.drawPath(front, Paint()..color = palette.near);
+    // The far side lies in shade: it is the lie of the land, not spending.
+    final brow = end + _HillGeometry._ledge;
+    final base = size.height - _HillGeometry._ground + 12;
+    canvas.save();
+    canvas.clipPath(
+      Path()
+        ..moveTo(brow - 4, y)
+        ..quadraticBezierTo(brow + 6, (y * 2 + base) / 3, brow + 30, base)
+        ..lineTo(width, base)
+        ..lineTo(width, y)
+        ..close(),
+    );
+    canvas.drawPath(
+      front,
+      Paint()..color = Color.lerp(palette.near, palette.far, .4)!,
+    );
+    canvas.restore();
 
     // Subtle bright rim along this month's climb so it reads crisply on dusk/night.
     canvas.drawPath(
-      hills.overTheTop(hills.crest(hills.slope, end)),
+      hills.crest(hills.slope, end)..lineTo(end + _HillGeometry._ledge, y),
       Paint()
         ..color = palette.furrow.withValues(alpha: .72)
         ..style = PaintingStyle.stroke

@@ -84,7 +84,7 @@ class HomeScreen extends ConsumerWidget {
                     // The bubble's place on the landscape, its height, and air
                     // below the amounts.
                     84 * SkyLayout.scaleFor(MediaQuery.sizeOf(context).width) +
-                        56,
+                        58,
                   ),
                   busy: overview.isLoading,
                   bubble: pending > 0
@@ -110,7 +110,7 @@ class HomeScreen extends ConsumerWidget {
                 ),
               ),
               SliverPadding(
-                padding: const EdgeInsets.fromLTRB(24, 14, 24, 0),
+                padding: const EdgeInsets.fromLTRB(24, 10, 24, 0),
                 sliver: overview.when(
                   loading: () => const SliverFillRemaining(
                     hasScrollBody: false,
@@ -152,7 +152,7 @@ class HomeScreen extends ConsumerWidget {
                             context.go('/statistics');
                           },
                         ),
-                        const SizedBox(height: 26),
+                        const SizedBox(height: 22),
                         _Recent(items: data.recentTransactions),
                         if (data.summary.incomeMinor > 0) ...[
                           const SizedBox(height: 26),
@@ -163,7 +163,8 @@ class HomeScreen extends ConsumerWidget {
                   ),
                 ),
               ),
-              if (overview.hasValue) const SkyFooter(),
+              if (data != null && data.recentTransactions.isNotEmpty)
+                const SkyFooter(),
             ],
           ),
         ),
@@ -245,7 +246,7 @@ class _Avatar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final palette = SkyPalette.of(context);
+    final t = context.ze;
     return Tooltip(
       message: tr('Me', '我的'),
       child: InkWell(
@@ -256,8 +257,8 @@ class _Avatar extends StatelessWidget {
           child: Center(
             child: CircleAvatar(
               radius: 19,
-              backgroundColor: palette.frost,
-              child: Icon(icon, color: palette.foreground, size: 20),
+              backgroundColor: t.primary,
+              child: Icon(icon, color: t.onPrimary, size: 20),
             ),
           ),
         ),
@@ -408,7 +409,7 @@ class _DailySpending extends StatelessWidget {
           const SizedBox(height: 12),
           ZeBars(
             values: daily,
-            height: 52,
+            height: 44,
             gap: 4,
             highlight: isCurrentMonth ? now.day - 1 : null,
             futureAfter: isCurrentMonth ? now.day - 1 : null,

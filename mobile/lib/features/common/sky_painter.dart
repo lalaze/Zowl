@@ -191,8 +191,9 @@ class SkyPainter extends CustomPainter {
     final stretch = width / 360;
     canvas.save();
     canvas.clipRect(Offset.zero & size);
-    for (final (x, y, r) in _stars.take(palette.stars)) {
-      final at = Offset(x * stretch, y - top);
+    // The bar has none: it closes over the sky as the page scrolls.
+    for (final (x, y, r) in _stars.take(top == 0 ? 0 : palette.stars)) {
+      final at = Offset(x * stretch, y);
       if (y > layout.starFloor ||
           at.dy > floor ||
           (clear?.contains(at) ?? false)) {
@@ -209,18 +210,18 @@ class SkyPainter extends CustomPainter {
 
   /// Clear of the text on the left and the controls on the right.
   static const _stars = [
-    (252.0, 112.0, 2.2),
-    (350.0, 152.0, 1.4),
-    (196.0, 238.0, 1.5),
-    (348.0, 101.0, 1.2),
-    (150.0, 250.0, 1.2),
-    (92.0, 236.0, 1.4),
-    (222.0, 262.0, 1.8),
-    (300.0, 150.0, 1.2),
-    (276.0, 132.0, 1.0),
-    (340.0, 196.0, 1.6),
-    (178.0, 268.0, 1.0),
-    (120.0, 262.0, 1.0),
+    (252.0, 20.0, 2.2),
+    (350.0, 60.0, 1.4),
+    (196.0, 146.0, 1.5),
+    (348.0, 9.0, 1.2),
+    (150.0, 158.0, 1.2),
+    (92.0, 144.0, 1.4),
+    (222.0, 170.0, 1.8),
+    (300.0, 58.0, 1.2),
+    (276.0, 40.0, 1.0),
+    (340.0, 104.0, 1.6),
+    (178.0, 176.0, 1.0),
+    (120.0, 170.0, 1.0),
   ];
 
   static Path _star(Offset at, double r) => Path()

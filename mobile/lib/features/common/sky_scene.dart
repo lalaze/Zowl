@@ -199,11 +199,11 @@ class SkyPalette {
     field: Color(0xff7c4152),
     furrow: Color(0xffdd9a50),
     roundTree: Color(0xff4c2747),
-    roundTreeLit: Color(0xff8d4750),
+    roundTreeLit: Color(0xffc27a56),
     cypress: Color(0xff331c42),
     cypressLit: Color(0xff64324f),
     smallTree: Color(0xff5f2f4a),
-    smallTreeLit: Color(0xffa9584f),
+    smallTreeLit: Color(0xffd08c5c),
     cloud: Color(0xffa65c78),
     cloudShade: Color(0xff834568),
     verge: Color(0xffd59a83),
@@ -325,11 +325,11 @@ class SkyPalette {
     field: Color(0xff532839),
     furrow: Color(0xffb8743f),
     roundTree: Color(0xff351a35),
-    roundTreeLit: Color(0xff6d343f),
+    roundTreeLit: Color(0xff9c5a43),
     cypress: Color(0xff24122f),
     cypressLit: Color(0xff4b233d),
     smallTree: Color(0xff472238),
-    smallTreeLit: Color(0xff854440),
+    smallTreeLit: Color(0xffab6646),
     cloud: Color(0xff743855),
     cloudShade: Color(0xff562645),
     verge: Color(0xff33202f),
@@ -417,7 +417,7 @@ class SkyLayout {
   /// Radius of the two rings of light, against the sun's.
   final (double, double) halo;
 
-  /// No stars below this height of the screen, where something else is drawn
+  /// No stars further than this below the bar, where something else is drawn
   /// over the sky.
   final double starFloor;
 
@@ -461,9 +461,9 @@ class SkyLayout {
       (_Tree.cypress, 206.0, .7),
       (_Tree.small, 218.6, .7),
     ],
-    flock: Offset(316, 240),
+    flock: Offset(316, 228),
     // The owl's bubble floats below this.
-    starFloor: 225,
+    starFloor: 133,
     house: 40,
     clouds: [(22, 114, .76), (318, 170, .74)],
   );
@@ -479,7 +479,7 @@ class SkyLayout {
     owl: Offset(290, 20),
     owlSize: 104,
     // The outer ring just clears the bar above the shortest header.
-    halo: (1.15, 1.29),
+    halo: (1.12, 1.23),
     clouds: [(52, 72, .8), (320, 113, .55)],
   );
 
@@ -493,7 +493,7 @@ class SkyLayout {
     sunRadius: 46,
     owl: Offset(290, 20),
     owlSize: 104,
-    halo: (1.15, 1.29),
+    halo: (1.12, 1.23),
     pan: -40,
     trees: [
       (_Tree.cypress, 66, .74),
@@ -516,7 +516,7 @@ class SkyLayout {
     sunRadius: 46,
     owl: Offset(290, 20),
     owlSize: 104,
-    halo: (1.15, 1.29),
+    halo: (1.12, 1.23),
     pan: 34,
     trees: [
       (_Tree.small, 186, .7),
@@ -549,7 +549,7 @@ class SkyLayout {
     hill: _PaperHill.gentle,
     sun: Offset.zero,
     sunRadius: 0,
-    starFloor: 225,
+    starFloor: 133,
   );
 
   static const login = SkyLayout._(
