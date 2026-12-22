@@ -44,21 +44,21 @@ class ErrorView extends StatelessWidget {
   );
 }
 
-/// Empty state: the owl, a message, an optional hint and action.
+/// Empty state: the owl or an icon, a message, an optional hint and action.
 class EmptyView extends StatelessWidget {
   const EmptyView({
     super.key,
     required this.message,
     this.subtitle,
-    this.illustration,
+    this.icon,
     this.action,
   });
 
   final String message;
   final String? subtitle;
 
-  /// Replaces the owl, e.g. with a larger one for first-run states.
-  final Widget? illustration;
+  /// Stands in for the owl on a page whose header already has it.
+  final IconData? icon;
   final Widget? action;
 
   @override
@@ -66,7 +66,10 @@ class EmptyView extends StatelessWidget {
     padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 28),
     child: Column(
       children: [
-        illustration ?? const OwlMark(size: 72),
+        if (icon case final icon?)
+          ZeIconTile(icon: icon, tone: ZeTone.neutral, size: 64)
+        else
+          const OwlMark(size: 72),
         const SizedBox(height: 14),
         Text(
           message,

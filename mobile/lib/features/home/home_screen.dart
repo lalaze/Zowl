@@ -10,7 +10,6 @@ import '../../core/models.dart';
 import '../../core/providers.dart';
 import '../../core/theme.dart';
 import '../common/avatar_presets.dart';
-import '../common/brand_mark.dart';
 import '../common/owl_motion.dart';
 import '../common/page_states.dart';
 import '../common/sky.dart';
@@ -82,7 +81,10 @@ class HomeScreen extends ConsumerWidget {
                     24,
                     10,
                     24,
-                    118 * SkyLayout.scaleFor(MediaQuery.sizeOf(context).width),
+                    // The owl's bubble grows into the text faster than the
+                    // landscape does.
+                    158 * SkyLayout.scaleFor(MediaQuery.sizeOf(context).width) -
+                        40,
                   ),
                   busy: overview.isLoading,
                   bubble: pending > 0
@@ -434,7 +436,7 @@ class _Recent extends StatelessWidget {
   Widget build(BuildContext context) {
     if (items.isEmpty) {
       return EmptyView(
-        illustration: const OwlMark(size: 84),
+        icon: Icons.edit_note_rounded,
         message: tr('No transactions yet. Add your first one.', '还没有交易，先记一笔吧。'),
         subtitle: tr(
           'Enter one by hand, or recognise a payment screenshot.',

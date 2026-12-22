@@ -158,7 +158,7 @@ extension _TransactionFormView on _TransactionFormScreenState {
         ],
         const SizedBox(height: 12),
         _categories(context, availableCategories),
-        const SizedBox(height: 10),
+        const SizedBox(height: 14),
         _details(context),
         if (_editing)
           Padding(

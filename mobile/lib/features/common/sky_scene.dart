@@ -521,9 +521,9 @@ class SkyLayout {
       (_Tree.cypress, 204, .92),
       (_Tree.cypress, 219, .66),
     ],
-    flock: Offset(176, 100),
+    flock: Offset(184, 98),
     house: 78,
-    clouds: [(108, 73, .7), (320, 113, .55)],
+    clouds: [(114, 87, .62), (320, 113, .55)],
   );
 
   /// Secondary pages: a sun setting behind a strip of hills.

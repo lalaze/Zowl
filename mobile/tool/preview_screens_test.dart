@@ -4,6 +4,7 @@
 // ZOWL_PREVIEW_FONTS may name a directory of Nunito-*.ttf files that also
 // carry CJK glyphs; without it Chinese renders as blocks. ZOWL_PREVIEW_HOUR
 // sets the sky's hour (default 10), ZOWL_PREVIEW_LANG=en renders English, and
+// ZOWL_PREVIEW_SIZE=412x915 another phone.
 // ZOWL_PREVIEW_FILM=1 renders frames of the motion instead of the screens.
 import 'dart:io';
 import 'dart:ui' as ui;
@@ -14,6 +15,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
+import 'package:zowl_mobile/core/api.dart';
 import 'package:zowl_mobile/core/l10n.dart';
 import 'package:zowl_mobile/core/models.dart';
 import 'package:zowl_mobile/core/providers.dart';
@@ -132,7 +134,14 @@ void main() {
     await initializeDateFormatting();
     final english = Platform.environment['ZOWL_PREVIEW_LANG'] == 'en';
     applyLanguage(english ? AppLanguage.en : AppLanguage.zh);
-    const size = Size(360, 800);
+    final [width, height] = [
+      for (final side
+          in (Platform.environment['ZOWL_PREVIEW_SIZE'] ?? '360x800').split(
+            'x',
+          ))
+        double.parse(side),
+    ];
+    final size = Size(width, height);
     final hour = int.parse(Platform.environment['ZOWL_PREVIEW_HOUR'] ?? '10');
     final now = DateTime.now();
     debugStoryClock = () => DateTime(now.year, now.month, now.day, hour);
@@ -482,6 +491,112 @@ void main() {
       return;
     }
     await tester.pumpAndSettle();
+    if (Platform.environment['ZOWL_PREVIEW_MORE'] != null) {
+      // Sheets and the empty and failed states, light only.
+      Future<void> sheet(String name, String route, Finder opener) async {
+        router.go(route);
+        await tester.pumpAndSettle();
+        await Scrollable.ensureVisible(tester.element(opener), alignment: .5);
+        await tester.pumpAndSettle();
+        await tester.tap(opener);
+        await capture2('more_$name');
+        router.pop();
+        await tester.pumpAndSettle();
+      }
+
+      await sheet('profile', '/settings', find.text('个人资料'));
+      await sheet('language', '/settings', find.text('语言'));
+      await sheet('account', '/settings', find.text('账号与会话'));
+      await sheet('filters', '/transactions', find.byTooltip('更多筛选'));
+      router.push('/transactions/new');
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('全部分类'));
+      await capture2('more_categories');
+      router.pop();
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('CNY'));
+      await capture2('more_currency');
+      router.pop();
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('确认入账'));
+      await capture2('more_form_invalid');
+      router.pop();
+      await tester.pumpAndSettle();
+      router.push('/settings/admin');
+      await capture2('more_admin');
+      router.pop();
+      await tester.pumpAndSettle();
+      void reload() {
+        container.read(ledgerRefreshProvider.notifier).refresh();
+        container
+          ..invalidate(statisticsProvider)
+          ..invalidate(notificationCapturePageProvider)
+          ..invalidate(notificationCapturePagesProvider)
+          ..invalidate(pendingReviewCountProvider);
+      }
+
+      final full = harness.repository.statisticsValue;
+      harness.repository
+        ..notificationCapturePage = const NotificationCapturePage(
+          items: [],
+          pagination: Pagination(page: 1, limit: 20, total: 0, totalPages: 1),
+          pendingCount: 0,
+        )
+        ..transactionPage = const TransactionPage(
+          items: [],
+          pagination: Pagination(page: 1, limit: 20, total: 0, totalPages: 1),
+        )
+        ..statisticsHandler = (key, _) async => StatisticsOverview(
+          month: key,
+          currency: 'CNY',
+          summary: const FlowSummary(
+            grossExpenseMinor: 0,
+            refundMinor: 0,
+            netExpenseMinor: 0,
+            incomeMinor: 0,
+            transferMinor: 0,
+            balanceMinor: 0,
+            expenseCount: 0,
+            refundCount: 0,
+            incomeCount: 0,
+            transferCount: 0,
+            transactionCount: 0,
+          ),
+          recentTransactions: const [],
+          dailyTrend: [
+            for (final point in full.dailyTrend)
+              TrendPoint(
+                label: point.label,
+                date: point.date,
+                netExpenseMinor: 0,
+                incomeMinor: 0,
+              ),
+          ],
+        );
+      for (final (name, route) in [
+        ('home', '/'),
+        ('activity', '/transactions'),
+        ('insights', '/statistics'),
+        ('inbox', '/imports/notifications'),
+      ]) {
+        reload();
+        router.go(name == 'inbox' ? '/' : route);
+        if (name == 'inbox') router.push(route);
+        await tester.pumpAndSettle();
+        await capture2('empty_$name');
+      }
+      harness.repository.statisticsHandler = (_, _) async =>
+          throw const ApiException(
+            statusCode: 0,
+            code: 'NETWORK',
+            message: '无法连接服务器，请检查网络',
+          );
+      router.go('/');
+      reload();
+      await tester.pumpAndSettle();
+      await capture2('error_home');
+      return;
+    }
     for (final brightness in Brightness.values.reversed) {
       tester.platformDispatcher.platformBrightnessTestValue = brightness;
       await tester.pumpAndSettle();

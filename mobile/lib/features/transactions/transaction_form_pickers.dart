@@ -222,7 +222,6 @@ class _CurrencyPickerSheetState extends State<_CurrencyPickerSheet> {
             const SizedBox(height: 14),
             Wrap(
               spacing: 8,
-              runSpacing: 8,
               children: [
                 for (final code in _common)
                   ChoiceChip(
@@ -258,6 +257,13 @@ class _CurrencyPickerSheetState extends State<_CurrencyPickerSheet> {
                       Navigator.pop(context, _custom.text.trim().toUpperCase());
                     }
                   },
+                  style: FilledButton.styleFrom(
+                    // One pair with the field beside it.
+                    minimumSize: const Size(0, 64),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(18),
+                    ),
+                  ),
                   child: Text(tr('Apply', '应用')),
                 ),
               ],

@@ -200,16 +200,12 @@ extension _TransactionListView on _TransactionListScreenState {
                   hasScrollBody: false,
                   child: ErrorView(error: _error!, onRetry: _refresh),
                 )
-              else if (_items.isEmpty)
+              else if (_items.isEmpty) ...[
                 SliverPadding(
-                  padding: EdgeInsets.fromLTRB(
-                    24,
-                    16,
-                    24,
-                    MediaQuery.paddingOf(context).bottom + 24,
-                  ),
+                  padding: const EdgeInsets.fromLTRB(24, 16, 24, 0),
                   sliver: SliverToBoxAdapter(
                     child: EmptyView(
+                      icon: Icons.manage_search_rounded,
                       message: tr('No matching transactions', '没有符合条件的交易'),
                       subtitle: tr(
                         'Try another search or filter',
@@ -217,8 +213,9 @@ extension _TransactionListView on _TransactionListScreenState {
                       ),
                     ),
                   ),
-                )
-              else ...[
+                ),
+                const SkyFooter(),
+              ] else ...[
                 SliverPadding(
                   padding: const EdgeInsets.symmetric(horizontal: 24),
                   sliver: SliverList.builder(

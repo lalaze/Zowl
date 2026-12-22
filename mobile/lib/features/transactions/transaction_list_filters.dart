@@ -69,10 +69,7 @@ extension _TransactionListFilters on _TransactionListScreenState {
         builder: (context, setSheetState) {
           Widget heading(String text) => Padding(
             padding: const EdgeInsets.only(bottom: 8),
-            child: Text(
-              text,
-              style: Theme.of(context).textTheme.titleSmall,
-            ),
+            child: Text(text, style: Theme.of(context).textTheme.titleSmall),
           );
           return SafeArea(
             child: ConstrainedBox(
@@ -95,7 +92,6 @@ extension _TransactionListFilters on _TransactionListScreenState {
                           heading(tr('Transaction type', '交易类型')),
                           Wrap(
                             spacing: 8,
-                            runSpacing: 8,
                             children: [
                               for (final (value, label) in types)
                                 ChoiceChip(
@@ -110,7 +106,6 @@ extension _TransactionListFilters on _TransactionListScreenState {
                           heading(tr('Date range', '日期范围')),
                           Wrap(
                             spacing: 8,
-                            runSpacing: 8,
                             children: [
                               for (final (label, range) in datePresets)
                                 ChoiceChip(
@@ -151,7 +146,6 @@ extension _TransactionListFilters on _TransactionListScreenState {
                           heading(tr('Category', '分类')),
                           Wrap(
                             spacing: 8,
-                            runSpacing: 8,
                             children: [
                               ChoiceChip(
                                 label: Text(tr('All', '全部')),
@@ -199,7 +193,6 @@ extension _TransactionListFilters on _TransactionListScreenState {
                           heading(tr('Source', '来源')),
                           Wrap(
                             spacing: 8,
-                            runSpacing: 8,
                             children: [
                               for (final (value, label) in sources)
                                 ChoiceChip(

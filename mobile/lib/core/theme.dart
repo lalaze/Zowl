@@ -665,13 +665,16 @@ ThemeData buildTheme(
       ),
     ),
     switchTheme: SwitchThemeData(
-      thumbColor: WidgetStateProperty.resolveWith(
-        (states) => states.contains(WidgetState.selected)
+      thumbColor: WidgetStateProperty.resolveWith((states) {
+        final color = states.contains(WidgetState.selected)
             ? t.onPrimary
             : dark
             ? t.sub
-            : Colors.white,
-      ),
+            : Colors.white;
+        return states.contains(WidgetState.disabled)
+            ? Color.lerp(color, t.canvas, .55)
+            : color;
+      }),
       trackColor: WidgetStateProperty.resolveWith((states) {
         final on = states.contains(WidgetState.selected);
         final color = on ? t.primary : Color.lerp(t.track, t.faint, .35)!;

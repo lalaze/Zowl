@@ -106,6 +106,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   maxLength: 40,
                   decoration: InputDecoration(labelText: tr('Nickname', '昵称')),
                 ),
+                const SizedBox(height: 12),
                 FilledButton(
                   onPressed: _saving
                       ? null
@@ -128,7 +129,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 const SizedBox(height: 10),
                 Wrap(
                   spacing: 10,
-                  runSpacing: 10,
                   children: zeAvatarPresets.entries
                       .map(
                         (entry) => Semantics(

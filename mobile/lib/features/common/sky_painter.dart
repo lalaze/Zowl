@@ -87,7 +87,7 @@ class SkyPainter extends CustomPainter {
       sun,
       radius,
       palette,
-      halo: layout.halo,
+      halo: _within(layout.halo, place.dy / radius),
       glow: motion?.at(.25, 1, Curves.easeOut) ?? 1,
     );
     canvas.restore();
@@ -158,6 +158,12 @@ class SkyPainter extends CustomPainter {
         );
       }
     }
+  }
+
+  /// The rings of light, drawn in where the bar above would cut them flat.
+  static (double, double) _within((double, double) halo, double room) {
+    final outer = math.max(1.0, math.min(halo.$2, room - .02));
+    return (1 + (outer - 1) * (halo.$1 - 1) / (halo.$2 - 1), outer);
   }
 
   static Color _shade(Color paper) =>
