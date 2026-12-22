@@ -33,26 +33,36 @@ class SkyPainter extends CustomPainter {
     final stretch = width / 360;
     final scale = SkyLayout.scaleFor(width);
     double up(double value) => size.height - value * scale;
+    final radius = layout.sunRadius * scale;
+    // Without an owl in front, the sun is small and already low.
+    final rise = layout.owl == null ? 0.0 : palette.rise * radius;
+    final sun = Offset(layout.sun.dx * stretch, up(layout.sun.dy) - rise);
     paintSky(
       canvas,
       size,
       clear: landscape
-          ? Rect.fromCircle(
-              center: Offset(layout.sun.dx * stretch, up(layout.sun.dy)),
-              radius: layout.sunRadius * scale * 1.3,
-            )
+          ? Rect.fromCircle(center: sun, radius: radius * 1.3)
           : null,
+      floor: landscape
+          ? up(layout.horizon + 62 * layout.hillScale)
+          : double.infinity,
     );
     if (!landscape) return;
 
-    final sun = Offset(layout.sun.dx * stretch, up(layout.sun.dy));
-    final radius = layout.sunRadius * scale;
     canvas.save();
     canvas.clipRect(Rect.fromLTRB(0, -bleed, width, size.height));
     paintSun(canvas, sun, radius, palette, halo: layout.halo);
     canvas.restore();
     for (final (x, y, s) in layout.clouds) {
       paintCloud(canvas, Offset(x * stretch, up(y)), s * scale, palette);
+    }
+    if (palette.birds && layout.owl != null) {
+      _paintBirds(
+        canvas,
+        Offset(layout.flock.dx * stretch, up(layout.flock.dy)),
+        scale,
+        palette,
+      );
     }
 
     canvas.save();
@@ -63,7 +73,9 @@ class SkyPainter extends CustomPainter {
       stretch,
       scale * layout.hillScale,
       palette,
-      treeScale: layout.treeScale,
+      pan: layout.pan,
+      trees: layout.trees,
+      house: layout.owl == null ? null : layout.house,
     );
     canvas.restore();
 
@@ -89,8 +101,13 @@ class SkyPainter extends CustomPainter {
   static Color _shade(Color paper) =>
       paper.computeLuminance() > .5 ? const Color(0xff1e2230) : Colors.black;
 
-  /// Paints the sky, with no star inside [clear].
-  void paintSky(Canvas canvas, Size size, {Rect? clear}) {
+  /// Paints the sky, with no star inside [clear] or below [floor].
+  void paintSky(
+    Canvas canvas,
+    Size size, {
+    Rect? clear,
+    double floor = double.infinity,
+  }) {
     final width = size.width;
     final rect = Rect.fromLTRB(0, -bleed, width, size.height);
     canvas.drawRect(
@@ -108,7 +125,11 @@ class SkyPainter extends CustomPainter {
     canvas.clipRect(Offset.zero & size);
     for (final (x, y, r) in _stars.take(palette.stars)) {
       final at = Offset(x * stretch, y - top);
-      if (y > layout.starFloor || (clear?.contains(at) ?? false)) continue;
+      if (y > layout.starFloor ||
+          at.dy > floor ||
+          (clear?.contains(at) ?? false)) {
+        continue;
+      }
       final paint = Paint()
         ..color = palette.sun.withValues(alpha: r > 1.3 ? .85 : .5);
       r > 2
@@ -236,195 +257,327 @@ class SkyPainter extends CustomPainter {
     double stretch,
     double scale,
     SkyPalette palette, {
-    double treeScale = .78,
+    double pan = 0,
+    List<(_Tree, double, double)> trees = SkyLayout._grove,
+    double? house,
   }) {
     void fill(Path path, Color color) =>
         canvas.drawPath(path, Paint()..color = color);
-    canvas.save();
-    canvas.scale(stretch, scale);
-    fill(
-      Path()
-        ..moveTo(-60, 10)
-        ..cubicTo(40, -8, 110, -32, 170, -45)
-        ..cubicTo(204, -52, 236, -47, 262, -37)
-        ..cubicTo(300, -24, 336, -36, 420, -44)
-        ..lineTo(420, 90)
-        ..lineTo(-60, 90)
-        ..close(),
-      palette.haze,
-    );
-    canvas.drawPath(
-      Path()
-        ..moveTo(-60, 22)
-        ..cubicTo(10, -24, 80, -38, 138, -38)
-        ..cubicTo(200, -38, 262, -18, 330, 4)
-        ..lineTo(330, 90)
-        ..lineTo(-60, 90)
-        ..close(),
-      // Fades into the haze lying in the valley.
-      Paint()
-        ..shader = LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [palette.far, palette.haze],
-        ).createShader(const Rect.fromLTRB(0, -30, 360, 14)),
-    );
-    fill(
-      Path()
-        ..moveTo(128, -38)
-        ..cubicTo(200, -39, 262, -18, 330, 4)
-        ..cubicTo(262, -14, 200, -34.5, 128, -38)
-        ..close(),
-      palette.farLit,
-    );
-    fill(
-      Path()
-        ..moveTo(238, 4)
-        ..cubicTo(276, -26, 316, -38, 352, -36)
-        ..lineTo(420, -28)
-        ..lineTo(420, 80)
-        ..lineTo(238, 80)
-        ..close(),
-      palette.ridge,
-    );
-    fill(
-      Path()
-        ..moveTo(238, 4)
-        ..cubicTo(276, -26, 316, -38, 352, -36)
-        ..cubicTo(316, -35, 280, -22, 238, 4)
-        ..close(),
-      palette.farLit.withValues(alpha: .55),
-    );
-    canvas.restore();
-    if (treeScale > 0) {
-      paintTrees(
-        canvas,
-        Offset(206 * stretch, scale),
-        treeScale * scale,
-        palette,
+    // Looking along the valley moves what is near more than what is far.
+    void layer(double depth, VoidCallback paint) {
+      canvas.save();
+      canvas.scale(stretch, scale);
+      canvas.translate(pan * depth, 0);
+      paint();
+      canvas.restore();
+    }
+
+    void plant(bool Function(double x) here) {
+      for (final (kind, x, size) in trees) {
+        if (!here(x)) continue;
+        _paintTree(
+          canvas,
+          Offset(x * stretch, scale * (x < _nearHill ? -1 : 1)),
+          size * scale,
+          palette,
+          kind,
+        );
+      }
+    }
+
+    layer(.15, () {
+      fill(
+        Path()
+          ..moveTo(-60, 10)
+          ..cubicTo(40, -8, 110, -32, 170, -45)
+          ..cubicTo(204, -52, 236, -47, 262, -37)
+          ..cubicTo(300, -24, 336, -36, 420, -44)
+          ..lineTo(420, 90)
+          ..lineTo(-60, 90)
+          ..close(),
+        palette.haze,
+      );
+    });
+    layer(.3, () {
+      canvas.drawPath(
+        Path()
+          ..moveTo(-60, 22)
+          ..cubicTo(10, -24, 80, -38, 138, -38)
+          ..cubicTo(200, -38, 262, -18, 330, 4)
+          ..lineTo(330, 90)
+          ..lineTo(-60, 90)
+          ..close(),
+        // Fades into the haze lying in the valley.
+        Paint()
+          ..shader = LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [palette.far, palette.haze],
+          ).createShader(const Rect.fromLTRB(0, -30, 360, 14)),
+      );
+      fill(
+        Path()
+          ..moveTo(128, -38)
+          ..cubicTo(200, -39, 262, -18, 330, 4)
+          ..cubicTo(262, -14, 200, -34.5, 128, -38)
+          ..close(),
+        palette.farLit,
+      );
+      if (house != null && palette.lamp) _paintHouse(canvas, house, palette);
+    });
+    if (palette.mist) layer(.36, () => _paintMist(canvas, palette));
+    layer(.45, () {
+      fill(
+        Path()
+          ..moveTo(238, 4)
+          ..cubicTo(276, -26, 316, -38, 352, -36)
+          ..lineTo(420, -28)
+          ..lineTo(420, 80)
+          ..lineTo(238, 80)
+          ..close(),
+        palette.ridge,
+      );
+      fill(
+        Path()
+          ..moveTo(238, 4)
+          ..cubicTo(276, -26, 316, -38, 352, -36)
+          ..cubicTo(316, -35, 280, -22, 238, 4)
+          ..close(),
+        palette.farLit.withValues(alpha: .55),
+      );
+    });
+    plant((x) => x >= _nearHill);
+    layer(.7, () {
+      fill(
+        Path()
+          ..moveTo(96, 40)
+          ..cubicTo(150, 6, 226, -6, 300, -6)
+          ..cubicTo(330, -6, 350, -3, 420, 7)
+          ..lineTo(420, 120)
+          ..lineTo(96, 120)
+          ..close(),
+        palette.field,
+      );
+      fill(
+        Path()
+          ..moveTo(140, 62)
+          ..cubicTo(200, 14, 276, -1, 420, 1)
+          ..lineTo(420, 3.5)
+          ..cubicTo(286, 3, 226, 22, 160, 66)
+          ..close(),
+        palette.furrow,
+      );
+      fill(
+        Path()
+          ..moveTo(196, 90)
+          ..cubicTo(244, 34, 300, 10, 420, 3)
+          ..lineTo(420, 6)
+          ..cubicTo(312, 16, 262, 44, 220, 92)
+          ..close(),
+        palette.furrow,
+      );
+    });
+    plant((x) => x < _nearHill);
+    layer(1, () {
+      fill(
+        Path()
+          ..moveTo(-60, 40)
+          ..cubicTo(10, 2, 64, -5, 96, -3)
+          ..cubicTo(160, 1, 210, 40, 262, 86)
+          ..lineTo(262, 120)
+          ..lineTo(-60, 120)
+          ..close(),
+        palette.near,
+      );
+      fill(
+        Path()
+          ..moveTo(60, -3.4)
+          ..cubicTo(130, -7, 186, 20, 262, 86)
+          ..cubicTo(190, 30, 132, 2, 60, -3.4)
+          ..close(),
+        palette.nearLit,
+      );
+    });
+  }
+
+  /// Trees left of this stand on the near hill, the others in the field.
+  static const _nearHill = 150.0;
+
+  /// Flat banks of mist lying in the valley.
+  static void _paintMist(Canvas canvas, SkyPalette palette) {
+    final paint = Paint()..color = palette.sky.last.withValues(alpha: .5);
+    for (final (left, top, width) in const [
+      (92.0, -17.0, 150.0),
+      (-60.0, -10.0, 190.0),
+    ]) {
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          Rect.fromLTWH(left, top, width, 6),
+          const Radius.circular(3),
+        ),
+        paint,
       );
     }
+  }
+
+  /// A house on the far hill at [x], its window lit.
+  static void _paintHouse(Canvas canvas, double x, SkyPalette palette) {
+    // The far hill's crest runs almost level where houses stand.
+    final ground = -33 + math.pow((x - 118).abs() / 78, 2) * 13.0;
     canvas.save();
-    canvas.scale(stretch, scale);
-    fill(
+    canvas.translate(x, ground);
+    canvas.drawPath(
       Path()
-        ..moveTo(96, 40)
-        ..cubicTo(150, 6, 226, -6, 300, -6)
-        ..cubicTo(330, -6, 350, -3, 420, 7)
-        ..lineTo(420, 120)
-        ..lineTo(96, 120)
+        ..moveTo(-6.5, 5)
+        ..lineTo(-6.5, -6)
+        ..lineTo(-8.5, -6)
+        ..lineTo(0, -13.5)
+        ..lineTo(3.4, -10.5)
+        ..lineTo(3.4, -13.5)
+        ..lineTo(5.6, -13.5)
+        ..lineTo(5.6, -8.5)
+        ..lineTo(8.5, -6)
+        ..lineTo(6.5, -6)
+        ..lineTo(6.5, 5)
         ..close(),
-      palette.field,
+      Paint()..color = palette.near,
     );
-    fill(
-      Path()
-        ..moveTo(140, 62)
-        ..cubicTo(200, 14, 276, -1, 420, 1)
-        ..lineTo(420, 3.5)
-        ..cubicTo(286, 3, 226, 22, 160, 66)
-        ..close(),
-      palette.furrow,
-    );
-    fill(
-      Path()
-        ..moveTo(196, 90)
-        ..cubicTo(244, 34, 300, 10, 420, 3)
-        ..lineTo(420, 6)
-        ..cubicTo(312, 16, 262, 44, 220, 92)
-        ..close(),
-      palette.furrow,
-    );
-    fill(
-      Path()
-        ..moveTo(-60, 40)
-        ..cubicTo(10, 2, 64, -5, 96, -3)
-        ..cubicTo(160, 1, 210, 40, 262, 86)
-        ..lineTo(262, 120)
-        ..lineTo(-60, 120)
-        ..close(),
-      palette.near,
-    );
-    fill(
-      Path()
-        ..moveTo(60, -3.4)
-        ..cubicTo(130, -7, 186, 20, 262, 86)
-        ..cubicTo(190, 30, 132, 2, 60, -3.4)
-        ..close(),
-      palette.nearLit,
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        const Rect.fromLTWH(-2.2, -5, 4.4, 5),
+        const Radius.circular(1),
+      ),
+      Paint()..color = const Color(0xffffc65c),
     );
     canvas.restore();
   }
 
-  /// Three trees rooted just below [at], for the ground to be painted over
-  /// their feet. The sun stands to their right.
+  /// Three birds gliding, each two strokes of a wing.
+  static void _paintBirds(
+    Canvas canvas,
+    Offset at,
+    double scale,
+    SkyPalette palette,
+  ) {
+    final paint = Paint()
+      ..color = palette.foreground.withValues(alpha: .6)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.5
+      ..strokeCap = StrokeCap.round;
+    canvas.save();
+    canvas.translate(at.dx, at.dy);
+    canvas.scale(scale);
+    for (final (x, y, span) in const [
+      (0.0, 0.0, 6.0),
+      (15.0, -7.0, 5.0),
+      (25.0, 2.0, 4.0),
+    ]) {
+      canvas.drawPath(
+        Path()
+          ..moveTo(x - span, y - span * .35)
+          ..quadraticBezierTo(x - span * .4, y - span * .6, x, y)
+          ..quadraticBezierTo(
+            x + span * .4,
+            y - span * .6,
+            x + span,
+            y - span * .35,
+          ),
+        paint,
+      );
+    }
+    canvas.restore();
+  }
+
+  /// The grove of three, for scenes that place it as one.
   static void paintTrees(
     Canvas canvas,
     Offset at,
     double scale,
     SkyPalette palette,
   ) {
+    for (final (kind, dx) in const [
+      (_Tree.round, -21.0),
+      (_Tree.cypress, 0.0),
+      (_Tree.small, 18.0),
+    ]) {
+      _paintTree(canvas, at.translate(dx * scale, 0), scale, palette, kind);
+    }
+  }
+
+  /// A tree rooted just below [at], for the ground to be painted over its
+  /// foot. The sun stands to its right.
+  static void _paintTree(
+    Canvas canvas,
+    Offset at,
+    double scale,
+    SkyPalette palette,
+    _Tree kind,
+  ) {
     void fill(Path path, Color color) =>
         canvas.drawPath(path, Paint()..color = color);
+    void crown(Offset center, double radius, Color shade, Color lit) {
+      canvas.drawCircle(center, radius, Paint()..color = shade);
+      final x = center.dx + radius * .41;
+      final reach = radius * .91;
+      fill(
+        Path()
+          ..moveTo(x, center.dy - reach)
+          ..arcToPoint(
+            Offset(x, center.dy + reach),
+            radius: Radius.circular(radius),
+          )
+          ..quadraticBezierTo(x - 2, center.dy, x, center.dy - reach)
+          ..close(),
+        lit,
+      );
+    }
+
     canvas.save();
     canvas.translate(at.dx, at.dy);
     canvas.scale(scale);
-    final trunk = Paint()
-      ..color = palette.cypress
-      ..strokeWidth = 3.6;
-    canvas.drawLine(const Offset(-21, 14), const Offset(-21, -24), trunk);
-    canvas.drawLine(const Offset(0, 12), const Offset(0, -24), trunk);
-    canvas.drawLine(const Offset(18, 10), const Offset(18, -16), trunk);
-    canvas.drawCircle(
-      const Offset(-21, -27),
-      14.5,
-      Paint()..color = palette.roundTree,
+    canvas.drawLine(
+      const Offset(0, 14),
+      const Offset(0, -20),
+      Paint()
+        ..color = palette.cypress
+        ..strokeWidth = 3.6,
     );
-    fill(
-      Path()
-        ..moveTo(-15, -40.2)
-        ..arcToPoint(
-          const Offset(-15, -13.8),
-          radius: const Radius.circular(14.5),
-        )
-        ..quadraticBezierTo(-17, -27, -15, -40.2)
-        ..close(),
-      palette.roundTreeLit,
-    );
-    fill(
-      Path()
-        ..moveTo(0, -52)
-        ..cubicTo(5, -44, 8.2, -33, 8.2, -25)
-        ..cubicTo(8.2, -17, 4.5, -14, 0, -14)
-        ..cubicTo(-4.5, -14, -8.2, -17, -8.2, -25)
-        ..cubicTo(-8.2, -33, -5, -44, 0, -52)
-        ..close(),
-      palette.cypress,
-    );
-    fill(
-      Path()
-        ..moveTo(0, -52)
-        ..cubicTo(5, -44, 8.2, -33, 8.2, -25)
-        ..cubicTo(8.2, -17, 4.5, -14, 0, -14)
-        ..quadraticBezierTo(4.4, -30, 0, -52)
-        ..close(),
-      palette.cypressLit,
-    );
-    canvas.drawCircle(
-      const Offset(18, -18),
-      8.8,
-      Paint()..color = palette.smallTree,
-    );
-    fill(
-      Path()
-        ..moveTo(21.6, -26)
-        ..arcToPoint(
-          const Offset(21.6, -10),
-          radius: const Radius.circular(8.8),
-        )
-        ..quadraticBezierTo(20.4, -18, 21.6, -26)
-        ..close(),
-      palette.smallTreeLit,
-    );
+    switch (kind) {
+      case _Tree.round:
+        crown(
+          const Offset(0, -27),
+          14.5,
+          palette.roundTree,
+          palette.roundTreeLit,
+        );
+      case _Tree.small:
+        crown(
+          const Offset(0, -18),
+          8.8,
+          palette.smallTree,
+          palette.smallTreeLit,
+        );
+      case _Tree.cypress:
+        fill(
+          Path()
+            ..moveTo(0, -52)
+            ..cubicTo(5, -44, 8.2, -33, 8.2, -25)
+            ..cubicTo(8.2, -17, 4.5, -14, 0, -14)
+            ..cubicTo(-4.5, -14, -8.2, -17, -8.2, -25)
+            ..cubicTo(-8.2, -33, -5, -44, 0, -52)
+            ..close(),
+          palette.cypress,
+        );
+        fill(
+          Path()
+            ..moveTo(0, -52)
+            ..cubicTo(5, -44, 8.2, -33, 8.2, -25)
+            ..cubicTo(8.2, -17, 4.5, -14, 0, -14)
+            ..quadraticBezierTo(4.4, -30, 0, -52)
+            ..close(),
+          palette.cypressLit,
+        );
+    }
     canvas.restore();
   }
 

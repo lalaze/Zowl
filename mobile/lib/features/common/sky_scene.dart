@@ -30,6 +30,10 @@ class SkyPalette {
     required this.muted,
     this.stars = 0,
     this.moon = false,
+    this.rise = 0,
+    this.mist = false,
+    this.birds = false,
+    this.lamp = false,
   }) : halo = halo ?? sun;
 
   /// From the top of the screen to the horizon.
@@ -70,6 +74,15 @@ class SkyPalette {
   /// How many of the sky's stars are out.
   final int stars;
   final bool moon;
+
+  /// How high the sun stands behind the owl, in radii against midday.
+  final double rise;
+
+  /// What belongs to the hour: mist in the valley, birds over the hills, a
+  /// house on the far hill with its lamp lit.
+  final bool mist;
+  final bool birds;
+  final bool lamp;
 
   bool get onDark => foreground == Colors.white;
 
@@ -133,6 +146,8 @@ class SkyPalette {
     verge: Color(0xffe6d3a6),
     foreground: _ink,
     muted: Color(0xff594639),
+    rise: -.34,
+    mist: true,
   );
 
   static const _day = SkyPalette(
@@ -164,6 +179,7 @@ class SkyPalette {
     verge: Color(0xffdbe3a4),
     foreground: _ink,
     muted: Color(0xff31414f),
+    birds: true,
   );
 
   static const _dusk = SkyPalette(
@@ -194,6 +210,9 @@ class SkyPalette {
     foreground: Colors.white,
     muted: Color(0xfff0dfe6),
     stars: 5,
+    rise: -.2,
+    birds: true,
+    lamp: true,
   );
 
   static const _night = SkyPalette(
@@ -226,6 +245,7 @@ class SkyPalette {
     muted: Color(0xffd5d8ee),
     stars: 12,
     moon: true,
+    lamp: true,
   );
 
   static const _dawnDark = SkyPalette(
@@ -255,6 +275,8 @@ class SkyPalette {
     verge: Color(0xff332f2c),
     foreground: Colors.white,
     muted: Color(0xfff0dfd6),
+    rise: -.34,
+    mist: true,
   );
 
   static const _dayDark = SkyPalette(
@@ -284,6 +306,7 @@ class SkyPalette {
     verge: Color(0xff22342f),
     foreground: Colors.white,
     muted: Color(0xffd6e4ec),
+    birds: true,
   );
 
   static const _duskDark = SkyPalette(
@@ -314,6 +337,9 @@ class SkyPalette {
     foreground: Colors.white,
     muted: Color(0xfff0dfe6),
     stars: 5,
+    rise: -.2,
+    birds: true,
+    lamp: true,
   );
 
   static const _nightDark = SkyPalette(
@@ -346,8 +372,11 @@ class SkyPalette {
     muted: Color(0xffd5d8ee),
     stars: 12,
     moon: true,
+    lamp: true,
   );
 }
+
+enum _Tree { round, cypress, small }
 
 /// The shape of a paper hill, left to right across a 360-unit width: height
 /// of each point below the hill's crest.
@@ -368,7 +397,10 @@ class SkyLayout {
     this.halo = const (1.25, 1.55),
     this.starFloor = double.infinity,
     this.hillScale = 1,
-    this.treeScale = .78,
+    this.pan = 0,
+    this.trees = _grove,
+    this.flock = const Offset(158, 80),
+    this.house = 112,
     this.owl,
     this.owlSize = 0,
     this.clouds = const [],
@@ -393,7 +425,22 @@ class SkyLayout {
 
   /// Height of the hills and trees against the full landscape's.
   final double hillScale;
-  final double treeScale;
+
+  /// How far this page looks to the left of the others along the same valley.
+  final double pan;
+
+  /// Trees in the valley, left to right: kind, position and size.
+  final List<(_Tree, double, double)> trees;
+
+  /// Where birds fly by day, and where the house stands on the far hill.
+  final Offset flock;
+  final double house;
+
+  static const _grove = [
+    (_Tree.round, 189.6, .78),
+    (_Tree.cypress, 206.0, .78),
+    (_Tree.small, 220.0, .78),
+  ];
 
   /// Where the owl's feet are.
   final Offset? owl;
@@ -410,11 +457,17 @@ class SkyLayout {
     sunRadius: 72,
     owl: Offset(274, 28),
     owlSize: 152,
-    treeScale: .7,
+    trees: [
+      (_Tree.round, 191.3, .7),
+      (_Tree.cypress, 206.0, .7),
+      (_Tree.small, 218.6, .7),
+    ],
+    flock: Offset(312, 222),
+    house: 40,
     clouds: [(22, 114, .76), (318, 170, .74)],
   );
 
-  /// Tab pages, the entry form and the detail page.
+  /// Activity, and any page still loading.
   static const page = SkyLayout._(
     skyHeight: 270,
     horizon: 30,
@@ -427,6 +480,51 @@ class SkyLayout {
     // The outer ring just clears the bar above the shortest header.
     halo: (1.15, 1.29),
     clouds: [(52, 72, .8), (320, 113, .55)],
+  );
+
+  /// Me: further left along the valley, past two cypresses.
+  static const me = SkyLayout._(
+    skyHeight: 270,
+    horizon: 30,
+    crest: 24,
+    hill: _PaperHill.gentle,
+    sun: Offset(290, 85),
+    sunRadius: 46,
+    owl: Offset(290, 20),
+    owlSize: 104,
+    halo: (1.15, 1.29),
+    pan: -40,
+    trees: [
+      (_Tree.cypress, 66, .74),
+      (_Tree.cypress, 82, .56),
+      (_Tree.round, 212, .92),
+      (_Tree.small, 232, .8),
+    ],
+    flock: Offset(166, 80),
+    house: 122,
+    clouds: [(30, 74, .7), (320, 113, .55)],
+  );
+
+  /// The entry form and the detail page: further right, where the trees end.
+  static const entry = SkyLayout._(
+    skyHeight: 270,
+    horizon: 30,
+    crest: 24,
+    hill: _PaperHill.gentle,
+    sun: Offset(290, 85),
+    sunRadius: 46,
+    owl: Offset(290, 20),
+    owlSize: 104,
+    halo: (1.15, 1.29),
+    pan: 34,
+    trees: [
+      (_Tree.small, 186, .7),
+      (_Tree.cypress, 204, .92),
+      (_Tree.cypress, 219, .66),
+    ],
+    flock: Offset(158, 100),
+    house: 128,
+    clouds: [(76, 74, .8), (320, 113, .55)],
   );
 
   /// Secondary pages: a sun setting behind a strip of hills.

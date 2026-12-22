@@ -325,13 +325,13 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           slivers: [
             PinnedHeaderSliver(
               child: SkyBar(
-                layout: SkyLayout.page,
+                layout: SkyLayout.me,
                 title: SkyTitle(tr('Me', '我的')),
               ),
             ),
             SliverToBoxAdapter(
               child: SkyHeader(
-                layout: SkyLayout.page,
+                layout: SkyLayout.me,
                 child: _Profile(
                   name: user?.displayName ?? '',
                   email: user?.email ?? '',

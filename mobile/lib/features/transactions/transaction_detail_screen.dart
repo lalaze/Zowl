@@ -40,14 +40,14 @@ class TransactionDetailScreen extends ConsumerWidget {
           slivers: [
             PinnedHeaderSliver(
               child: SkyBar(
-                layout: SkyLayout.page,
+                layout: SkyLayout.entry,
                 leading: const SkyBackButton(),
                 title: SkyTitle(tr('Transaction details', '交易详情'), small: true),
               ),
             ),
             SliverToBoxAdapter(
               child: SkyHeader(
-                layout: SkyLayout.page,
+                layout: SkyLayout.entry,
                 busy: result.isLoading,
                 child: item == null
                     ? const SizedBox(height: 64)

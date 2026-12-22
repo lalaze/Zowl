@@ -234,7 +234,7 @@ class _SkyBarPainter extends CustomPainter {
     sky.paintSky(canvas, Size(size.width, size.height + 20));
     if (dock.hills > 0) {
       canvas.translate(0, size.height + 6 + 16 * (1 - dock.hills));
-      SkyPainter.paintHills(canvas, stretch, _hills, palette, treeScale: 0);
+      SkyPainter.paintHills(canvas, stretch, _hills, palette, trees: const []);
     }
     canvas.restore();
   }

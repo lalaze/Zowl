@@ -31,7 +31,7 @@ extension _TransactionFormView on _TransactionFormScreenState {
                   slivers: [
                     PinnedHeaderSliver(
                       child: SkyBar(
-                        layout: SkyLayout.page,
+                        layout: SkyLayout.entry,
                         leading: const SkyBackButton(),
                         title: SkyTitle(title, small: true),
                         actions: [
@@ -47,7 +47,7 @@ extension _TransactionFormView on _TransactionFormScreenState {
                     ),
                     SliverToBoxAdapter(
                       child: SkyHeader(
-                        layout: SkyLayout.page,
+                        layout: SkyLayout.entry,
                         padding: EdgeInsets.fromLTRB(
                           24,
                           4,

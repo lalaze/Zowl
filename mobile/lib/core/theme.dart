@@ -673,7 +673,9 @@ ThemeData buildTheme(
             : Colors.white,
       ),
       trackColor: WidgetStateProperty.resolveWith(
-        (states) => states.contains(WidgetState.selected) ? t.primary : t.track,
+        (states) => states.contains(WidgetState.selected)
+            ? t.primary
+            : Color.lerp(t.track, t.faint, .35),
       ),
       trackOutlineColor: const WidgetStatePropertyAll(Colors.transparent),
     ),
