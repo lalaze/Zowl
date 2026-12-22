@@ -461,7 +461,9 @@ class SkyLayout {
       (_Tree.cypress, 206.0, .7),
       (_Tree.small, 218.6, .7),
     ],
-    flock: Offset(312, 222),
+    flock: Offset(316, 240),
+    // The owl's bubble floats below this.
+    starFloor: 225,
     house: 40,
     clouds: [(22, 114, .76), (318, 170, .74)],
   );
@@ -521,9 +523,9 @@ class SkyLayout {
       (_Tree.cypress, 204, .92),
       (_Tree.cypress, 219, .66),
     ],
-    flock: Offset(184, 98),
+    flock: Offset(196, 104),
     house: 78,
-    clouds: [(114, 87, .62), (320, 113, .55)],
+    clouds: [(122, 84, .62), (320, 113, .55)],
   );
 
   /// Secondary pages: a sun setting behind a strip of hills.

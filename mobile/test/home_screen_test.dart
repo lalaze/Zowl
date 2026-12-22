@@ -152,17 +152,19 @@ void main() {
     );
     expect(bubble, findsOneWidget);
     expect(
-      tester.getSemantics(bubble).getSemanticsData().hasAction(
-        SemanticsAction.tap,
-      ),
+      tester
+          .getSemantics(bubble)
+          .getSemanticsData()
+          .hasAction(SemanticsAction.tap),
       isTrue,
     );
     final bars = find.bySemanticsLabel('Daily spending in July');
     expect(bars, findsOneWidget);
     expect(
-      tester.getSemantics(bars).getSemanticsData().hasAction(
-        SemanticsAction.tap,
-      ),
+      tester
+          .getSemantics(bars)
+          .getSemanticsData()
+          .hasAction(SemanticsAction.tap),
       isTrue,
     );
     semantics.dispose();
@@ -330,5 +332,29 @@ void main() {
 
     expect(find.text('3 to review'), findsOneWidget);
     await _visitAddSheet(tester, find.text('3 waiting for your review'));
+  });
+
+  testWidgets('the owl\'s bubble never covers the amounts', (tester) async {
+    for (final width in [320.0, 360.0, 390.0, 430.0]) {
+      tester.view
+        ..devicePixelRatio = 1
+        ..physicalSize = Size(width, 800);
+      addTearDown(tester.view.reset);
+      final harness = await MobileTestHarness.create();
+      harness.repository.notificationCapturePage =
+          const NotificationCapturePage(
+            items: [],
+            pagination: Pagination(page: 1, limit: 20, total: 3, totalPages: 1),
+            pendingCount: 3,
+          );
+      await tester.pumpWidget(harness.screen(const HomeScreen()));
+      await tester.pumpAndSettle();
+      expect(
+        tester.getRect(find.byType(OwlBubble)).top,
+        greaterThan(tester.getRect(find.text('Spending')).bottom),
+        reason: '$width wide',
+      );
+      await tester.pumpWidget(const SizedBox.shrink());
+    }
   });
 }

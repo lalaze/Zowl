@@ -146,8 +146,9 @@ void main() {
     final now = DateTime.now();
     debugStoryClock = () => DateTime(now.year, now.month, now.day, hour);
     addTearDown(() => debugStoryClock = null);
-    await tester.binding.setSurfaceSize(size);
-    addTearDown(() => tester.binding.setSurfaceSize(null));
+    // The view itself, not just the surface: pages also size themselves from
+    // MediaQuery, which would go on reporting the test's 800 wide default.
+    tester.view.physicalSize = size * tester.view.devicePixelRatio;
     tester.view.padding = FakeViewPadding(
       top: 36 * tester.view.devicePixelRatio,
       bottom: 16 * tester.view.devicePixelRatio,

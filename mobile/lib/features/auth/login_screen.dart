@@ -169,10 +169,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                 24,
                 0,
                 24,
-                // The sun reaches higher than the landscape's own share of a
-                // wider screen; keep it below the words.
-                504 * SkyLayout.scaleFor(MediaQuery.sizeOf(context).width) -
-                    268,
+                // The sun with its light, and air below the words.
+                290 * SkyLayout.scaleFor(MediaQuery.sizeOf(context).width) + 8,
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,

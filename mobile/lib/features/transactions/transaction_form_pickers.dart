@@ -260,9 +260,6 @@ class _CurrencyPickerSheetState extends State<_CurrencyPickerSheet> {
                   style: FilledButton.styleFrom(
                     // One pair with the field beside it.
                     minimumSize: const Size(0, 64),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(18),
-                    ),
                   ),
                   child: Text(tr('Apply', '应用')),
                 ),

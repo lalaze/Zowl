@@ -81,10 +81,10 @@ class HomeScreen extends ConsumerWidget {
                     24,
                     10,
                     24,
-                    // The owl's bubble grows into the text faster than the
-                    // landscape does.
-                    158 * SkyLayout.scaleFor(MediaQuery.sizeOf(context).width) -
-                        40,
+                    // The bubble's place on the landscape, its height, and air
+                    // below the amounts.
+                    84 * SkyLayout.scaleFor(MediaQuery.sizeOf(context).width) +
+                        56,
                   ),
                   busy: overview.isLoading,
                   bubble: pending > 0
@@ -371,6 +371,8 @@ class _DailySpending extends StatelessWidget {
       for (final point in data.dailyTrend)
         point.netExpenseMinor > 0 ? point.netExpenseMinor : 0,
     ];
+    // An empty month has no columns to show.
+    final charted = daily.any((amount) => amount > 0);
     final monthName = DateFormat(
       isZh ? 'M月' : 'MMMM',
       intlLocale,
@@ -391,7 +393,7 @@ class _DailySpending extends StatelessWidget {
               flex: 2,
               child: Text(_todayLine(data), style: theme.titleLarge),
             ),
-            if (daily.isNotEmpty)
+            if (charted)
               Flexible(
                 child: Text(
                   tr('Daily spending', '每日支出'),
@@ -402,7 +404,7 @@ class _DailySpending extends StatelessWidget {
               ),
           ],
         ),
-        if (daily.isNotEmpty) ...[
+        if (charted) ...[
           const SizedBox(height: 12),
           ZeBars(
             values: daily,

@@ -67,7 +67,7 @@ class EmptyView extends StatelessWidget {
     child: Column(
       children: [
         if (icon case final icon?)
-          ZeIconTile(icon: icon, tone: ZeTone.neutral, size: 64)
+          ZeIconTile(icon: icon, size: 64)
         else
           const OwlMark(size: 72),
         const SizedBox(height: 14),
