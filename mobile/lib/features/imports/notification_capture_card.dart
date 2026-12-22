@@ -67,7 +67,7 @@ class _MerchantQuickConfirmDialogState
 class _CaptureCard extends StatelessWidget {
   const _CaptureCard({
     required this.item,
-    required this.categoryName,
+    required this.category,
     required this.busy,
     required this.onEdit,
     required this.onAddMerchant,
@@ -79,7 +79,7 @@ class _CaptureCard extends StatelessWidget {
   });
 
   final NotificationCaptureItem item;
-  final String? categoryName;
+  final Category? category;
   final bool busy;
   final VoidCallback onEdit;
   final VoidCallback onAddMerchant;
@@ -95,26 +95,6 @@ class _CaptureCard extends StatelessWidget {
   final ValueChanged<bool>? onSelected;
 
   String get _source => _platformName(item.platform);
-
-  IconData get _sourceIcon => switch (item.platform) {
-    'alipay' => Icons.account_balance_wallet_outlined,
-    'wechat' => Icons.chat_bubble_outline,
-    'cmb' => Icons.account_balance_outlined,
-    'taobao' ||
-    'pinduoduo' ||
-    'jd' ||
-    'pupu' ||
-    'xianyu' => Icons.shopping_bag_outlined,
-    _ => Icons.notifications_outlined,
-  };
-
-  ZeTone get _sourceTone => switch (item.platform) {
-    'alipay' => ZeTone.info,
-    'wechat' => ZeTone.income,
-    'cmb' => ZeTone.danger,
-    'taobao' || 'pinduoduo' || 'jd' || 'pupu' || 'xianyu' => ZeTone.warn,
-    _ => ZeTone.neutral,
-  };
 
   @override
   Widget build(BuildContext context) {
@@ -135,7 +115,9 @@ class _CaptureCard extends StatelessWidget {
         : hasMerchant
         ? merchant
         : sourceLine;
-    final subtitle = hasGoods || hasMerchant ? sourceLine : '';
+    final subtitle = hasGoods || hasMerchant
+        ? sourceLine
+        : tr('Merchant not captured', '未采集到商户');
     final when = formatWhen(item.transactionTime);
     final paymentMethod = item.paymentMethod?.trim();
     final showPaymentChip =
@@ -143,6 +125,8 @@ class _CaptureCard extends StatelessWidget {
         paymentMethod.isNotEmpty &&
         paymentMethod != _source;
     final canSelect = batchMode && onSelected != null;
+    final source = sourceVisual(item.platform);
+    final categoryLook = category == null ? null : visualForCategory(category!);
 
     return ZeCard(
       padding: const EdgeInsets.all(16),
@@ -178,7 +162,7 @@ class _CaptureCard extends StatelessWidget {
                   ),
                 ),
               ],
-              ZeIconTile(icon: _sourceIcon, tone: _sourceTone, size: 42),
+              ZeIconTile(icon: source.icon, color: source.color),
               const SizedBox(width: 12),
               // Amount and time stand in one column on the right, so the
               // source line never wraps around them.
@@ -253,8 +237,9 @@ class _CaptureCard extends StatelessWidget {
                   label: tr(plural(itemCount, 'item'), '$itemCount 件'),
                 ),
               _FactChip(
-                icon: Icons.category_rounded,
-                label: categoryName ?? tr('Other', '其他'),
+                icon: categoryLook?.icon ?? Icons.category_rounded,
+                color: categoryLook?.color,
+                label: category?.name ?? tr('Other', '其他'),
               ),
               if (showPaymentChip)
                 _FactChip(icon: Icons.payments_rounded, label: paymentMethod),
@@ -354,12 +339,16 @@ class _FactChip extends StatelessWidget {
   const _FactChip({
     required this.icon,
     required this.label,
+    this.color,
     this.accent = false,
     this.onTap,
   });
 
   final IconData icon;
   final String label;
+
+  /// Of the icon, for a chip that names a category.
+  final Color? color;
 
   /// Drawn in the accent colour: a chip that asks for something.
   final bool accent;
@@ -384,7 +373,11 @@ class _FactChip extends StatelessWidget {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(icon, size: 15, color: accent ? t.accentText : t.sub),
+              Icon(
+                icon,
+                size: 15,
+                color: color ?? (accent ? t.accentText : t.sub),
+              ),
               const SizedBox(width: 5),
               Flexible(
                 child: Text(

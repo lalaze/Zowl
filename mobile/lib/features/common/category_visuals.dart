@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/models.dart';
 import '../../core/providers.dart';
+import '../../core/theme.dart';
 
 /// Icon and colour that represent a category everywhere in the app.
 class CategoryVisual {
@@ -192,6 +193,28 @@ CategoryVisual categoryVisual({
           : _fallbackColors[name.hashCode.abs() % _fallbackColors.length]);
   return CategoryVisual(resolvedIcon, landscapeTone(resolvedColor));
 }
+
+/// Icon and colour for the app, bank or entry route a payment came from.
+CategoryVisual sourceVisual(String? source) => switch (source) {
+  'manual' => const CategoryVisual(Icons.edit_rounded, ZeHues.terracotta),
+  'screenshot' => const CategoryVisual(
+    Icons.document_scanner_rounded,
+    ZeHues.sky,
+  ),
+  'alipay' => const CategoryVisual(
+    Icons.account_balance_wallet_rounded,
+    ZeHues.sky,
+  ),
+  'wechat' => const CategoryVisual(Icons.chat_bubble_rounded, ZeHues.moss),
+  'cmb' => const CategoryVisual(Icons.account_balance_rounded, ZeHues.rose),
+  'taobao' ||
+  'pinduoduo' ||
+  'jd' ||
+  'pupu' ||
+  'xianyu' => const CategoryVisual(Icons.shopping_bag_rounded, ZeHues.plum),
+  'generic' => const CategoryVisual(Icons.upload_file_rounded, ZeHues.teal),
+  _ => const CategoryVisual(Icons.receipt_long_rounded, ZeHues.stone),
+};
 
 /// A category's colour brought into the landscape's range: its own hue,
 /// muted, and dark enough for a white icon.

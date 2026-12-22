@@ -291,75 +291,107 @@ class _CategoryBreakdown extends StatelessWidget {
         ),
         const SizedBox(height: 16),
         for (var index = 0; index < ranked.length; index++)
-          InkWell(
+          _ShareRow(
+            visual: visuals[index],
+            title: ranked[index].name ?? tr('Uncategorized', '未分类'),
+            item: ranked[index],
+            currency: currency,
+            maxShare: maxShare,
             onTap: onSelect == null ? null : () => onSelect!(ranked[index]),
-            borderRadius: BorderRadius.circular(14),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 8),
-              child: Row(
+          ),
+      ],
+    );
+  }
+}
+
+/// One part of the month's spending, its bar drawn against the largest part.
+class _ShareRow extends StatelessWidget {
+  const _ShareRow({
+    required this.visual,
+    required this.title,
+    required this.item,
+    required this.currency,
+    required this.maxShare,
+    this.onTap,
+  });
+
+  final CategoryVisual visual;
+  final String title;
+  final DistributionItem item;
+  final String currency;
+  final double maxShare;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.ze;
+    final theme = Theme.of(context).textTheme;
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(14),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 9),
+        child: Row(
+          children: [
+            ZeIconTile(icon: visual.icon, color: visual.color, size: 40),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  ZeIconTile(
-                    icon: visuals[index].icon,
-                    color: visuals[index].color,
-                    size: 38,
+                  Row(
+                    spacing: 8,
+                    children: [
+                      Expanded(
+                        child: Text(
+                          title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.titleMedium?.copyWith(fontSize: 15),
+                        ),
+                      ),
+                      Text(
+                        formatMoneyWithSymbol(item.amountMinor, currency),
+                        style: TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w800,
+                          color: t.ink,
+                          fontFeatures: tabularFigures,
+                        ),
+                      ),
+                    ],
                   ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                  const SizedBox(height: 7),
+                  ZeProgress(
+                    value: item.sharePercent / maxShare,
+                    color: visual.color,
+                    height: 6,
+                  ),
+                  const SizedBox(height: 5),
+                  DefaultTextStyle.merge(
+                    style: theme.labelMedium?.copyWith(
+                      fontSize: 12,
+                      fontFeatures: tabularFigures,
+                    ),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        Row(
-                          children: [
-                            Expanded(
-                              child: Text(
-                                ranked[index].name ??
-                                    tr('Uncategorized', '未分类'),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: Theme.of(context).textTheme.titleSmall,
-                              ),
-                            ),
-                            Text(
-                              formatMoneyWithSymbol(
-                                ranked[index].amountMinor,
-                                currency,
-                              ),
-                              style: TextStyle(
-                                fontWeight: FontWeight.w700,
-                                color: t.ink,
-                                fontFeatures: tabularFigures,
-                              ),
-                            ),
-                            if (onSelect != null)
-                              Padding(
-                                padding: const EdgeInsets.only(left: 2),
-                                child: Icon(
-                                  Icons.chevron_right_rounded,
-                                  size: 16,
-                                  color: t.faint,
-                                ),
-                              ),
-                          ],
-                        ),
-                        const SizedBox(height: 7),
-                        ZeProgress(
-                          value: ranked[index].sharePercent / maxShare,
-                          color: visuals[index].color,
-                          height: 6,
-                        ),
-                        const SizedBox(height: 4),
                         Text(
-                          '${tr(plural(ranked[index].transactionCount, 'transaction'), '${ranked[index].transactionCount} 笔交易')} · ${ranked[index].sharePercent.toStringAsFixed(1)}%',
-                          style: Theme.of(context).textTheme.labelSmall,
+                          tr(
+                            plural(item.transactionCount, 'transaction'),
+                            '${item.transactionCount} 笔交易',
+                          ),
                         ),
+                        Text('${item.sharePercent.toStringAsFixed(1)}%'),
                       ],
                     ),
                   ),
                 ],
               ),
             ),
-          ),
-      ],
+          ],
+        ),
+      ),
     );
   }
 }

@@ -8,6 +8,7 @@ import '../../core/models.dart';
 import '../../core/payment_capture.dart';
 import '../../core/providers.dart';
 import '../../core/theme.dart';
+import '../common/category_visuals.dart';
 import '../common/feedback.dart';
 import '../common/owl_motion.dart';
 import '../common/page_states.dart';
@@ -279,72 +280,64 @@ class _PaymentCaptureSettingsScreenState
                       ),
                     )
                   else ...[
-                    ZeCard(
-                      padding: EdgeInsets.zero,
-                      child: Column(
-                        children: [
-                          _StatusRow(
-                            label: tr('Accessibility access', '无障碍权限'),
-                            value: status.accessibilityAccessGranted
-                                ? tr('Granted', '已授权')
-                                : tr('Not granted', '未授权'),
-                            warning: !status.accessibilityAccessGranted,
+                    ZeGroup(
+                      children: [
+                        _StatusRow(
+                          label: tr('Accessibility access', '无障碍权限'),
+                          value: status.accessibilityAccessGranted
+                              ? tr('Granted', '已授权')
+                              : tr('Not granted', '未授权'),
+                          warning: !status.accessibilityAccessGranted,
+                        ),
+                        _StatusRow(
+                          label: tr('Service connection', '服务连接'),
+                          value: status.accessibilityConnected
+                              ? tr('Connected', '已连接')
+                              : tr('Disconnected', '未连接'),
+                          warning:
+                              status.enabled &&
+                              status.accessibilityAccessGranted &&
+                              !status.accessibilityConnected,
+                        ),
+                        _StatusRow(
+                          label: tr('Pending local uploads', '本地待上传'),
+                          value: tr(
+                            '${status.queuedCount} items',
+                            '${status.queuedCount} 条',
                           ),
-                          const Divider(height: 1, indent: 16),
+                        ),
+                        if (status.lastCaptureAt != null) ...[
                           _StatusRow(
-                            label: tr('Service connection', '服务连接'),
-                            value: status.accessibilityConnected
-                                ? tr('Connected', '已连接')
-                                : tr('Disconnected', '未连接'),
-                            warning:
-                                status.enabled &&
-                                status.accessibilityAccessGranted &&
-                                !status.accessibilityConnected,
-                          ),
-                          const Divider(height: 1, indent: 16),
-                          _StatusRow(
-                            label: tr('Pending local uploads', '本地待上传'),
-                            value: tr(
-                              '${status.queuedCount} items',
-                              '${status.queuedCount} 条',
+                            label: tr('Last capture', '最近采集'),
+                            value: formatDateTime(
+                              DateTime.fromMillisecondsSinceEpoch(
+                                status.lastCaptureAt!,
+                              ).toIso8601String(),
                             ),
                           ),
-                          if (status.lastCaptureAt != null) ...[
-                            const Divider(height: 1, indent: 16),
-                            _StatusRow(
-                              label: tr('Last capture', '最近采集'),
-                              value: formatDateTime(
-                                DateTime.fromMillisecondsSinceEpoch(
-                                  status.lastCaptureAt!,
-                                ).toIso8601String(),
-                              ),
-                            ),
-                          ],
-                          if (status.authPaused) ...[
-                            const Divider(height: 1, indent: 16),
-                            _StatusRow(
-                              label: tr('Sync status', '同步状态'),
-                              value: tr(
-                                'Session expired. Sign in again to resume',
-                                '登录已过期，重新登录后恢复',
-                              ),
-                              warning: true,
-                            ),
-                          ],
-                          if (status.syncError != null) ...[
-                            const Divider(height: 1, indent: 16),
-                            _StatusRow(
-                              label: tr('Sync error', '同步错误'),
-                              value: status.syncError!,
-                              warning: true,
-                            ),
-                          ],
                         ],
-                      ),
+                        if (status.authPaused) ...[
+                          _StatusRow(
+                            label: tr('Sync status', '同步状态'),
+                            value: tr(
+                              'Session expired. Sign in again to resume',
+                              '登录已过期，重新登录后恢复',
+                            ),
+                            warning: true,
+                          ),
+                        ],
+                        if (status.syncError != null) ...[
+                          _StatusRow(
+                            label: tr('Sync error', '同步错误'),
+                            value: status.syncError!,
+                            warning: true,
+                          ),
+                        ],
+                      ],
                     ),
                     const SizedBox(height: 14),
                     ZeCard(
-                      tone: ZeTone.info,
+                      tone: ZeTone.neutral,
                       padding: EdgeInsets.zero,
                       child: ExpansionTile(
                         initiallyExpanded: !status.enabled,
@@ -377,203 +370,193 @@ class _PaymentCaptureSettingsScreenState
                         ],
                       ),
                     ),
-                    const SizedBox(height: 14),
-                    ZeCard(
-                      padding: EdgeInsets.zero,
-                      child: Column(
-                        children: [
+                    const SizedBox(height: 22),
+                    ZeGroupLabel(tr('Sources', '采集来源')),
+                    ZeGroup(
+                      children: [
+                        SwitchListTile(
+                          secondary: const ZeIconTile(
+                            icon: Icons.power_settings_new_rounded,
+                            color: ZeHues.stone,
+                            size: 40,
+                          ),
+                          title: Text(tr('Master switch', '总开关')),
+                          subtitle: Text(
+                            status.enabled
+                                ? tr('Reading selected sources', '正在读取已选来源')
+                                : tr(
+                                    'Turning this off clears the local candidate queue',
+                                    '关闭后会清空本地候选队列',
+                                  ),
+                          ),
+                          value: status.enabled,
+                          onChanged: _busy ? null : _setEnabled,
+                        ),
+                        SwitchListTile(
+                          secondary: const _SourceTile('alipay'),
+                          title: Text(tr('Alipay', '支付宝')),
+                          subtitle: Text(tr('Payment success pages', '支付成功页')),
+                          value: status.alipayEnabled,
+                          onChanged: !_busy && status.enabled
+                              ? (value) => _setSource('alipay', value)
+                              : null,
+                        ),
+                        SwitchListTile(
+                          secondary: const _SourceTile('wechat'),
+                          title: Text(tr('WeChat Pay', '微信支付')),
+                          subtitle: Text(tr('Payment success pages', '支付成功页')),
+                          value: status.wechatEnabled,
+                          onChanged: !_busy && status.enabled
+                              ? (value) => _setSource('wechat', value)
+                              : null,
+                        ),
+                        for (final (platform, label, enabled) in [
+                          ('taobao', tr('Taobao', '淘宝'), status.taobaoEnabled),
+                          (
+                            'pinduoduo',
+                            tr('Pinduoduo', '拼多多'),
+                            status.pinduoduoEnabled,
+                          ),
+                          ('jd', tr('JD.com', '京东'), status.jdEnabled),
+                          ('pupu', tr('Pupu', '朴朴'), status.pupuEnabled),
+                          ('xianyu', tr('Xianyu', '闲鱼'), status.xianyuEnabled),
+                        ]) ...[
                           SwitchListTile(
-                            secondary: const Icon(Icons.power_settings_new),
-                            title: Text(tr('Master switch', '总开关')),
+                            secondary: _SourceTile(platform),
+                            title: Text(label),
                             subtitle: Text(
-                              status.enabled
-                                  ? tr('Reading selected sources', '正在读取已选来源')
+                              platform == 'taobao' || platform == 'xianyu'
+                                  ? tr(
+                                      'Experimental · Cashier and result page',
+                                      '实验性 · 收银台与支付结果页',
+                                    )
+                                  : platform == 'pinduoduo'
+                                  ? tr(
+                                      'Experimental · Order panel and success notice',
+                                      '实验性 · 下单面板与成功提示',
+                                    )
+                                  : platform == 'pupu'
+                                  ? tr(
+                                      'Experimental · Checkout and payment-complete page',
+                                      '实验性 · 结算页与支付完成页',
+                                    )
                                   : tr(
-                                      'Turning this off clears the local candidate queue',
-                                      '关闭后会清空本地候选队列',
+                                      'Experimental · Order payment success page',
+                                      '实验性 · 订单支付成功页',
                                     ),
                             ),
-                            value: status.enabled,
-                            onChanged: _busy ? null : _setEnabled,
-                          ),
-                          const Divider(height: 1, indent: 56),
-                          SwitchListTile(
-                            secondary: const Icon(Icons.account_balance_wallet),
-                            title: Text(tr('Alipay', '支付宝')),
-                            subtitle: Text(
-                              tr('Payment success pages', '支付成功页'),
-                            ),
-                            value: status.alipayEnabled,
+                            value: enabled,
                             onChanged: !_busy && status.enabled
-                                ? (value) => _setSource('alipay', value)
-                                : null,
-                          ),
-                          const Divider(height: 1, indent: 56),
-                          SwitchListTile(
-                            secondary: const Icon(Icons.chat_bubble_outline),
-                            title: Text(tr('WeChat Pay', '微信支付')),
-                            subtitle: Text(
-                              tr('Payment success pages', '支付成功页'),
-                            ),
-                            value: status.wechatEnabled,
-                            onChanged: !_busy && status.enabled
-                                ? (value) => _setSource('wechat', value)
-                                : null,
-                          ),
-                          for (final (platform, label, enabled) in [
-                            (
-                              'taobao',
-                              tr('Taobao', '淘宝'),
-                              status.taobaoEnabled,
-                            ),
-                            (
-                              'pinduoduo',
-                              tr('Pinduoduo', '拼多多'),
-                              status.pinduoduoEnabled,
-                            ),
-                            ('jd', tr('JD.com', '京东'), status.jdEnabled),
-                            ('pupu', tr('Pupu', '朴朴'), status.pupuEnabled),
-                            (
-                              'xianyu',
-                              tr('Xianyu', '闲鱼'),
-                              status.xianyuEnabled,
-                            ),
-                          ]) ...[
-                            const Divider(height: 1, indent: 56),
-                            SwitchListTile(
-                              secondary: const Icon(
-                                Icons.shopping_bag_outlined,
-                              ),
-                              title: Text(label),
-                              subtitle: Text(
-                                platform == 'taobao' || platform == 'xianyu'
-                                    ? tr(
-                                        'Experimental · Cashier and result page',
-                                        '实验性 · 收银台与支付结果页',
-                                      )
-                                    : platform == 'pinduoduo'
-                                    ? tr(
-                                        'Experimental · Order panel and success notice',
-                                        '实验性 · 下单面板与成功提示',
-                                      )
-                                    : platform == 'pupu'
-                                    ? tr(
-                                        'Experimental · Checkout and payment-complete page',
-                                        '实验性 · 结算页与支付完成页',
-                                      )
-                                    : tr(
-                                        'Experimental · Order payment success page',
-                                        '实验性 · 订单支付成功页',
-                                      ),
-                              ),
-                              value: enabled,
-                              onChanged: !_busy && status.enabled
-                                  ? (value) => _setSource(platform, value)
-                                  : null,
-                            ),
-                          ],
-                          const Divider(height: 1, indent: 56),
-                          SwitchListTile(
-                            secondary: const Icon(
-                              Icons.account_balance_outlined,
-                            ),
-                            title: Text(tr('China Merchants Bank', '招商银行')),
-                            subtitle: Text(
-                              tr(
-                                'Experimental · Successful outgoing transfers',
-                                '实验性 · 成功转出',
-                              ),
-                            ),
-                            value: status.cmbEnabled,
-                            onChanged: !_busy && status.enabled
-                                ? (value) => _setSource('cmb', value)
-                                : null,
-                          ),
-                          const Divider(height: 1, indent: 56),
-                          SwitchListTile(
-                            secondary: const Icon(Icons.receipt_long_outlined),
-                            title: Text(
-                              tr('Recognise purchased items', '识别所购商品'),
-                            ),
-                            subtitle: Text(
-                              tr(
-                                'Sends text from the order page (goods, shop, prices) to your server and the AI provider you configured, after removing phone numbers and address lines on the device. For Taobao, the order page is screenshotted once as the cashier opens and recognised on this device; the image is never stored or uploaded. Turning this off removes order text from queued payments. Off by default.',
-                                '把下单页上的文字（商品、店铺、价格）在手机上去掉手机号和地址行后，发送到你的服务器和你配置的 AI 服务商，用来整理商品清单。淘宝会在收银台打开时对下单页截一次图并在本机识别，图片不保存、不上传。关闭后会移除待上传付款中的订单文字。默认关闭。',
-                              ),
-                            ),
-                            value: status.orderDetailsEnabled,
-                            // Only Taobao and Pinduoduo have an order page to read.
-                            onChanged:
-                                !_busy &&
-                                    status.enabled &&
-                                    (status.taobaoEnabled ||
-                                        status.pinduoduoEnabled)
-                                ? _setOrderDetails
+                                ? (value) => _setSource(platform, value)
                                 : null,
                           ),
                         ],
-                      ),
+                        SwitchListTile(
+                          secondary: const _SourceTile('cmb'),
+                          title: Text(tr('China Merchants Bank', '招商银行')),
+                          subtitle: Text(
+                            tr(
+                              'Experimental · Successful outgoing transfers',
+                              '实验性 · 成功转出',
+                            ),
+                          ),
+                          value: status.cmbEnabled,
+                          onChanged: !_busy && status.enabled
+                              ? (value) => _setSource('cmb', value)
+                              : null,
+                        ),
+                        SwitchListTile(
+                          secondary: const ZeIconTile(
+                            icon: Icons.receipt_long_rounded,
+                            color: ZeHues.teal,
+                            size: 40,
+                          ),
+                          title: Text(
+                            tr('Recognise purchased items', '识别所购商品'),
+                          ),
+                          subtitle: Text(
+                            tr(
+                              'Sends text from the order page (goods, shop, prices) to your server and the AI provider you configured, after removing phone numbers and address lines on the device. For Taobao, the order page is screenshotted once as the cashier opens and recognised on this device; the image is never stored or uploaded. Turning this off removes order text from queued payments. Off by default.',
+                              '把下单页上的文字（商品、店铺、价格）在手机上去掉手机号和地址行后，发送到你的服务器和你配置的 AI 服务商，用来整理商品清单。淘宝会在收银台打开时对下单页截一次图并在本机识别，图片不保存、不上传。关闭后会移除待上传付款中的订单文字。默认关闭。',
+                            ),
+                          ),
+                          value: status.orderDetailsEnabled,
+                          // Only Taobao and Pinduoduo have an order page to read.
+                          onChanged:
+                              !_busy &&
+                                  status.enabled &&
+                                  (status.taobaoEnabled ||
+                                      status.pinduoduoEnabled)
+                              ? _setOrderDetails
+                              : null,
+                        ),
+                      ],
                     ),
                     if (_settings != null) ...[
-                      const SizedBox(height: 14),
-                      ZeCard(
-                        padding: EdgeInsets.zero,
-                        child: Column(
-                          children: [
-                            SwitchListTile(
-                              secondary: const Icon(Icons.bolt_outlined),
-                              title: Text(
-                                tr('Auto-post payment pages', '支付页自动入账'),
-                              ),
-                              subtitle: Text(
-                                tr(
-                                  'Off by default for testing. When enabled, post unique page candidates within your amount limit; possible duplicates still need review.',
-                                  '内测期间默认关闭。开启后，金额上限内且不重复的支付页候选会自动入账；疑似重复仍需核对。',
-                                ),
-                              ),
-                              value: _settings!.autoPostPaymentPages,
-                              onChanged: _busy
-                                  ? null
-                                  : (value) => _saveCaptureSettings({
-                                      'autoPostPaymentPages': value,
-                                    }),
+                      const SizedBox(height: 22),
+                      ZeGroupLabel(tr('Posting', '入账')),
+                      ZeGroup(
+                        children: [
+                          SwitchListTile(
+                            secondary: const ZeIconTile(
+                              icon: Icons.bolt_rounded,
+                              color: ZeHues.terracotta,
+                              size: 40,
                             ),
-                            const Divider(height: 1, indent: 56),
-                            ListTile(
-                              leading: const Icon(Icons.speed_outlined),
-                              title: Text(
-                                tr(
-                                  'Auto-post limit per transaction',
-                                  '单笔自动入账上限',
-                                ),
-                              ),
-                              subtitle: Text(
-                                formatMoneyWithSymbol(
-                                  _settings!.autoPostMaxAmountMinor,
-                                ),
-                              ),
-                              trailing: const ZeChevron(),
-                              onTap: _busy ? null : _editAutoPostCap,
+                            title: Text(
+                              tr('Auto-post payment pages', '支付页自动入账'),
                             ),
-                            const Divider(height: 1, indent: 56),
-                            ListTile(
-                              leading: const Icon(Icons.verified_outlined),
-                              title: Text(
-                                tr(
-                                  'Trusted merchant auto-post limit',
-                                  '信任商户自动入账上限',
-                                ),
+                            subtitle: Text(
+                              tr(
+                                'Off by default for testing. When enabled, post unique page candidates within your amount limit; possible duplicates still need review.',
+                                '内测期间默认关闭。开启后，金额上限内且不重复的支付页候选会自动入账；疑似重复仍需核对。',
                               ),
-                              subtitle: Text(
-                                formatMoneyWithSymbol(
-                                  _settings!.autoPostTrustedMaxAmountMinor,
-                                ),
-                              ),
-                              trailing: const ZeChevron(),
-                              onTap: _busy ? null : _editTrustedAutoPostCap,
                             ),
-                          ],
-                        ),
+                            value: _settings!.autoPostPaymentPages,
+                            onChanged: _busy
+                                ? null
+                                : (value) => _saveCaptureSettings({
+                                    'autoPostPaymentPages': value,
+                                  }),
+                          ),
+                          ListTile(
+                            leading: const ZeIconTile(
+                              icon: Icons.speed_rounded,
+                              color: ZeHues.sky,
+                              size: 40,
+                            ),
+                            title: Text(
+                              tr('Auto-post limit per transaction', '单笔自动入账上限'),
+                            ),
+                            subtitle: Text(
+                              formatMoneyWithSymbol(
+                                _settings!.autoPostMaxAmountMinor,
+                              ),
+                            ),
+                            trailing: const ZeChevron(),
+                            onTap: _busy ? null : _editAutoPostCap,
+                          ),
+                          ListTile(
+                            leading: const ZeIconTile(
+                              icon: Icons.verified_rounded,
+                              color: ZeHues.moss,
+                              size: 40,
+                            ),
+                            title: Text(
+                              tr(
+                                'Trusted merchant auto-post limit',
+                                '信任商户自动入账上限',
+                              ),
+                            ),
+                            subtitle: Text(
+                              formatMoneyWithSymbol(
+                                _settings!.autoPostTrustedMaxAmountMinor,
+                              ),
+                            ),
+                            trailing: const ZeChevron(),
+                            onTap: _busy ? null : _editTrustedAutoPostCap,
+                          ),
+                        ],
                       ),
                     ],
                     const SizedBox(height: 16),
@@ -841,6 +824,18 @@ class _CaptureDiagnosticsPanel extends StatelessWidget {
   }
 }
 
+class _SourceTile extends StatelessWidget {
+  const _SourceTile(this.platform);
+
+  final String platform;
+
+  @override
+  Widget build(BuildContext context) {
+    final visual = sourceVisual(platform);
+    return ZeIconTile(icon: visual.icon, color: visual.color, size: 40);
+  }
+}
+
 class _StatusRow extends StatelessWidget {
   const _StatusRow({
     required this.label,
@@ -854,7 +849,7 @@ class _StatusRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
+    padding: const EdgeInsets.symmetric(vertical: 14),
     child: Row(
       children: [
         Expanded(

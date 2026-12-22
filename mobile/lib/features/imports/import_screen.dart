@@ -215,174 +215,169 @@ class _ImportScreenState extends ConsumerState<ImportScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      ZeCard(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            Row(
-                              children: [
-                                const ZeIconTile(
-                                  icon: Icons.document_scanner_rounded,
-                                  color: ZeHues.sky,
-                                  size: 48,
-                                ),
-                                const SizedBox(width: 14),
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        tr(
-                                          'Record a payment screenshot',
-                                          '从支付截图记账',
-                                        ),
-                                        style: Theme.of(
-                                          context,
-                                        ).textTheme.titleLarge,
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Row(
+                            children: [
+                              const ZeIconTile(
+                                icon: Icons.document_scanner_rounded,
+                                color: ZeHues.sky,
+                                size: 48,
+                              ),
+                              const SizedBox(width: 14),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      tr(
+                                        'Record a payment screenshot',
+                                        '从支付截图记账',
                                       ),
-                                      const SizedBox(height: 2),
-                                      Text(
-                                        tr(
-                                          'Up to 10 images; posted only after confirmation',
-                                          '最多 10 张，确认后才会入账',
-                                        ),
-                                        style: Theme.of(
-                                          context,
-                                        ).textTheme.bodySmall,
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 18),
-                            Row(
-                              children: [
-                                Expanded(
-                                  child: _ImportStep(
-                                    number: 1,
-                                    label: tr('Select', '选择'),
-                                  ),
-                                ),
-                                Padding(
-                                  padding: const EdgeInsets.only(bottom: 18),
-                                  child: Icon(
-                                    Icons.arrow_forward_rounded,
-                                    size: 16,
-                                    color: t.faint,
-                                  ),
-                                ),
-                                Expanded(
-                                  child: _ImportStep(
-                                    number: 2,
-                                    label: tr('Review', '核对'),
-                                  ),
-                                ),
-                                Padding(
-                                  padding: const EdgeInsets.only(bottom: 18),
-                                  child: Icon(
-                                    Icons.arrow_forward_rounded,
-                                    size: 16,
-                                    color: t.faint,
-                                  ),
-                                ),
-                                Expanded(
-                                  child: _ImportStep(
-                                    number: 3,
-                                    label: tr('Post', '入账'),
-                                  ),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 18),
-                            if (widget.quick) ...[
-                              Text(
-                                tr(
-                                  'Choose one screenshot. Reliable results are posted automatically; uncertain results need review.',
-                                  '选择一张截图。识别可靠的结果会自动入账，不确定的结果需要核对。',
-                                ),
-                                style: Theme.of(context).textTheme.bodySmall,
-                              ),
-                              const SizedBox(height: 10),
-                            ],
-                            FilledButton.icon(
-                              onPressed: _uploading || _selecting
-                                  ? null
-                                  : _pickAndUpload,
-                              icon: const Icon(Icons.photo_library_rounded),
-                              label: Text(
-                                _uploading
-                                    ? tr(
-                                        'Uploading ${(_progress * 100).round()}%',
-                                        '正在上传 ${(_progress * 100).round()}%',
-                                      )
-                                    : tr(
-                                        'Select screenshots to begin',
-                                        '选择截图开始',
-                                      ),
-                              ),
-                            ),
-                            if (_retryFiles != null && !_uploading)
-                              TextButton(
-                                onPressed: () => _pickAndUpload(retry: true),
-                                child: Text(
-                                  tr('Retry same submission', '重试本次提交'),
-                                ),
-                              ),
-                            if (_uploading)
-                              Padding(
-                                padding: const EdgeInsets.only(top: 10),
-                                child: LinearProgressIndicator(
-                                  value: _progress == 0 ? null : _progress,
-                                ),
-                              ),
-                            const SizedBox(height: 14),
-                            provider.when(
-                              loading: () =>
-                                  const LinearProgressIndicator(minHeight: 2),
-                              error: (error, _) => Text(
-                                error.toString(),
-                                style: Theme.of(context).textTheme.bodySmall,
-                              ),
-                              data: (info) => Row(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Padding(
-                                    padding: const EdgeInsets.only(top: 1),
-                                    child: Icon(
-                                      Icons.privacy_tip_rounded,
-                                      size: 16,
-                                      color: t.income,
+                                      style: Theme.of(
+                                        context,
+                                      ).textTheme.titleLarge,
                                     ),
-                                  ),
-                                  const SizedBox(width: 8),
-                                  Expanded(
-                                    child: Text.rich(
-                                      TextSpan(
-                                        children: [
-                                          TextSpan(
-                                            text: '${info.label}  ',
-                                            style: TextStyle(
-                                              color: t.ink,
-                                              fontWeight: FontWeight.w700,
-                                            ),
-                                          ),
-                                          TextSpan(text: info.disclosure),
-                                        ],
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      tr(
+                                        'Up to 10 images; posted only after confirmation',
+                                        '最多 10 张，确认后才会入账',
                                       ),
                                       style: Theme.of(
                                         context,
                                       ).textTheme.bodySmall,
                                     ),
-                                  ),
-                                ],
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 18),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: _ImportStep(
+                                  number: 1,
+                                  label: tr('Select', '选择'),
+                                ),
+                              ),
+                              Padding(
+                                padding: const EdgeInsets.only(bottom: 18),
+                                child: Icon(
+                                  Icons.arrow_forward_rounded,
+                                  size: 16,
+                                  color: t.faint,
+                                ),
+                              ),
+                              Expanded(
+                                child: _ImportStep(
+                                  number: 2,
+                                  label: tr('Review', '核对'),
+                                ),
+                              ),
+                              Padding(
+                                padding: const EdgeInsets.only(bottom: 18),
+                                child: Icon(
+                                  Icons.arrow_forward_rounded,
+                                  size: 16,
+                                  color: t.faint,
+                                ),
+                              ),
+                              Expanded(
+                                child: _ImportStep(
+                                  number: 3,
+                                  label: tr('Post', '入账'),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 18),
+                          if (widget.quick) ...[
+                            Text(
+                              tr(
+                                'Choose one screenshot. Reliable results are posted automatically; uncertain results need review.',
+                                '选择一张截图。识别可靠的结果会自动入账，不确定的结果需要核对。',
+                              ),
+                              style: Theme.of(context).textTheme.bodySmall,
+                            ),
+                            const SizedBox(height: 10),
+                          ],
+                          FilledButton.icon(
+                            onPressed: _uploading || _selecting
+                                ? null
+                                : _pickAndUpload,
+                            icon: const Icon(Icons.photo_library_rounded),
+                            label: Text(
+                              _uploading
+                                  ? tr(
+                                      'Uploading ${(_progress * 100).round()}%',
+                                      '正在上传 ${(_progress * 100).round()}%',
+                                    )
+                                  : tr('Select screenshots to begin', '选择截图开始'),
+                            ),
+                          ),
+                          if (_retryFiles != null && !_uploading)
+                            TextButton(
+                              onPressed: () => _pickAndUpload(retry: true),
+                              child: Text(
+                                tr('Retry same submission', '重试本次提交'),
                               ),
                             ),
-                          ],
-                        ),
+                          if (_uploading)
+                            Padding(
+                              padding: const EdgeInsets.only(top: 10),
+                              child: LinearProgressIndicator(
+                                value: _progress == 0 ? null : _progress,
+                              ),
+                            ),
+                          const SizedBox(height: 14),
+                          provider.when(
+                            loading: () =>
+                                const LinearProgressIndicator(minHeight: 2),
+                            error: (error, _) => Text(
+                              error.toString(),
+                              style: Theme.of(context).textTheme.bodySmall,
+                            ),
+                            data: (info) => Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Padding(
+                                  padding: const EdgeInsets.only(top: 1),
+                                  child: Icon(
+                                    Icons.privacy_tip_rounded,
+                                    size: 16,
+                                    color: t.income,
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Text.rich(
+                                    TextSpan(
+                                      children: [
+                                        TextSpan(
+                                          text: '${info.label}  ',
+                                          style: TextStyle(
+                                            color: t.ink,
+                                            fontWeight: FontWeight.w700,
+                                          ),
+                                        ),
+                                        TextSpan(text: info.disclosure),
+                                      ],
+                                    ),
+                                    style: Theme.of(
+                                      context,
+                                    ).textTheme.bodySmall,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
                       ),
-                      const SizedBox(height: 12),
+                      const SizedBox(height: 14),
+                      const Divider(),
                       ZeGroup(
                         children: [
                           ZeNavRow(

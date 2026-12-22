@@ -433,7 +433,7 @@ class _HillsPainter extends CustomPainter {
       canvas.drawPath(
         hills.crest(hills.ridge, width),
         Paint()
-          ..color = palette.farLit.withValues(alpha: .8)
+          ..color = palette.farLit.withValues(alpha: .6)
           ..style = PaintingStyle.stroke
           ..strokeWidth = 1.6,
       );

@@ -1,11 +1,7 @@
 part of 'notification_capture_screen.dart';
 
-String? _categoryName(List<Category> categories, String? categoryId) {
-  for (final category in categories) {
-    if (category.id == categoryId) return category.name;
-  }
-  return null;
-}
+Category? _categoryOf(List<Category> categories, String? id) =>
+    categories.where((category) => category.id == id).firstOrNull;
 
 class _RecognitionJobsSection extends StatelessWidget {
   const _RecognitionJobsSection({
@@ -128,7 +124,7 @@ class _CandidatesSection extends StatelessWidget {
         for (final item in value.items) ...[
           _CaptureCard(
             item: item,
-            categoryName: _categoryName(categories, item.categoryId),
+            category: _categoryOf(categories, item.categoryId),
             busy: batchBusy || busyIds.contains(item.id),
             onEdit: () => onEdit(item),
             onAddMerchant: () => onAddMerchant(item),
@@ -236,7 +232,7 @@ class _HistorySection extends StatelessWidget {
                             ? tr('Linked to existing transaction', '已关联已有交易')
                             : item.resultTransactionId != null
                             ? tr('Posted', '已入账')
-                            : tr('Skipped', '已跳过')} · ${_categoryName(categories, item.categoryId) ?? tr('Other', '其他')} · ${_platformText(item.platform)}',
+                            : tr('Skipped', '已跳过')} · ${_categoryOf(categories, item.categoryId)?.name ?? tr('Other', '其他')} · ${_platformText(item.platform)}',
                     onTap:
                         item.resultTransactionId != null ||
                             item.duplicateTransactionId != null

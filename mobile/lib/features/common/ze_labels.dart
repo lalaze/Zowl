@@ -146,6 +146,19 @@ class ZeSectionHeader extends StatelessWidget {
   }
 }
 
+/// Quiet heading over a group of settings.
+class ZeGroupLabel extends StatelessWidget {
+  const ZeGroupLabel(this.label, {super.key});
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(bottom: 2),
+    child: Text(label, style: Theme.of(context).textTheme.labelMedium),
+  );
+}
+
 /// Chevron at the end of a row, its tip on the row's edge: the glyph has
 /// blank space on both sides, which would leave it short of the text above.
 class ZeChevron extends StatelessWidget {

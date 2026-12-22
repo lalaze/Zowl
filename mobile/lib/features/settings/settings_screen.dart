@@ -368,7 +368,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _GroupLabel(tr('Preferences', '偏好设置')),
+        ZeGroupLabel(tr('Preferences', '偏好设置')),
         ZeGroup(
           children: [
             ZeNavRow(
@@ -401,14 +401,14 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         ),
         if (android) ...[
           const SizedBox(height: 14),
-          _GroupLabel(tr('Capture', '采集')),
+          ZeGroupLabel(tr('Capture', '采集')),
           const ZeGroup(
             showDividers: false,
             children: [PaymentCaptureSettingsTile()],
           ),
         ],
         const SizedBox(height: 14),
-        _GroupLabel(tr('Account', '账号')),
+        ZeGroupLabel(tr('Account', '账号')),
         ZeGroup(
           children: [
             if (user?.isAdmin == true)
@@ -520,18 +520,6 @@ class _Profile extends StatelessWidget {
       ),
     );
   }
-}
-
-class _GroupLabel extends StatelessWidget {
-  const _GroupLabel(this.label);
-
-  final String label;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(bottom: 2),
-    child: Text(label, style: Theme.of(context).textTheme.labelMedium),
-  );
 }
 
 class _AccentOption extends StatelessWidget {

@@ -47,22 +47,82 @@ Future<void> _loadFonts() async {
     }
     await loader.load();
   }
-  await (FontLoader('MaterialIcons')
-        ..addFont(rootBundle.load('fonts/MaterialIcons-Regular.otf')))
-      .load();
+  await (FontLoader(
+    'MaterialIcons',
+  )..addFont(rootBundle.load('fonts/MaterialIcons-Regular.otf'))).load();
 }
 
 const _categories = [
-  Category(id: 'food', name: '餐饮', kind: 'expense', color: '#f97316', icon: 'utensils'),
-  Category(id: 'grocery', name: '买菜', kind: 'expense', color: '#22c55e', icon: 'shopping-basket'),
-  Category(id: 'transport', name: '交通', kind: 'expense', color: '#3b82f6', icon: 'bus'),
-  Category(id: 'shopping', name: '购物', kind: 'expense', color: '#ec4899', icon: 'shopping-bag'),
-  Category(id: 'home', name: '居家', kind: 'expense', color: '#14b8a6', icon: 'house'),
-  Category(id: 'fun', name: '娱乐', kind: 'expense', color: '#a855f7', icon: 'clapperboard'),
-  Category(id: 'health', name: '医疗', kind: 'expense', color: '#ef4444', icon: 'heart-pulse'),
-  Category(id: 'edu', name: '学习', kind: 'expense', color: '#6366f1', icon: 'book-open'),
-  Category(id: 'digital', name: '数码', kind: 'expense', color: '#64748b', icon: 'laptop'),
-  Category(id: 'salary', name: '工资', kind: 'income', color: '#16a34a', icon: 'briefcase'),
+  Category(
+    id: 'food',
+    name: '餐饮',
+    kind: 'expense',
+    color: '#f97316',
+    icon: 'utensils',
+  ),
+  Category(
+    id: 'grocery',
+    name: '买菜',
+    kind: 'expense',
+    color: '#22c55e',
+    icon: 'shopping-basket',
+  ),
+  Category(
+    id: 'transport',
+    name: '交通',
+    kind: 'expense',
+    color: '#3b82f6',
+    icon: 'bus',
+  ),
+  Category(
+    id: 'shopping',
+    name: '购物',
+    kind: 'expense',
+    color: '#ec4899',
+    icon: 'shopping-bag',
+  ),
+  Category(
+    id: 'home',
+    name: '居家',
+    kind: 'expense',
+    color: '#14b8a6',
+    icon: 'house',
+  ),
+  Category(
+    id: 'fun',
+    name: '娱乐',
+    kind: 'expense',
+    color: '#a855f7',
+    icon: 'clapperboard',
+  ),
+  Category(
+    id: 'health',
+    name: '医疗',
+    kind: 'expense',
+    color: '#ef4444',
+    icon: 'heart-pulse',
+  ),
+  Category(
+    id: 'edu',
+    name: '学习',
+    kind: 'expense',
+    color: '#6366f1',
+    icon: 'book-open',
+  ),
+  Category(
+    id: 'digital',
+    name: '数码',
+    kind: 'expense',
+    color: '#64748b',
+    icon: 'laptop',
+  ),
+  Category(
+    id: 'salary',
+    name: '工资',
+    kind: 'income',
+    color: '#16a34a',
+    icon: 'briefcase',
+  ),
 ];
 
 void main() {
@@ -86,10 +146,7 @@ void main() {
     addTearDown(tester.view.reset);
 
     final harness = await MobileTestHarness.create();
-    await harness.preferences.setString(
-      'zowl-language',
-      english ? 'en' : 'zh',
-    );
+    await harness.preferences.setString('zowl-language', english ? 'en' : 'zh');
     final today = DateTime(now.year, now.month, now.day);
     TransactionItem tx(
       String id,
@@ -129,7 +186,17 @@ void main() {
       tx('2', '地铁', 'transport', 600, 0, 8, 31, pay: '微信'),
       tx('3', '朴朴超市', 'grocery', 8640, 1, 20, 5),
       tx('4', '万达影城', 'fun', 9600, 1, 19, 40, pay: '微信'),
-      tx('5', '十一月工资', 'salary', 1280000, 2, 10, 0, type: 'income', pay: '招商银行'),
+      tx(
+        '5',
+        '十一月工资',
+        'salary',
+        1280000,
+        2,
+        10,
+        0,
+        type: 'income',
+        pay: '招商银行',
+      ),
       tx('6', '淘宝 · 棉麻四件套与收纳箱', 'home', 25900, 2, 22, 18),
       tx('7', '兰州拉面', 'food', 2600, 3, 12, 22, pay: '微信'),
       tx('8', '中信书店', 'edu', 12800, 3, 16, 3),
@@ -173,21 +240,82 @@ void main() {
         transactionCount: 39,
       ),
       categoryDistribution: const [
-        DistributionItem(name: '餐饮', color: '#f97316', icon: 'utensils', amountMinor: 216000, transactionCount: 18, sharePercent: 34.9),
-        DistributionItem(name: '购物', color: '#ec4899', icon: 'shopping-bag', amountMinor: 148000, transactionCount: 6, sharePercent: 23.9),
-        DistributionItem(name: '买菜', color: '#22c55e', icon: 'shopping-basket', amountMinor: 102000, transactionCount: 7, sharePercent: 16.5),
-        DistributionItem(name: '交通', color: '#3b82f6', icon: 'bus', amountMinor: 62800, transactionCount: 12, sharePercent: 10.1),
-        DistributionItem(name: '娱乐', color: '#a855f7', icon: 'clapperboard', amountMinor: 52000, transactionCount: 3, sharePercent: 8.4),
-        DistributionItem(name: '学习', color: '#6366f1', icon: 'book-open', amountMinor: 38000, transactionCount: 2, sharePercent: 6.2),
+        DistributionItem(
+          name: '餐饮',
+          color: '#f97316',
+          icon: 'utensils',
+          amountMinor: 216000,
+          transactionCount: 18,
+          sharePercent: 34.9,
+        ),
+        DistributionItem(
+          name: '购物',
+          color: '#ec4899',
+          icon: 'shopping-bag',
+          amountMinor: 148000,
+          transactionCount: 6,
+          sharePercent: 23.9,
+        ),
+        DistributionItem(
+          name: '买菜',
+          color: '#22c55e',
+          icon: 'shopping-basket',
+          amountMinor: 102000,
+          transactionCount: 7,
+          sharePercent: 16.5,
+        ),
+        DistributionItem(
+          name: '交通',
+          color: '#3b82f6',
+          icon: 'bus',
+          amountMinor: 62800,
+          transactionCount: 12,
+          sharePercent: 10.1,
+        ),
+        DistributionItem(
+          name: '娱乐',
+          color: '#a855f7',
+          icon: 'clapperboard',
+          amountMinor: 52000,
+          transactionCount: 3,
+          sharePercent: 8.4,
+        ),
+        DistributionItem(
+          name: '学习',
+          color: '#6366f1',
+          icon: 'book-open',
+          amountMinor: 38000,
+          transactionCount: 2,
+          sharePercent: 6.2,
+        ),
       ],
       sourceDistribution: const [
-        DistributionItem(source: 'alipay', amountMinor: 380000, transactionCount: 22, sharePercent: 61.4),
-        DistributionItem(source: 'wechat', amountMinor: 160000, transactionCount: 11, sharePercent: 25.9),
-        DistributionItem(source: 'manual', amountMinor: 78800, transactionCount: 5, sharePercent: 12.7),
+        DistributionItem(
+          source: 'alipay',
+          amountMinor: 380000,
+          transactionCount: 22,
+          sharePercent: 61.4,
+        ),
+        DistributionItem(
+          source: 'wechat',
+          amountMinor: 160000,
+          transactionCount: 11,
+          sharePercent: 25.9,
+        ),
+        DistributionItem(
+          source: 'manual',
+          amountMinor: 78800,
+          transactionCount: 5,
+          sharePercent: 12.7,
+        ),
       ],
       recentTransactions: items,
       dailyTrend: [
-        for (var day = 1; day <= DateTime(now.year, now.month + 1, 0).day; day++)
+        for (
+          var day = 1;
+          day <= DateTime(now.year, now.month + 1, 0).day;
+          day++
+        )
           TrendPoint(
             label: '$day',
             date: '$month-${day.toString().padLeft(2, '0')}',
@@ -198,8 +326,14 @@ void main() {
           ),
       ],
       monthlyTrend: [
-        for (final (index, value)
-            in [520000, 610000, 480000, 702000, 655000, 618800].indexed)
+        for (final (index, value) in [
+          520000,
+          610000,
+          480000,
+          702000,
+          655000,
+          618800,
+        ].indexed)
           TrendPoint(
             label: '$index',
             month: monthKey0(DateTime(now.year, now.month - 5 + index)),
@@ -248,7 +382,9 @@ void main() {
       id: id,
       platform: platform,
       captureMethod: 'payment_page',
-      notificationPostedAt: today.add(const Duration(hours: 9)).toIso8601String(),
+      notificationPostedAt: today
+          .add(const Duration(hours: 9))
+          .toIso8601String(),
       amountMinor: minor,
       currency: 'CNY',
       transactionTime: today.add(const Duration(hours: 9)).toIso8601String(),
@@ -412,6 +548,15 @@ void main() {
         router.push(route);
         await tester.pumpAndSettle();
         await capture2('${name}_$mode');
+        if (name == 'capture' || name == 'form') {
+          await tester.drag(
+            find.byType(CustomScrollView).last,
+            Offset(0, name == 'form' ? -360 : -900),
+            warnIfMissed: false,
+          );
+          await tester.pumpAndSettle();
+          await capture2('${name}2_$mode');
+        }
         router.pop();
         await tester.pumpAndSettle();
       }

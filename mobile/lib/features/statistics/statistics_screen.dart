@@ -18,7 +18,6 @@ import '../common/sky.dart';
 import '../common/ze_charts.dart';
 import '../common/ze_controls.dart';
 import '../common/ze_labels.dart';
-import '../common/ze_surfaces.dart';
 
 part 'statistics_charts.dart';
 part 'statistics_hills.dart';
