@@ -361,7 +361,34 @@ void main() {
             await capture2('insights4_$mode');
             await tester.tap(find.byTooltip(english ? 'Next month' : '下个月'));
             await tester.pumpAndSettle();
+            for (final (tab, label) in [
+              ('trend', english ? 'Trends' : '趋势'),
+              ('source', english ? 'Source' : '来源'),
+              ('category', english ? 'Category' : '分类'),
+            ]) {
+              await Scrollable.ensureVisible(
+                tester.element(find.text(label)),
+                alignment: .3,
+              );
+              await tester.pumpAndSettle();
+              await tester.tap(find.text(label));
+              await tester.pumpAndSettle();
+              if (tab != 'category') await capture2('insights_${tab}_$mode');
+            }
+            await tester.drag(
+              find.byType(Scrollable).last,
+              const Offset(0, 3000),
+              warnIfMissed: false,
+            );
+            await tester.pumpAndSettle();
           }
+        }
+        if (name == 'me') {
+          await tester.tap(find.text(english ? 'Appearance' : '外观'));
+          await tester.pumpAndSettle();
+          await capture2('appearance_$mode');
+          router.pop();
+          await tester.pumpAndSettle();
         }
       }
       router.go('/');
