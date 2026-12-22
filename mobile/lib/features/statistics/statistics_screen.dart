@@ -212,12 +212,7 @@ class _StatisticsScreenState extends ConsumerState<StatisticsScreen> {
                   ),
                 ),
                 SliverPadding(
-                  padding: EdgeInsets.fromLTRB(
-                    24,
-                    4,
-                    24,
-                    MediaQuery.paddingOf(context).bottom + 28,
-                  ),
+                  padding: const EdgeInsets.fromLTRB(24, 4, 24, 0),
                   sliver: SliverToBoxAdapter(
                     child: AnimatedOpacity(
                       opacity: stale ? .45 : 1,
@@ -229,6 +224,7 @@ class _StatisticsScreenState extends ConsumerState<StatisticsScreen> {
                     ),
                   ),
                 ),
+                const SkyFooter(),
               ],
             ],
           ),

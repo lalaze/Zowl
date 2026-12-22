@@ -211,7 +211,6 @@ class SkyPalette {
     muted: Color(0xfff0dfe6),
     stars: 5,
     rise: -.2,
-    birds: true,
     lamp: true,
   );
 
@@ -338,7 +337,6 @@ class SkyPalette {
     muted: Color(0xfff0dfe6),
     stars: 5,
     rise: -.2,
-    birds: true,
     lamp: true,
   );
 
@@ -399,7 +397,7 @@ class SkyLayout {
     this.hillScale = 1,
     this.pan = 0,
     this.trees = _grove,
-    this.flock = const Offset(158, 80),
+    this.flock,
     this.house = 112,
     this.owl,
     this.owlSize = 0,
@@ -432,9 +430,10 @@ class SkyLayout {
   /// Trees in the valley, left to right: kind, position and size.
   final List<(_Tree, double, double)> trees;
 
-  /// Where birds fly by day, and where the house stands on the far hill.
-  final Offset flock;
-  final double house;
+  /// Where birds fly by day, and where the house stands on the far hill;
+  /// null where something else has that place.
+  final Offset? flock;
+  final double? house;
 
   static const _grove = [
     (_Tree.round, 189.6, .78),
@@ -500,9 +499,9 @@ class SkyLayout {
       (_Tree.round, 212, .92),
       (_Tree.small, 232, .8),
     ],
-    flock: Offset(166, 80),
-    house: 122,
-    clouds: [(30, 74, .7), (320, 113, .55)],
+    flock: Offset(176, 86),
+    house: 154,
+    clouds: [(98, 86, .6), (320, 113, .55)],
   );
 
   /// The entry form and the detail page: further right, where the trees end.
@@ -523,7 +522,7 @@ class SkyLayout {
       (_Tree.cypress, 219, .66),
     ],
     flock: Offset(158, 100),
-    house: 128,
+    house: 140,
     clouds: [(76, 74, .8), (320, 113, .55)],
   );
 
@@ -561,6 +560,8 @@ class SkyLayout {
     owl: Offset(180, 34),
     owlSize: 208,
     halo: (1.08, 1.15),
+    // The owl would stand in front of it.
+    house: null,
     clouds: [(26, 132, 1), (290, 196, .9)],
   );
 

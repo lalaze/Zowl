@@ -14,6 +14,7 @@ part 'sky_scene.dart';
 part 'sky_painter.dart';
 part 'sky_bar.dart';
 part 'sky_header.dart';
+part 'sky_footer.dart';
 part 'sky_text.dart';
 
 /// Text and icon colours for whatever sits on the sky.

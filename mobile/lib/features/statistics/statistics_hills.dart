@@ -402,7 +402,10 @@ class _HillsPainter extends CustomPainter {
     final width = size.width;
     SkyPainter.paintSun(
       canvas,
-      owl.translate(0, -_HillGeometry.sunLift),
+      owl.translate(
+        0,
+        -_HillGeometry.sunLift - palette.rise * _HillGeometry.sunRadius * .6,
+      ),
       _HillGeometry.sunRadius,
       palette,
     );

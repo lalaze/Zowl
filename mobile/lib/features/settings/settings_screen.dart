@@ -341,16 +341,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               ),
             ),
             SliverPadding(
-              padding: EdgeInsets.fromLTRB(
-                24,
-                8,
-                24,
-                MediaQuery.paddingOf(context).bottom + 24,
-              ),
+              padding: const EdgeInsets.fromLTRB(24, 8, 24, 0),
               sliver: SliverToBoxAdapter(
                 child: _settings(context, user, appearance, language, android),
               ),
             ),
+            const SkyFooter(),
           ],
         ),
       ),

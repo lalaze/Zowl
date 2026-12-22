@@ -104,12 +104,7 @@ class HomeScreen extends ConsumerWidget {
                 ),
               ),
               SliverPadding(
-                padding: EdgeInsets.fromLTRB(
-                  24,
-                  14,
-                  24,
-                  MediaQuery.paddingOf(context).bottom + 24,
-                ),
+                padding: const EdgeInsets.fromLTRB(24, 14, 24, 0),
                 sliver: overview.when(
                   loading: () => const SliverFillRemaining(
                     hasScrollBody: false,
@@ -162,6 +157,7 @@ class HomeScreen extends ConsumerWidget {
                   ),
                 ),
               ),
+              if (overview.hasValue) const SkyFooter(),
             ],
           ),
         ),

@@ -56,10 +56,10 @@ class SkyPainter extends CustomPainter {
     for (final (x, y, s) in layout.clouds) {
       paintCloud(canvas, Offset(x * stretch, up(y)), s * scale, palette);
     }
-    if (palette.birds && layout.owl != null) {
+    if (layout.flock case final flock? when palette.birds) {
       _paintBirds(
         canvas,
-        Offset(layout.flock.dx * stretch, up(layout.flock.dy)),
+        Offset(flock.dx * stretch, up(flock.dy)),
         scale,
         palette,
       );
@@ -403,18 +403,19 @@ class SkyPainter extends CustomPainter {
   /// Trees left of this stand on the near hill, the others in the field.
   static const _nearHill = 150.0;
 
-  /// Flat banks of mist lying in the valley.
+  /// Two thin banks of mist lying in the valley, drawn out to a point.
   static void _paintMist(Canvas canvas, SkyPalette palette) {
-    final paint = Paint()..color = palette.sky.last.withValues(alpha: .5);
-    for (final (left, top, width) in const [
-      (92.0, -17.0, 150.0),
-      (-60.0, -10.0, 190.0),
+    final paint = Paint()..color = palette.sky.last.withValues(alpha: .55);
+    for (final (left, y, width) in const [
+      (70.0, -12.0, 190.0),
+      (-90.0, -5.0, 230.0),
     ]) {
-      canvas.drawRRect(
-        RRect.fromRectAndRadius(
-          Rect.fromLTWH(left, top, width, 6),
-          const Radius.circular(3),
-        ),
+      canvas.drawPath(
+        Path()
+          ..moveTo(left, y)
+          ..quadraticBezierTo(left + width * .4, y - 11, left + width, y)
+          ..quadraticBezierTo(left + width * .5, y + 5, left, y)
+          ..close(),
         paint,
       );
     }

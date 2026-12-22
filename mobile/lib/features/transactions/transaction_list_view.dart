@@ -218,14 +218,9 @@ extension _TransactionListView on _TransactionListScreenState {
                     ),
                   ),
                 )
-              else
+              else ...[
                 SliverPadding(
-                  padding: EdgeInsets.fromLTRB(
-                    24,
-                    0,
-                    24,
-                    MediaQuery.paddingOf(context).bottom + 24,
-                  ),
+                  padding: const EdgeInsets.symmetric(horizontal: 24),
                   sliver: SliverList.builder(
                     itemCount: _groups.length + (_loadingMore ? 1 : 0),
                     itemBuilder: (context, index) {
@@ -242,6 +237,8 @@ extension _TransactionListView on _TransactionListScreenState {
                     },
                   ),
                 ),
+                const SkyFooter(),
+              ],
             ],
           ),
         ),

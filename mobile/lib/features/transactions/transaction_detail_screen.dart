@@ -54,14 +54,9 @@ class TransactionDetailScreen extends ConsumerWidget {
                     : _Headline(item: item),
               ),
             ),
-            if (item != null)
+            if (item != null) ...[
               SliverPadding(
-                padding: EdgeInsets.fromLTRB(
-                  24,
-                  4,
-                  24,
-                  MediaQuery.paddingOf(context).bottom + 28,
-                ),
+                padding: const EdgeInsets.fromLTRB(24, 4, 24, 0),
                 sliver: SliverToBoxAdapter(
                   child: _facts(
                     context,
@@ -71,8 +66,9 @@ class TransactionDetailScreen extends ConsumerWidget {
                     inlineError: inlineError,
                   ),
                 ),
-              )
-            else
+              ),
+              const SkyFooter(),
+            ] else
               SliverFillRemaining(
                 hasScrollBody: false,
                 child: fullError != null
