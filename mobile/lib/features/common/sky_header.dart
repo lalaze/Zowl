@@ -143,7 +143,7 @@ class OwlBubble extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = context.ze;
-    final color = t.dark ? const Color(0xff39405a) : Colors.white;
+    final color = t.raised;
     return Semantics(
       button: onTap != null,
       label: semanticLabel ?? text,

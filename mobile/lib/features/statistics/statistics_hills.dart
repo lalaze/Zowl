@@ -305,7 +305,7 @@ class _HillGeometry {
     final mid = from + _fall / 2;
     return path
       ..lineTo(from, top)
-      ..cubicTo(mid, top, mid, _yOf(0), foot, _yOf(0) + 12);
+      ..cubicTo(mid, top, mid + 2, _yOf(0) + 6, foot, _yOf(0) + 7);
   }
 
   /// Where the far side of today's hill meets the meadow.
@@ -429,6 +429,13 @@ class _HillsPainter extends CustomPainter {
           ..lineTo(width, size.height)
           ..close(),
         Paint()..color = palette.far,
+      );
+      canvas.drawPath(
+        hills.crest(hills.ridge, width),
+        Paint()
+          ..color = palette.farLit.withValues(alpha: .8)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.6,
       );
     }
     final end = hills.end;

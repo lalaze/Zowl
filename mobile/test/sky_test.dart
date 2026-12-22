@@ -63,13 +63,13 @@ void main() {
     expect(nextSceneChange(at(23, 59)), DateTime(2026, 11, 13, 5));
   });
 
-  test('every hour has its own sky, and night is shared by both themes', () {
+  test('every hour has its own sky, readable in both themes', () {
     final palettes = {
       for (final dark in [false, true])
         for (final time in SceneTime.values)
           SkyPalette.forTime(time, dark: dark),
     };
-    expect(palettes, hasLength(7));
+    expect(palettes, hasLength(8));
     for (final palette in palettes) {
       for (final sky in palette.sky.take(2)) {
         expect(
@@ -82,18 +82,19 @@ void main() {
     }
   });
 
-  test('paper follows the hour in light mode only', () {
+  test('paper follows the hour in both modes', () {
     Set<Color> papers(Brightness brightness) => {
       for (final time in SceneTime.values)
         ZeTokens.of(AccentColor.amber, brightness, time: time).canvas,
     };
-    expect(papers(Brightness.light), hasLength(4));
-    expect(papers(Brightness.dark), hasLength(1));
-    for (final time in SceneTime.values) {
-      final t = ZeTokens.of(AccentColor.amber, Brightness.light, time: time);
-      for (final surface in [t.canvas, t.well]) {
-        expect(_contrast(t.ink, surface), greaterThan(7));
-        expect(_contrast(t.sub, surface), greaterThan(4.5), reason: time.name);
+    for (final brightness in Brightness.values) {
+      expect(papers(brightness), hasLength(4));
+      for (final time in SceneTime.values) {
+        final t = ZeTokens.of(AccentColor.amber, brightness, time: time);
+        for (final surface in [t.canvas, t.card, t.well]) {
+          expect(_contrast(t.ink, surface), greaterThan(7));
+          expect(_contrast(t.sub, surface), greaterThan(4.5), reason: time.name);
+        }
       }
     }
   });

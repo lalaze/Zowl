@@ -144,6 +144,17 @@ abstract final class ZeHues {
   static const stone = Color(0xff8b857a);
 }
 
+/// Surfaces of one hour's page.
+typedef _Paper = ({
+  Color canvas,
+  Color card,
+  Color well,
+  Color raised,
+  Color line,
+  Color track,
+  Color bar,
+});
+
 /// Design tokens for the paper under the sky. Read them with `context.ze`.
 @immutable
 class ZeTokens extends ThemeExtension<ZeTokens> {
@@ -178,20 +189,20 @@ class ZeTokens extends ThemeExtension<ZeTokens> {
     final dark = brightness == Brightness.dark;
     final hour = time ?? sceneTimeFor(storyNow());
     final p = accent.palette;
-    final paper = _paper(hour);
+    final paper = dark ? _darkPaper(hour) : _paper(hour);
     return ZeTokens(
       dark: dark,
       time: hour,
-      canvas: dark ? const Color(0xff14161d) : paper.canvas,
-      card: dark ? const Color(0xff1d2029) : Colors.white,
-      well: dark ? const Color(0xff242833) : paper.well,
-      raised: dark ? const Color(0xff353b4c) : Colors.white,
+      canvas: paper.canvas,
+      card: paper.card,
+      well: paper.well,
+      raised: paper.raised,
       ink: dark ? const Color(0xfff3efe7) : const Color(0xff1e2230),
       sub: dark ? const Color(0xffa7a8b2) : const Color(0xff6b665f),
       faint: dark ? const Color(0xff6f7280) : const Color(0xffa39d92),
-      line: dark ? const Color(0xff282c38) : paper.line,
-      track: dark ? const Color(0xff2b303d) : paper.track,
-      bar: dark ? const Color(0xff434a5f) : paper.bar,
+      line: paper.line,
+      track: paper.track,
+      bar: paper.bar,
       primary: dark ? p.primaryDark : p.primary,
       onPrimary: dark ? p.onPrimaryDark : p.onPrimary,
       primarySoft: dark ? p.softDark : p.soft,
@@ -206,36 +217,83 @@ class ZeTokens extends ThemeExtension<ZeTokens> {
   }
 
   /// Paper picks up a trace of the sky above it, so the whole page moves with
-  /// the hour. Dark mode keeps one paper for every hour.
-  static ({Color canvas, Color well, Color line, Color track, Color bar})
-  _paper(SceneTime time) => switch (time) {
+  /// the hour.
+  static _Paper _paper(SceneTime time) => switch (time) {
     SceneTime.dawn => (
       canvas: const Color(0xfffbf5ee),
+      card: Colors.white,
       well: const Color(0xfff4ebe1),
+      raised: Colors.white,
       line: const Color(0xffeee2d6),
       track: const Color(0xffebdfd3),
       bar: const Color(0xffd9c3b0),
     ),
     SceneTime.day => (
       canvas: const Color(0xfffaf7ef),
+      card: Colors.white,
       well: const Color(0xfff1ede2),
+      raised: Colors.white,
       line: const Color(0xffebe5d9),
       track: const Color(0xffe8e3d5),
       bar: const Color(0xffc6cfa9),
     ),
     SceneTime.dusk => (
       canvas: const Color(0xfffaf4f1),
+      card: Colors.white,
       well: const Color(0xfff2e8e5),
+      raised: Colors.white,
       line: const Color(0xffebdfdc),
       track: const Color(0xffe9dcd9),
       bar: const Color(0xffd2b5bc),
     ),
     SceneTime.night => (
       canvas: const Color(0xfff5f5f3),
+      card: Colors.white,
       well: const Color(0xffebecef),
+      raised: Colors.white,
       line: const Color(0xffe3e4e7),
       track: const Color(0xffe0e2e7),
       bar: const Color(0xffb9c1d3),
+    ),
+  };
+
+  /// The same paper after dark: near black, in the hue of the sky above it.
+  static _Paper _darkPaper(SceneTime time) => switch (time) {
+    SceneTime.dawn => (
+      canvas: const Color(0xff1b161c),
+      card: const Color(0xff262028),
+      well: const Color(0xff2f2731),
+      raised: const Color(0xff443946),
+      line: const Color(0xff332b35),
+      track: const Color(0xff3a313c),
+      bar: const Color(0xff655059),
+    ),
+    SceneTime.day => (
+      canvas: const Color(0xff111a21),
+      card: const Color(0xff1a252d),
+      well: const Color(0xff222f38),
+      raised: const Color(0xff344752),
+      line: const Color(0xff26333c),
+      track: const Color(0xff2a3842),
+      bar: const Color(0xff45606a),
+    ),
+    SceneTime.dusk => (
+      canvas: const Color(0xff19131f),
+      card: const Color(0xff241c2c),
+      well: const Color(0xff2d2336),
+      raised: const Color(0xff44364f),
+      line: const Color(0xff31273a),
+      track: const Color(0xff382c41),
+      bar: const Color(0xff624964),
+    ),
+    SceneTime.night => (
+      canvas: const Color(0xff121626),
+      card: const Color(0xff1b2034),
+      well: const Color(0xff232a41),
+      raised: const Color(0xff374060),
+      line: const Color(0xff282f47),
+      track: const Color(0xff2c344d),
+      bar: const Color(0xff48547a),
     ),
   };
 

@@ -221,7 +221,7 @@ class SkyPalette {
     smallTreeLit: Color(0xff386480),
     cloud: Color(0xff46568a),
     cloudShade: Color(0xff36457a),
-    verge: Color(0xff8fa0bf),
+    verge: Color(0xffaab6cd),
     foreground: Colors.white,
     muted: Color(0xffd5d8ee),
     stars: 12,
@@ -411,7 +411,7 @@ class SkyLayout {
     owl: Offset(274, 28),
     owlSize: 152,
     treeScale: .7,
-    clouds: [(22, 114, .76), (312, 150, .8)],
+    clouds: [(22, 114, .76), (318, 170, .74)],
   );
 
   /// Tab pages, the entry form and the detail page.
@@ -425,8 +425,8 @@ class SkyLayout {
     owl: Offset(290, 20),
     owlSize: 104,
     // The outer ring just clears the bar above the shortest header.
-    halo: (1.17, 1.32),
-    clouds: [(52, 72, .8), (318, 98, .55)],
+    halo: (1.15, 1.29),
+    clouds: [(52, 72, .8), (320, 113, .55)],
   );
 
   /// Secondary pages: a sun setting behind a strip of hills.
@@ -436,7 +436,7 @@ class SkyLayout {
     crest: 24,
     hill: _PaperHill.gentle,
     hillScale: .64,
-    sun: Offset(252, 44),
+    sun: Offset(256, 47),
     sunRadius: 17,
   );
 
@@ -461,7 +461,7 @@ class SkyLayout {
     sunRadius: 106,
     owl: Offset(180, 34),
     owlSize: 208,
-    halo: (1.1, 1.19),
+    halo: (1.08, 1.15),
     clouds: [(26, 132, 1), (290, 196, .9)],
   );
 
