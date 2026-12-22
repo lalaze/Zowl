@@ -1,15 +1,36 @@
 part of 'sky.dart';
 
+/// What moves a landscape: the page appearing, once, and the page scrolling.
+class SkyMotion {
+  SkyMotion({required this.arrival, this.scroll})
+    : listenable = Listenable.merge([arrival, ?scroll]);
+
+  /// From 0 as the page appears to 1 with everything in its place.
+  final Animation<double> arrival;
+  final ValueListenable<double>? scroll;
+  final Listenable listenable;
+
+  /// [curve]'s progress over the part of the arrival from [start] to [end].
+  double at(double start, double end, Curve curve) => curve.transform(
+    ((arrival.value - start) / (end - start)).clamp(0.0, 1.0),
+  );
+
+  /// How far something sinks as the page scrolls, by its [rate]. What is far
+  /// away keeps up with the reader for longest.
+  double sink(double rate) => math.min(scroll?.value ?? 0, 140) * rate;
+}
+
 /// The sky, its sun or moon, the hills, and the paper hill in front.
 class SkyPainter extends CustomPainter {
-  const SkyPainter({
+  SkyPainter({
     required this.palette,
     required this.layout,
     this.paper,
     this.top = 0,
     this.bleed = 1,
     this.landscape = true,
-  });
+    this.motion,
+  }) : super(repaint: motion?.listenable);
 
   final SkyPalette palette;
   final SkyLayout layout;
@@ -27,6 +48,9 @@ class SkyPainter extends CustomPainter {
   /// False paints only the sky: the bar above a header, or a chart's backdrop.
   final bool landscape;
 
+  /// Null for a landscape that stands still.
+  final SkyMotion? motion;
+
   @override
   void paint(Canvas canvas, Size size) {
     final width = size.width;
@@ -36,12 +60,19 @@ class SkyPainter extends CustomPainter {
     final radius = layout.sunRadius * scale;
     // Without an owl in front, the sun is small and already low.
     final rise = layout.owl == null ? 0.0 : palette.rise * radius;
-    final sun = Offset(layout.sun.dx * stretch, up(layout.sun.dy) - rise);
+    final place = Offset(layout.sun.dx * stretch, up(layout.sun.dy) - rise);
+    // A strip has little sky to move in.
+    final reach = (layout.owl == null ? .35 : 1.0) * scale;
+    final below = 1 - (motion?.at(0, .9, Curves.easeOutCubic) ?? 1);
+    final sun = place.translate(
+      0,
+      30 * reach * below + (motion?.sink(.34) ?? 0) * reach / scale,
+    );
     paintSky(
       canvas,
       size,
       clear: landscape
-          ? Rect.fromCircle(center: sun, radius: radius * 1.3)
+          ? Rect.fromCircle(center: place, radius: radius * 1.3)
           : null,
       floor: landscape
           ? up(layout.horizon + 62 * layout.hillScale)
@@ -51,15 +82,34 @@ class SkyPainter extends CustomPainter {
 
     canvas.save();
     canvas.clipRect(Rect.fromLTRB(0, -bleed, width, size.height));
-    paintSun(canvas, sun, radius, palette, halo: layout.halo);
+    paintSun(
+      canvas,
+      sun,
+      radius,
+      palette,
+      halo: layout.halo,
+      glow: motion?.at(.25, 1, Curves.easeOut) ?? 1,
+    );
     canvas.restore();
     for (final (x, y, s) in layout.clouds) {
-      paintCloud(canvas, Offset(x * stretch, up(y)), s * scale, palette);
+      final drift = 1 - (motion?.at(0, 1, Curves.easeOutQuart) ?? 1);
+      paintCloud(
+        canvas,
+        Offset(
+          x * stretch + (x < 180 ? -18 : 18) * drift,
+          up(y) + (motion?.sink(.24) ?? 0),
+        ),
+        s * scale,
+        palette,
+      );
     }
     if (layout.flock case final flock? when palette.birds) {
       _paintBirds(
         canvas,
-        Offset(flock.dx * stretch, up(flock.dy)),
+        Offset(
+          flock.dx * stretch - 26 * below,
+          up(flock.dy) + 10 * below + (motion?.sink(.12) ?? 0),
+        ),
         scale,
         palette,
       );
@@ -76,6 +126,18 @@ class SkyPainter extends CustomPainter {
       pan: layout.pan,
       trees: layout.trees,
       house: layout.owl == null ? null : layout.house,
+      drop: motion == null
+          ? null
+          : (depth) =>
+                (1 -
+                        motion!.at(
+                          .1 * depth,
+                          .7 + .1 * depth,
+                          Curves.easeOutCubic,
+                        )) *
+                    (14 - 8 * depth) *
+                    reach +
+                motion!.sink(.28 - .24 * depth) * layout.hillScale,
     );
     canvas.restore();
 
@@ -170,14 +232,15 @@ class SkyPainter extends CustomPainter {
     double radius,
     SkyPalette palette, {
     (double, double) halo = const (1.25, 1.55),
+    double glow = 1,
   }) {
     for (final (reach, alpha) in [(halo.$2, .12), (halo.$1, .18)]) {
       canvas.drawCircle(
         center,
-        radius * reach,
+        radius * (1 + (reach - 1) * glow),
         Paint()
           ..color = palette.halo.withValues(
-            alpha: alpha * palette.haloStrength,
+            alpha: alpha * palette.haloStrength * glow,
           ),
       );
     }
@@ -260,12 +323,14 @@ class SkyPainter extends CustomPainter {
     double pan = 0,
     List<(_Tree, double, double)> trees = SkyLayout._grove,
     double? house,
+    double Function(double depth)? drop,
   }) {
     void fill(Path path, Color color) =>
         canvas.drawPath(path, Paint()..color = color);
     // Looking along the valley moves what is near more than what is far.
     void layer(double depth, VoidCallback paint) {
       canvas.save();
+      canvas.translate(0, drop?.call(depth) ?? 0);
       canvas.scale(stretch, scale);
       canvas.translate(pan * depth, 0);
       paint();
@@ -277,7 +342,11 @@ class SkyPainter extends CustomPainter {
         if (!here(x)) continue;
         _paintTree(
           canvas,
-          Offset(x * stretch, scale * (x < _nearHill ? -1 : 1)),
+          Offset(
+            x * stretch,
+            scale * (x < _nearHill ? -1 : 1) +
+                (drop?.call(x < _nearHill ? 1 : .7) ?? 0),
+          ),
           size * scale,
           palette,
           kind,
@@ -679,5 +748,6 @@ class SkyPainter extends CustomPainter {
       oldDelegate.layout != layout ||
       oldDelegate.paper != paper ||
       oldDelegate.top != top ||
-      oldDelegate.landscape != landscape;
+      oldDelegate.landscape != landscape ||
+      oldDelegate.motion != motion;
 }

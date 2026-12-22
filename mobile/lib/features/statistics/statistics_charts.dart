@@ -68,16 +68,21 @@ class _MonthlyBars extends StatelessWidget {
                       height: barArea,
                       child: Align(
                         alignment: Alignment.bottomCenter,
-                        child: Container(
-                          width: 26,
-                          height: values[index] == 0
-                              ? 3
-                              : math.max(4, barArea * values[index] / max),
-                          decoration: BoxDecoration(
-                            color: index == points.length - 1
-                                ? t.primary
-                                : t.bar,
-                            borderRadius: BorderRadius.circular(8),
+                        child: ZeGrow(
+                          builder: (context, grown) => Container(
+                            width: 26,
+                            height: values[index] == 0
+                                ? 3
+                                : math.max(
+                                    4,
+                                    barArea * values[index] / max * grown,
+                                  ),
+                            decoration: BoxDecoration(
+                              color: index == points.length - 1
+                                  ? t.primary
+                                  : t.bar,
+                              borderRadius: BorderRadius.circular(8),
+                            ),
                           ),
                         ),
                       ),
@@ -243,26 +248,29 @@ class _CategoryBreakdown extends StatelessWidget {
           children: [
             SizedBox.square(
               dimension: 136,
-              child: CustomPaint(
-                painter: _DonutPainter(slices),
-                child: Center(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        '${ranked.length}',
-                        style: Theme.of(
-                          context,
-                        ).textTheme.headlineMedium?.copyWith(height: 1.1),
-                      ),
-                      Text(
-                        tr(
-                          ranked.length == 1 ? 'category' : 'categories',
-                          '个分类',
+              child: ZeGrow(
+                duration: const Duration(milliseconds: 760),
+                builder: (context, grown) => CustomPaint(
+                  painter: _DonutPainter(slices, grown),
+                  child: Center(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          '${ranked.length}',
+                          style: Theme.of(
+                            context,
+                          ).textTheme.headlineMedium?.copyWith(height: 1.1),
                         ),
-                        style: Theme.of(context).textTheme.labelMedium,
-                      ),
-                    ],
+                        Text(
+                          tr(
+                            ranked.length == 1 ? 'category' : 'categories',
+                            '个分类',
+                          ),
+                          style: Theme.of(context).textTheme.labelMedium,
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -464,9 +472,12 @@ class _Legend extends StatelessWidget {
 }
 
 class _DonutPainter extends CustomPainter {
-  _DonutPainter(this.slices);
+  _DonutPainter(this.slices, this.grown);
 
   final List<(double, Color)> slices;
+
+  /// How much of the ring is drawn, clockwise from the top.
+  final double grown;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -479,7 +490,7 @@ class _DonutPainter extends CustomPainter {
     var start = -math.pi / 2;
     final gap = slices.length > 1 ? .04 : 0.0;
     for (final (share, color) in slices) {
-      final sweep = total == 0 ? 0.0 : share / total * 2 * math.pi;
+      final sweep = total == 0 ? 0.0 : share / total * 2 * math.pi * grown;
       if (sweep > gap) {
         canvas.drawArc(
           arc,
@@ -495,5 +506,5 @@ class _DonutPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _DonutPainter oldDelegate) =>
-      !listEquals(oldDelegate.slices, slices);
+      oldDelegate.grown != grown || !listEquals(oldDelegate.slices, slices);
 }

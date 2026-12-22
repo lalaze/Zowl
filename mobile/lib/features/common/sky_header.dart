@@ -31,7 +31,7 @@ class SkyOwl extends StatelessWidget {
 
 /// The landscape below a [SkyBar], with the page's headline on the sky and
 /// the owl standing on the paper hill that closes it off.
-class SkyHeader extends StatelessWidget {
+class SkyHeader extends StatefulWidget {
   const SkyHeader({
     super.key,
     required this.layout,
@@ -56,7 +56,41 @@ class SkyHeader extends StatelessWidget {
   final bool busy;
 
   @override
+  State<SkyHeader> createState() => _SkyHeaderState();
+}
+
+class _SkyHeaderState extends State<SkyHeader>
+    with SingleTickerProviderStateMixin {
+  late final _arrival = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 900),
+  );
+  SkyMotion? _motion;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _arrival.value = 1;
+    } else if (_arrival.isDismissed) {
+      _arrival.forward();
+    }
+    final scroll = _SkyDock.of(context)?.scroll;
+    if (_motion == null || _motion!.scroll != scroll) {
+      _motion = SkyMotion(arrival: _arrival, scroll: scroll);
+    }
+  }
+
+  @override
+  void dispose() {
+    _arrival.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final SkyHeader(:layout, :child, :padding, :bubble, :owlGaze, :busy) =
+        widget;
     final palette = SkyPalette.of(context);
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -71,6 +105,7 @@ class SkyHeader extends StatelessWidget {
               layout: layout,
               paper: context.ze.canvas,
               top: skyBarExtent(context),
+              motion: _motion,
             ),
             child: Stack(
               children: [
@@ -93,7 +128,7 @@ class SkyHeader extends StatelessWidget {
                   Positioned(
                     right: width - owl.dx * width / 360 + owlSize * .31,
                     bottom: owl.dy * scale + owlSize * .36,
-                    child: bubble!,
+                    child: bubble,
                   ),
               ],
             ),

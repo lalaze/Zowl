@@ -90,81 +90,86 @@ class _MonthHillsState extends State<_MonthHills> {
       child: SizedBox(
         height: _MonthHills.height,
         width: double.infinity,
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            final size = constraints.biggest;
-            final hills = _HillGeometry(
-              size: size,
-              days: math.max(widget.data.dailyTrend.length, 1),
-              climb: climb,
-              behind: behind,
-            );
-            final owl = spent
-                ? hills.owl
-                : Offset(
-                    hills.xAt(_MonthHills._restingShare),
-                    size.height - 40,
-                  );
-            return GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTapUp: spent
-                  ? (details) {
-                      final day = hills
-                          .dayForX(details.localPosition.dx)
-                          .clamp(1, climb.length);
-                      setState(
-                        () => _selectedDay = _selectedDay == day ? null : day,
-                      );
-                    }
-                  : null,
-              onHorizontalDragUpdate: spent
-                  ? (details) =>
-                        _pickAt(details.localPosition.dx, hills, climb.length)
-                  : null,
-              onHorizontalDragEnd: spent
-                  ? (_) => setState(() => _selectedDay = null)
-                  : null,
-              child: RepaintBoundary(
-                child: CustomPaint(
-                  painter: _HillsPainter(
-                    palette: palette,
-                    paper: paper,
-                    hills: spent ? hills : null,
-                    owl: owl,
-                    selectedDay: selected,
-                    climb: climb,
-                    behind: behind,
-                  ),
-                  child: Stack(
-                    children: [
-                      Positioned(
-                        left: owl.dx - _HillGeometry.owlSize / 2,
-                        top: owl.dy - _HillGeometry.owlSize * 189 / 200 + 1,
-                        child: SkyOwl(
-                          size: _HillGeometry.owlSize,
-                          busy: widget.busy,
-                        ),
-                      ),
-                      if (selected != null)
+        child: ZeGrow(
+          key: ValueKey((widget.data.month, widget.currency)),
+          duration: const Duration(milliseconds: 900),
+          builder: (context, grown) => LayoutBuilder(
+            builder: (context, constraints) {
+              final size = constraints.biggest;
+              final hills = _HillGeometry(
+                size: size,
+                days: math.max(widget.data.dailyTrend.length, 1),
+                climb: climb,
+                behind: behind,
+                grown: grown,
+              );
+              final owl = spent
+                  ? hills.owl
+                  : Offset(
+                      hills.xAt(_MonthHills._restingShare),
+                      size.height - 40,
+                    );
+              return GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTapUp: spent
+                    ? (details) {
+                        final day = hills
+                            .dayForX(details.localPosition.dx)
+                            .clamp(1, climb.length);
+                        setState(
+                          () => _selectedDay = _selectedDay == day ? null : day,
+                        );
+                      }
+                    : null,
+                onHorizontalDragUpdate: spent
+                    ? (details) =>
+                          _pickAt(details.localPosition.dx, hills, climb.length)
+                    : null,
+                onHorizontalDragEnd: spent
+                    ? (_) => setState(() => _selectedDay = null)
+                    : null,
+                child: RepaintBoundary(
+                  child: CustomPaint(
+                    painter: _HillsPainter(
+                      palette: palette,
+                      paper: paper,
+                      hills: spent ? hills : null,
+                      owl: owl,
+                      selectedDay: selected,
+                      climb: climb,
+                      behind: behind,
+                    ),
+                    child: Stack(
+                      children: [
                         Positioned(
-                          left: 24,
-                          top: 6,
-                          child: _DayReadout(
-                            month: widget.data.month,
-                            day: selected,
-                            totalMinor: climb[selected - 1],
-                            previousMinor: selected <= behind.length
-                                ? behind[selected - 1]
-                                : null,
-                            currency: widget.currency,
+                          left: owl.dx - _HillGeometry.owlSize / 2,
+                          top: owl.dy - _HillGeometry.owlSize * 189 / 200 + 1,
+                          child: SkyOwl(
+                            size: _HillGeometry.owlSize,
+                            busy: widget.busy,
                           ),
                         ),
-                    ],
+                        if (selected != null)
+                          Positioned(
+                            left: 24,
+                            top: 6,
+                            child: _DayReadout(
+                              month: widget.data.month,
+                              day: selected,
+                              totalMinor: climb[selected - 1],
+                              previousMinor: selected <= behind.length
+                                  ? behind[selected - 1]
+                                  : null,
+                              currency: widget.currency,
+                            ),
+                          ),
+                      ],
+                    ),
                   ),
                 ),
-              ),
-            );
-          },
+              );
+            },
+          ),
         ),
       ),
     );
@@ -230,6 +235,7 @@ class _HillGeometry {
     required this.days,
     required this.climb,
     required this.behind,
+    this.grown = 1,
   });
 
   static const owlSize = 98.0;
@@ -253,6 +259,9 @@ class _HillGeometry {
   final List<int> climb;
   final List<int> behind;
 
+  /// How far the hills have risen to their full height.
+  final double grown;
+
   late final int _max = [...climb, ...behind, 1].reduce(math.max);
 
   double xOf(int day) => xAt(days < 2 ? 0 : (day - 1) / (days - 1));
@@ -271,7 +280,7 @@ class _HillGeometry {
   double _yOf(int minor) =>
       size.height -
       _ground -
-      minor / _max * (size.height - _ground - _headroom);
+      minor / _max * (size.height - _ground - _headroom) * grown;
 
   /// Every few days and always the last, so the hill rolls instead of
   /// stepping; it passes through the real total on each of them.
@@ -400,6 +409,9 @@ class _HillsPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final width = size.width;
+    // The light may reach above this canvas, not below it.
+    canvas.save();
+    canvas.clipRect(Rect.fromLTRB(0, -size.height, width, size.height));
     SkyPainter.paintSun(
       canvas,
       owl.translate(
@@ -409,6 +421,7 @@ class _HillsPainter extends CustomPainter {
       _HillGeometry.sunRadius,
       palette,
     );
+    canvas.restore();
     SkyPainter.paintCloud(canvas, const Offset(20, 24), .76, palette);
     SkyPainter.paintCloud(canvas, Offset(width * .44, 2), .52, palette);
     canvas.save();
@@ -542,6 +555,7 @@ class _HillsPainter extends CustomPainter {
       oldDelegate.palette != palette ||
       oldDelegate.paper != paper ||
       oldDelegate.owl != owl ||
+      oldDelegate.hills?.grown != hills?.grown ||
       oldDelegate.selectedDay != selectedDay ||
       !listEquals(oldDelegate.climb, climb) ||
       !listEquals(oldDelegate.behind, behind);

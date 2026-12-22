@@ -18,6 +18,7 @@ class ZeSegmented<T> extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = context.ze;
+    final index = segments.indexWhere((segment) => segment.$1 == selected);
     return Container(
       constraints: const BoxConstraints(minHeight: 44),
       padding: const EdgeInsets.all(4),
@@ -25,44 +26,70 @@ class ZeSegmented<T> extends StatelessWidget {
         color: t.well,
         borderRadius: BorderRadius.circular(22),
       ),
-      child: Row(
+      child: Stack(
+        alignment: Alignment.center,
         children: [
-          for (final (value, label) in segments)
-            Expanded(
-              child: Semantics(
-                button: true,
-                selected: value == selected,
-                child: GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTap: () => onChanged(value),
-                  child: AnimatedContainer(
-                    duration: const Duration(milliseconds: 160),
-                    curve: Curves.easeOut,
-                    alignment: Alignment.center,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 4,
-                      vertical: 8,
-                    ),
+          if (index >= 0)
+            Positioned.fill(
+              child: AnimatedAlign(
+                duration: const Duration(milliseconds: 240),
+                curve: Curves.easeOutCubic,
+                alignment: Alignment(
+                  segments.length < 2
+                      ? 0
+                      : 2 * index / (segments.length - 1) - 1,
+                  0,
+                ),
+                child: FractionallySizedBox(
+                  widthFactor: 1 / segments.length,
+                  heightFactor: 1,
+                  child: DecoratedBox(
                     decoration: BoxDecoration(
-                      color: value == selected ? t.ink : Colors.transparent,
+                      color: t.ink,
                       borderRadius: BorderRadius.circular(18),
-                    ),
-                    child: Text(
-                      label,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 14,
-                        fontWeight: value == selected
-                            ? FontWeight.w800
-                            : FontWeight.w700,
-                        color: value == selected ? t.canvas : t.sub,
-                      ),
                     ),
                   ),
                 ),
               ),
             ),
+          Row(
+            children: [
+              for (final (value, label) in segments)
+                Expanded(
+                  child: Semantics(
+                    button: true,
+                    selected: value == selected,
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: () => onChanged(value),
+                      child: Container(
+                        alignment: Alignment.center,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 4,
+                          vertical: 8,
+                        ),
+                        child: AnimatedDefaultTextStyle(
+                          duration: const Duration(milliseconds: 200),
+                          style: TextStyle(
+                            fontFamily: zeFont,
+                            fontSize: 14,
+                            fontWeight: value == selected
+                                ? FontWeight.w800
+                                : FontWeight.w700,
+                            color: value == selected ? t.canvas : t.sub,
+                          ),
+                          child: Text(
+                            label,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
         ],
       ),
     );

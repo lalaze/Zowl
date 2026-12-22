@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../../core/theme.dart';
+import 'ze_grow.dart';
 
 /// Coloured dot + label over a value ("Income ¥12,800.00").
 class ZeMetric extends StatelessWidget {
@@ -88,13 +89,15 @@ class ZeProgress extends StatelessWidget {
           borderRadius: BorderRadius.circular(99),
         ),
         alignment: Alignment.centerLeft,
-        child: FractionallySizedBox(
-          widthFactor: clamped,
-          heightFactor: 1,
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              color: color ?? t.primary,
-              borderRadius: BorderRadius.circular(99),
+        child: ZeGrow(
+          builder: (context, grown) => FractionallySizedBox(
+            widthFactor: clamped * grown,
+            heightFactor: 1,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: color ?? t.primary,
+                borderRadius: BorderRadius.circular(99),
+              ),
             ),
           ),
         ),
@@ -129,43 +132,12 @@ class ZeBars extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final t = context.ze;
     final max = values.isEmpty ? 0 : values.reduce(math.max);
     final bars = SizedBox(
       height: height,
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.end,
-        children: [
-          for (var index = 0; index < values.length; index++)
-            Expanded(
-              child: Padding(
-                padding: EdgeInsets.symmetric(horizontal: gap / 2),
-                child: () {
-                  final isFuture = futureAfter != null && index > futureAfter!;
-                  final v = values[index];
-                  final barHeight = isFuture
-                      ? 2.0
-                      : v <= 0 || max <= 0
-                      ? 4.0
-                      : math.max(5.0, height * v / max);
-                  final color = isFuture
-                      ? t.track.withValues(alpha: .55)
-                      : v <= 0
-                      ? t.bar.withValues(alpha: .42)
-                      : index == highlight
-                      ? t.primary
-                      : t.bar;
-                  return Container(
-                    height: barHeight,
-                    decoration: BoxDecoration(
-                      color: color,
-                      borderRadius: BorderRadius.circular(3),
-                    ),
-                  );
-                }(),
-              ),
-            ),
-        ],
+      child: ZeGrow(
+        curve: Curves.linear,
+        builder: (context, t) => _bars(context, max, t),
       ),
     );
     return Semantics(
@@ -181,6 +153,48 @@ class ZeBars extends StatelessWidget {
                 child: bars,
               ),
       ),
+    );
+  }
+
+  /// The columns rise one after the other, left to right.
+  Widget _bars(BuildContext context, int max, double time) {
+    final t = context.ze;
+    double grown(int index) => Curves.easeOutCubic.transform(
+      (time * 1.5 - .5 * index / values.length).clamp(0.0, 1.0),
+    );
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.end,
+      children: [
+        for (var index = 0; index < values.length; index++)
+          Expanded(
+            child: Padding(
+              padding: EdgeInsets.symmetric(horizontal: gap / 2),
+              child: () {
+                final isFuture = futureAfter != null && index > futureAfter!;
+                final v = values[index];
+                final barHeight = isFuture
+                    ? 2.0
+                    : v <= 0 || max <= 0
+                    ? 4.0
+                    : math.max(5.0, height * v / max * grown(index));
+                final color = isFuture
+                    ? t.track.withValues(alpha: .55)
+                    : v <= 0
+                    ? t.bar.withValues(alpha: .42)
+                    : index == highlight
+                    ? t.primary
+                    : t.bar;
+                return Container(
+                  height: barHeight,
+                  decoration: BoxDecoration(
+                    color: color,
+                    borderRadius: BorderRadius.circular(3),
+                  ),
+                );
+              }(),
+            ),
+          ),
+      ],
     );
   }
 }

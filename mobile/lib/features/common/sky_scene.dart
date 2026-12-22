@@ -499,7 +499,7 @@ class SkyLayout {
       (_Tree.round, 212, .92),
       (_Tree.small, 232, .8),
     ],
-    flock: Offset(176, 86),
+    flock: Offset(158, 74),
     house: 154,
     clouds: [(98, 86, .6), (320, 113, .55)],
   );

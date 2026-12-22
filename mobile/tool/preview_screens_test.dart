@@ -3,7 +3,8 @@
 //   ZOWL_PREVIEW_OUT=/tmp/zowl flutter test tool/preview_screens_test.dart
 // ZOWL_PREVIEW_FONTS may name a directory of Nunito-*.ttf files that also
 // carry CJK glyphs; without it Chinese renders as blocks. ZOWL_PREVIEW_HOUR
-// sets the sky's hour (default 10), ZOWL_PREVIEW_LANG=en renders English.
+// sets the sky's hour (default 10), ZOWL_PREVIEW_LANG=en renders English, and
+// ZOWL_PREVIEW_FILM=1 renders frames of the motion instead of the screens.
 import 'dart:io';
 import 'dart:ui' as ui;
 
@@ -421,8 +422,6 @@ void main() {
         ),
       ),
     );
-    await tester.pumpAndSettle();
-
     final out = Directory(
       Platform.environment['ZOWL_PREVIEW_OUT'] ?? '/tmp/zowl-preview',
     )..createSync(recursive: true);
@@ -436,8 +435,7 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    Future<void> capture2(String name) async {
-      await settle();
+    Future<void> shoot(String name) async {
       final error = tester.takeException();
       if (error != null) debugPrint('$name: $error');
       await tester.runAsync(() async {
@@ -453,7 +451,37 @@ void main() {
       });
     }
 
+    Future<void> capture2(String name) async {
+      await settle();
+      await shoot(name);
+    }
+
     final router = container.read(routerProvider);
+    if (Platform.environment['ZOWL_PREVIEW_FILM'] != null) {
+      // Motion instead of screens: a frame every 60 ms as Home and Insights
+      // appear, then Home at a few scroll offsets.
+      Future<void> film(String name, int frames) async {
+        for (var i = 0; i < frames; i++) {
+          await tester.pump(const Duration(milliseconds: 60));
+          await shoot('film_${name}_${i.toString().padLeft(2, '0')}');
+        }
+      }
+
+      await film('home', 24);
+      await tester.pumpAndSettle();
+      for (final offset in [0, 50, 100, 150, 200, 250, 300]) {
+        tester
+            .state<ScrollableState>(find.byType(Scrollable).first)
+            .position
+            .jumpTo(offset.toDouble());
+        await tester.pump();
+        await shoot('scroll_home_$offset');
+      }
+      router.go('/statistics');
+      await film('insights', 24);
+      return;
+    }
+    await tester.pumpAndSettle();
     for (final brightness in Brightness.values.reversed) {
       tester.platformDispatcher.platformBrightnessTestValue = brightness;
       await tester.pumpAndSettle();

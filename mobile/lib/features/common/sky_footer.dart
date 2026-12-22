@@ -7,7 +7,7 @@ class SkyFooter extends StatelessWidget {
   const SkyFooter({super.key});
 
   /// Hills and the room above them, without the system or tab bar.
-  static const _height = 92.0;
+  static const _height = 122.0;
 
   @override
   Widget build(BuildContext context) => SliverFillRemaining(
@@ -45,10 +45,10 @@ class _FooterPainter extends CustomPainter {
   final double base;
 
   static const _trees = [
-    (_Tree.cypress, 58.0, .62),
-    (_Tree.round, 76.0, .66),
-    (_Tree.small, 232.0, .7),
-    (_Tree.cypress, 247.0, .74),
+    (_Tree.cypress, 60.0, .66),
+    (_Tree.round, 79.0, .7),
+    (_Tree.cypress, 292.0, .78),
+    (_Tree.small, 308.0, .74),
   ];
 
   @override
@@ -57,26 +57,13 @@ class _FooterPainter extends CustomPainter {
     final scale = SkyLayout.scaleFor(size.width);
     canvas.save();
     canvas.clipRect(Offset.zero & size);
-    canvas.translate(0, size.height - base - 14 * scale);
-    SkyPainter.paintHills(
-      canvas,
-      stretch,
-      scale,
-      palette,
-      trees: _trees,
-      house: 108,
-    );
+    canvas.translate(0, size.height - base - 38 * scale);
+    SkyPainter.paintHills(canvas, stretch, scale, palette, trees: _trees);
     canvas.restore();
-    // Washed out towards the text above, so the page still ends in quiet.
+    // Pale, as something far off, and still flat.
     canvas.drawRect(
       Offset.zero & size,
-      Paint()
-        ..shader = LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [paper.withValues(alpha: .86), paper.withValues(alpha: .5)],
-          stops: const [.2, 1],
-        ).createShader(Offset.zero & size),
+      Paint()..color = paper.withValues(alpha: .58),
     );
   }
 

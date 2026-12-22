@@ -39,6 +39,7 @@ class SkyScrollScope extends StatefulWidget {
 
 class _SkyScrollScopeState extends State<SkyScrollScope> {
   final _dock = ValueNotifier(const _Dock());
+  final _scroll = ValueNotifier<double>(0);
   final _landscape = _Extent();
 
   /// Scrolling over which the bar's edge bends, and over which its hills rise.
@@ -50,6 +51,7 @@ class _SkyScrollScopeState extends State<SkyScrollScope> {
       return false;
     }
     final offset = notification.metrics.pixels;
+    _scroll.value = math.max(0, offset);
     _dock.value = _Dock(
       edge: (offset / _bend).clamp(0, 1),
       hills: ((offset - _landscape.height + _rise) / _rise).clamp(0, 1),
@@ -60,6 +62,7 @@ class _SkyScrollScopeState extends State<SkyScrollScope> {
   @override
   void dispose() {
     _dock.dispose();
+    _scroll.dispose();
     super.dispose();
   }
 
@@ -69,6 +72,7 @@ class _SkyScrollScopeState extends State<SkyScrollScope> {
         onNotification: _onScroll,
         child: _SkyDock(
           dock: _dock,
+          scroll: _scroll,
           landscape: _landscape,
           child: widget.child,
         ),
@@ -78,11 +82,15 @@ class _SkyScrollScopeState extends State<SkyScrollScope> {
 class _SkyDock extends InheritedWidget {
   const _SkyDock({
     required this.dock,
+    required this.scroll,
     required this.landscape,
     required super.child,
   });
 
   final ValueListenable<_Dock> dock;
+
+  /// Distance scrolled, never negative.
+  final ValueListenable<double> scroll;
   final _Extent landscape;
 
   static _SkyDock? of(BuildContext context) =>
