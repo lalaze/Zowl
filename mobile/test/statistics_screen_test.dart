@@ -473,33 +473,34 @@ void main() {
         'MMM d',
         'en_US',
       ).format(DateTime.parse('$prevMonth-02'));
-      expect(find.textContaining(' · ¥'), findsNothing);
+      expect(find.textContaining('By '), findsNothing);
       await tester.drag(find.byType(CustomScrollView), const Offset(0, 140));
       await tester.pumpAndSettle();
 
       await tester.tapAt(tester.getCenter(hill));
       await tester.pumpAndSettle();
       // Day 2 of the previous month has cumulative spending ¥40.00.
-      expect(find.textContaining('$day2 · ¥40.00'), findsOneWidget);
+      expect(find.text('By $day2'), findsOneWidget);
+      expect(find.text('¥40.00'), findsOneWidget);
 
       // Vertical scrolling does not clear an already-selected day.
       await slowVerticalScroll(-120);
-      expect(find.textContaining('$day2 · ¥40.00'), findsOneWidget);
+      expect(find.text('By $day2'), findsOneWidget);
       await tester.drag(find.byType(CustomScrollView), const Offset(0, 120));
       await tester.pumpAndSettle();
 
       // Tapping the same day repeatedly toggles show/hide cleanly.
       await tester.tapAt(tester.getCenter(hill));
       await tester.pumpAndSettle();
-      expect(find.textContaining('$day2 · ¥40.00'), findsNothing);
+      expect(find.text('By $day2'), findsNothing);
 
       await tester.tapAt(tester.getCenter(hill));
       await tester.pumpAndSettle();
-      expect(find.textContaining('$day2 · ¥40.00'), findsOneWidget);
+      expect(find.text('By $day2'), findsOneWidget);
 
       await tester.tapAt(tester.getCenter(hill));
       await tester.pumpAndSettle();
-      expect(find.textContaining('$day2 · ¥40.00'), findsNothing);
+      expect(find.text('By $day2'), findsNothing);
     },
   );
 

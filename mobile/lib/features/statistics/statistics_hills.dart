@@ -151,8 +151,10 @@ class _MonthHillsState extends State<_MonthHills> {
                         ),
                         if (selected != null)
                           Positioned(
-                            left: 24,
-                            top: 6,
+                            // On whichever side the owl is not.
+                            left: owl.dx > size.width / 2 ? 24 : null,
+                            right: owl.dx > size.width / 2 ? null : 24,
+                            top: 8,
                             child: _DayReadout(
                               month: widget.data.month,
                               day: selected,
@@ -210,20 +212,55 @@ class _DayReadout extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final t = context.ze;
     final date = DateTime.tryParse('$month-${day.toString().padLeft(2, '0')}');
     final dayLabel = date == null ? '$day' : formatShortDay(date);
-    final total = formatMoneyWithSymbol(totalMinor, currency);
-    final summary = previousMinor == null
-        ? tr('$dayLabel · $total', '$dayLabel · 累计 $total')
-        : tr(
-            '$dayLabel · $total (prev ${formatMoneyWithSymbol(previousMinor!, currency)})',
-            '$dayLabel · 累计 $total（上月 ${formatMoneyWithSymbol(previousMinor!, currency)}）',
-          );
-    return SkyPill(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-      child: Text(
-        summary,
-        style: const TextStyle(fontFeatures: tabularFigures),
+    final before = previousMinor;
+    // Solid, unlike the pills on the open sky: the sun, a cloud or the hill
+    // may be right behind it.
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: t.raised,
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 8),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              tr('By $dayLabel', '到 $dayLabel'),
+              style: TextStyle(
+                color: t.sub,
+                fontSize: 11.5,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            Text(
+              formatMoneyWithSymbol(totalMinor, currency),
+              style: TextStyle(
+                color: t.ink,
+                fontSize: 17,
+                height: 1.3,
+                fontWeight: FontWeight.w800,
+                fontFeatures: tabularFigures,
+              ),
+            ),
+            if (before != null)
+              Text(
+                tr(
+                  'Last month ${formatMoneyWithSymbol(before, currency)}',
+                  '上月同期 ${formatMoneyWithSymbol(before, currency)}',
+                ),
+                style: TextStyle(
+                  color: t.sub,
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w600,
+                  fontFeatures: tabularFigures,
+                ),
+              ),
+          ],
+        ),
       ),
     );
   }
@@ -473,7 +510,7 @@ class _HillsPainter extends CustomPainter {
 
     // Days still to come: soft fading mist + dashed projection instead
     // of a sharp drop-off cliff that mimics spending falling to zero.
-    if (end < width - 8) {
+    if (climb.length < hills.days) {
       final futureRect = Rect.fromLTRB(end, y, width, size.height);
       canvas.drawRect(
         futureRect,

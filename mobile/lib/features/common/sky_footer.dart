@@ -48,23 +48,37 @@ class _FooterPainter extends CustomPainter {
     (_Tree.cypress, 60.0, .66),
     (_Tree.round, 79.0, .7),
     (_Tree.cypress, 292.0, .78),
-    (_Tree.small, 308.0, .74),
+    (_Tree.small, 311.0, .8),
   ];
+  static const _house = 134.0;
 
   @override
   void paint(Canvas canvas, Size size) {
     final stretch = size.width / 360;
     final scale = SkyLayout.scaleFor(size.width);
-    canvas.save();
     canvas.clipRect(Offset.zero & size);
+    canvas.save();
     canvas.translate(0, size.height - base - 38 * scale);
-    SkyPainter.paintHills(canvas, stretch, scale, palette, trees: _trees);
+    SkyPainter.paintHills(
+      canvas,
+      stretch,
+      scale,
+      palette,
+      trees: _trees,
+      house: _house,
+    );
     canvas.restore();
     // Pale, as something far off, and still flat.
     canvas.drawRect(
       Offset.zero & size,
       Paint()..color = paper.withValues(alpha: .58),
     );
+    // The lamp in its window is the one thing that carries.
+    if (palette.lamp) {
+      canvas.translate(0, size.height - base - 38 * scale);
+      canvas.scale(stretch, scale);
+      SkyPainter.paintLamp(canvas, _house);
+    }
   }
 
   @override

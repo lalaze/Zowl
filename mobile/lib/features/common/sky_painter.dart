@@ -344,8 +344,7 @@ class SkyPainter extends CustomPainter {
           canvas,
           Offset(
             x * stretch,
-            scale * (x < _nearHill ? -1 : 1) +
-                (drop?.call(x < _nearHill ? 1 : .7) ?? 0),
+            scale * _rootOf(x) + (drop?.call(x < _nearHill ? 1 : .7) ?? 0),
           ),
           size * scale,
           palette,
@@ -472,6 +471,13 @@ class SkyPainter extends CustomPainter {
   /// Trees left of this stand on the near hill, the others in the field.
   static const _nearHill = 150.0;
 
+  /// Where a tree at [x] is rooted. The field climbs towards the right.
+  static double _rootOf(double x) => switch (x) {
+    < _nearHill => -1,
+    < 250 => 1,
+    _ => -7,
+  };
+
   /// Two thin banks of mist lying in the valley, drawn out to a point.
   static void _paintMist(Canvas canvas, SkyPalette palette) {
     final paint = Paint()..color = palette.sky.last.withValues(alpha: .55);
@@ -493,9 +499,8 @@ class SkyPainter extends CustomPainter {
   /// A house on the far hill at [x], its window lit.
   static void _paintHouse(Canvas canvas, double x, SkyPalette palette) {
     // The far hill's crest runs almost level where houses stand.
-    final ground = -33 + math.pow((x - 118).abs() / 78, 2) * 13.0;
     canvas.save();
-    canvas.translate(x, ground);
+    canvas.translate(x, _farCrest(x));
     canvas.drawPath(
       Path()
         ..moveTo(-6.5, 5)
@@ -512,15 +517,21 @@ class SkyPainter extends CustomPainter {
         ..close(),
       Paint()..color = palette.near,
     );
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(
-        const Rect.fromLTWH(-2.2, -5, 4.4, 5),
-        const Radius.circular(1),
-      ),
-      Paint()..color = const Color(0xffffc65c),
-    );
     canvas.restore();
+    paintLamp(canvas, x);
   }
+
+  static double _farCrest(double x) =>
+      -33 + math.pow((x - 118).abs() / 78, 2) * 13.0;
+
+  /// The lit window of the house at [x].
+  static void paintLamp(Canvas canvas, double x) => canvas.drawRRect(
+    RRect.fromRectAndRadius(
+      Rect.fromLTWH(x - 2.2, _farCrest(x) - 5, 4.4, 5),
+      const Radius.circular(1),
+    ),
+    Paint()..color = const Color(0xffffc65c),
+  );
 
   /// Three birds gliding, each two strokes of a wing.
   static void _paintBirds(
