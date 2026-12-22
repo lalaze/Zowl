@@ -194,7 +194,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Payment source'), findsOneWidget);
     expect(find.text('Manual'), findsOneWidget);
-    expect(find.text('18 transactions · 100.0%'), findsOneWidget);
+    expect(find.text('18 transactions'), findsOneWidget);
+    expect(find.text('100.0%'), findsOneWidget);
   });
 
   testWidgets('empty trends, categories, and sources explain their state', (
@@ -359,7 +360,8 @@ void main() {
     expect(find.text('钱都花在哪儿'), findsOneWidget);
     expect(find.text('个分类'), findsOneWidget);
     expect(find.text('未分类'), findsNWidgets(2));
-    expect(find.text('12 笔交易 · 61.9%'), findsOneWidget);
+    expect(find.text('12 笔交易'), findsOneWidget);
+    expect(find.text('61.9%'), findsOneWidget);
 
     await _reveal(tester, find.text('趋势'));
     await tester.tap(find.text('趋势'));
@@ -377,7 +379,8 @@ void main() {
     await tester.tap(find.text('来源'));
     await tester.pumpAndSettle();
     expect(find.text('支付来源'), findsOneWidget);
-    expect(find.text('18 笔交易 · 100.0%'), findsOneWidget);
+    expect(find.text('18 笔交易'), findsOneWidget);
+    expect(find.text('100.0%'), findsOneWidget);
   });
 
   testWidgets(

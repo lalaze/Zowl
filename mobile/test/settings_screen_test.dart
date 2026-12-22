@@ -114,127 +114,126 @@ void main() {
     expect(harness.capture.clearCalls, 1);
   });
 
-  testWidgets(
-    'Android payment capture settings disclose and configure access',
-    (tester) async {
-      final harness = await MobileTestHarness.create();
-      harness.capture.setDiagnosticsForTest(const [
-        PaymentCaptureDiagnostic(
-          platform: 'wechat',
-          parserId: 'wechat_payment_page_v1',
-          parserVersion: 1,
-          outcome: 'rejected',
-          reason: 'multiple_amounts',
-          count: 2,
-        ),
-      ]);
-      await _show(tester, harness);
+  testWidgets('Android payment capture settings disclose and configure access', (
+    tester,
+  ) async {
+    final harness = await MobileTestHarness.create();
+    harness.capture.setDiagnosticsForTest(const [
+      PaymentCaptureDiagnostic(
+        platform: 'wechat',
+        parserId: 'wechat_payment_page_v1',
+        parserVersion: 1,
+        outcome: 'rejected',
+        reason: 'multiple_amounts',
+        count: 2,
+      ),
+    ]);
+    await _show(tester, harness);
 
-      await tester.tap(find.text('Automatic payment capture'));
-      await tester.pumpAndSettle();
-      final captureSettingsScroll = find.descendant(
-        of: find.byType(PaymentCaptureSettingsScreen),
-        matching: find.byType(Scrollable),
-      );
-      expect(find.text('Accessibility access'), findsOneWidget);
-      expect(find.text('Notification access'), findsNothing);
-      expect(
-        find.textContaining('Zowl reads the amount and payee'),
-        findsOneWidget,
-      );
-      // Full privacy disclosure is expanded above the master switch before enabling.
-      expect(
-        find.textContaining(
-          'page text unless you turn on “Recognise purchased items”',
-        ),
-        findsOneWidget,
-      );
-      expect(
-        find.textContaining(
-          'not captured unless “Recognise purchased items” is on',
-        ),
-        findsOneWidget,
-      );
+    await tester.tap(find.text('Automatic payment capture'));
+    await tester.pumpAndSettle();
+    final captureSettingsScroll = find.descendant(
+      of: find.byType(PaymentCaptureSettingsScreen),
+      matching: find.byType(Scrollable),
+    );
+    expect(find.text('Accessibility access'), findsOneWidget);
+    expect(find.text('Notification access'), findsNothing);
+    expect(
+      find.textContaining('Zowl reads the amount and payee'),
+      findsOneWidget,
+    );
+    // Full privacy disclosure is expanded above the master switch before enabling.
+    expect(
+      find.textContaining(
+        'page text unless you turn on “Recognise purchased items”',
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.textContaining(
+        'not captured unless “Recognise purchased items” is on',
+      ),
+      findsOneWidget,
+    );
 
-      await tester.scrollUntilVisible(
-        find.widgetWithText(SwitchListTile, 'Master switch'),
-        160,
-        scrollable: captureSettingsScroll,
-      );
-      await tester.ensureVisible(
-        find.widgetWithText(SwitchListTile, 'Master switch'),
-      );
-      await tester.pumpAndSettle();
-      await tester.tap(find.widgetWithText(SwitchListTile, 'Master switch'));
-      await tester.pumpAndSettle();
-      expect(find.text('Enable automatic payment capture?'), findsOneWidget);
-      expect(
-        find.textContaining('Screenshots are never stored or uploaded.'),
-        findsOneWidget,
-      );
-      await tester.tap(find.text('Cancel'));
-      await tester.pumpAndSettle();
-      expect(harness.capture.status.enabled, isFalse);
+    await tester.scrollUntilVisible(
+      find.widgetWithText(SwitchListTile, 'Master switch'),
+      160,
+      scrollable: captureSettingsScroll,
+    );
+    await tester.ensureVisible(
+      find.widgetWithText(SwitchListTile, 'Master switch'),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(SwitchListTile, 'Master switch'));
+    await tester.pumpAndSettle();
+    expect(find.text('Enable automatic payment capture?'), findsOneWidget);
+    expect(
+      find.textContaining('Screenshots are never stored or uploaded.'),
+      findsOneWidget,
+    );
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(harness.capture.status.enabled, isFalse);
 
-      await tester.tap(find.widgetWithText(SwitchListTile, 'Master switch'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Enable'));
-      await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(SwitchListTile, 'Master switch'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Enable'));
+    await tester.pumpAndSettle();
 
-      expect(harness.capture.status.enabled, isTrue);
-      expect(harness.capture.configureCalls, 1);
-      expect(harness.capture.configuredToken, 'test-token');
-      expect(harness.capture.configuredUserId, testUser.id);
-      expect(harness.capture.notificationPermissionCalls, 1);
-      expect(harness.capture.accessibilitySettingsCalls, 1);
+    expect(harness.capture.status.enabled, isTrue);
+    expect(harness.capture.configureCalls, 1);
+    expect(harness.capture.configuredToken, 'test-token');
+    expect(harness.capture.configuredUserId, testUser.id);
+    expect(harness.capture.notificationPermissionCalls, 1);
+    expect(harness.capture.accessibilitySettingsCalls, 1);
 
-      await tester.ensureVisible(
-        find.widgetWithText(SwitchListTile, 'WeChat Pay'),
-      );
-      await tester.pumpAndSettle();
-      await tester.tap(find.widgetWithText(SwitchListTile, 'WeChat Pay'));
-      await tester.pumpAndSettle();
-      expect(harness.capture.status.wechatEnabled, isFalse);
+    await tester.ensureVisible(
+      find.widgetWithText(SwitchListTile, 'WeChat Pay'),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(SwitchListTile, 'WeChat Pay'));
+    await tester.pumpAndSettle();
+    expect(harness.capture.status.wechatEnabled, isFalse);
 
-      await tester.scrollUntilVisible(
-        find.text('Sync now'),
-        160,
-        scrollable: captureSettingsScroll,
-      );
-      await tester.ensureVisible(find.text('Sync now'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Sync now'));
-      await tester.pumpAndSettle();
-      expect(harness.capture.flushCalls, 1);
+    await tester.scrollUntilVisible(
+      find.text('Sync now'),
+      160,
+      scrollable: captureSettingsScroll,
+    );
+    await tester.ensureVisible(find.text('Sync now'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Sync now'));
+    await tester.pumpAndSettle();
+    expect(harness.capture.flushCalls, 1);
 
-      await tester.scrollUntilVisible(
-        find.text('Local parser diagnostics'),
-        160,
-        scrollable: captureSettingsScroll,
-      );
-      await tester.tap(find.text('Local parser diagnostics'));
-      await tester.pumpAndSettle();
-      expect(find.text('Rejected · Multiple amounts'), findsOneWidget);
-      expect(find.textContaining('Nothing is uploaded'), findsOneWidget);
-      await tester.ensureVisible(find.widgetWithText(TextButton, 'Export log'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.widgetWithText(TextButton, 'Export log'));
-      await tester.pumpAndSettle();
-      expect(harness.capture.exportCaptureLogCalls, 1);
-      expect(find.text('No capture log yet'), findsNothing);
-      harness.capture.captureLogAvailable = false;
-      await tester.tap(find.widgetWithText(TextButton, 'Export log'));
-      await tester.pump();
-      expect(find.text('No capture log yet'), findsOneWidget);
-      ScaffoldMessenger.of(
-        tester.element(find.text('No capture log yet')),
-      ).removeCurrentSnackBar();
-      await tester.pumpAndSettle();
-      await tester.tap(find.widgetWithText(TextButton, 'Reset'));
-      await tester.pumpAndSettle();
-      expect(harness.capture.resetDiagnosticsCalls, 1);
-    },
-  );
+    await tester.scrollUntilVisible(
+      find.text('Local parser diagnostics'),
+      160,
+      scrollable: captureSettingsScroll,
+    );
+    await tester.tap(find.text('Local parser diagnostics'));
+    await tester.pumpAndSettle();
+    expect(find.text('Rejected · Multiple amounts'), findsOneWidget);
+    expect(find.textContaining('Nothing is uploaded'), findsOneWidget);
+    await tester.ensureVisible(find.widgetWithText(TextButton, 'Export log'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(TextButton, 'Export log'));
+    await tester.pumpAndSettle();
+    expect(harness.capture.exportCaptureLogCalls, 1);
+    expect(find.text('No capture log yet'), findsNothing);
+    harness.capture.captureLogAvailable = false;
+    await tester.tap(find.widgetWithText(TextButton, 'Export log'));
+    await tester.pump();
+    expect(find.text('No capture log yet'), findsOneWidget);
+    ScaffoldMessenger.of(
+      tester.element(find.text('No capture log yet')),
+    ).removeCurrentSnackBar();
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(TextButton, 'Reset'));
+    await tester.pumpAndSettle();
+    expect(harness.capture.resetDiagnosticsCalls, 1);
+  });
 
   testWidgets(
     'page diagnostics distinguish readable text and payment-code observations from rejection',
@@ -575,10 +574,7 @@ void main() {
     );
     expect(find.text('无障碍权限'), findsOneWidget);
     expect(find.text('未授权'), findsOneWidget);
-    expect(
-      find.text('在本机读取已开启来源的支付页、结算页与收银台 · 截图不保存也不上传'),
-      findsOneWidget,
-    );
+    expect(find.text('在本机读取已开启来源的支付页、结算页与收银台 · 截图不保存也不上传'), findsOneWidget);
     expect(find.textContaining('除非你开启“识别所购商品”'), findsOneWidget);
     final scroll = find.descendant(
       of: find.byType(PaymentCaptureSettingsScreen),

@@ -337,7 +337,7 @@ class _ShareRow extends StatelessWidget {
             const SizedBox(width: 12),
             Expanded(
               child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Row(
                     spacing: 8,
@@ -350,13 +350,18 @@ class _ShareRow extends StatelessWidget {
                           style: theme.titleMedium?.copyWith(fontSize: 15),
                         ),
                       ),
-                      Text(
-                        formatMoneyWithSymbol(item.amountMinor, currency),
-                        style: TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.w800,
-                          color: t.ink,
-                          fontFeatures: tabularFigures,
+                      Flexible(
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            formatMoneyWithSymbol(item.amountMinor, currency),
+                            style: TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w800,
+                              color: t.ink,
+                              fontFeatures: tabularFigures,
+                            ),
+                          ),
                         ),
                       ),
                     ],
@@ -373,8 +378,9 @@ class _ShareRow extends StatelessWidget {
                       fontSize: 12,
                       fontFeatures: tabularFigures,
                     ),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    child: Wrap(
+                      alignment: WrapAlignment.spaceBetween,
+                      spacing: 12,
                       children: [
                         Text(
                           tr(

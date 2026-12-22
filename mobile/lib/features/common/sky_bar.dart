@@ -39,7 +39,7 @@ class SkyScrollScope extends StatefulWidget {
 
 class _SkyScrollScopeState extends State<SkyScrollScope> {
   final _dock = ValueNotifier(const _Dock());
-  final _landscape = GlobalKey();
+  final _landscape = _Extent();
 
   /// Scrolling over which the bar's edge bends, and over which its hills rise.
   static const _bend = 24.0;
@@ -50,10 +50,9 @@ class _SkyScrollScopeState extends State<SkyScrollScope> {
       return false;
     }
     final offset = notification.metrics.pixels;
-    final height = _landscape.currentContext?.size?.height ?? 0;
     _dock.value = _Dock(
       edge: (offset / _bend).clamp(0, 1),
-      hills: ((offset - height + _rise) / _rise).clamp(0, 1),
+      hills: ((offset - _landscape.height + _rise) / _rise).clamp(0, 1),
     );
     return false;
   }
@@ -84,7 +83,7 @@ class _SkyDock extends InheritedWidget {
   });
 
   final ValueListenable<_Dock> dock;
-  final GlobalKey landscape;
+  final _Extent landscape;
 
   static _SkyDock? of(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<_SkyDock>();
@@ -94,16 +93,41 @@ class _SkyDock extends InheritedWidget {
       oldWidget.dock != dock || oldWidget.landscape != landscape;
 }
 
-/// Marks the landscape below a [SkyBar], so the bar knows when it has scrolled
-/// away.
-class SkyLandscape extends StatelessWidget {
-  const SkyLandscape({super.key, required this.child});
+/// How tall a page's landscape is, kept where a scroll notification can read
+/// it at any time, during layout included.
+class _Extent {
+  double height = 0;
+}
 
-  final Widget child;
+/// Wraps the landscape below a [SkyBar], so the bar knows when it has
+/// scrolled away.
+class SkyLandscape extends SingleChildRenderObjectWidget {
+  const SkyLandscape({super.key, required Widget super.child});
 
   @override
-  Widget build(BuildContext context) =>
-      KeyedSubtree(key: _SkyDock.of(context)?.landscape, child: child);
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderLandscape(_SkyDock.of(context)?.landscape);
+
+  @override
+  void updateRenderObject(BuildContext context, RenderObject renderObject) =>
+      (renderObject as _RenderLandscape).extent = _SkyDock.of(
+        context,
+      )?.landscape;
+}
+
+class _RenderLandscape extends RenderProxyBox {
+  _RenderLandscape(this.extent);
+
+  _Extent? extent;
+
+  @override
+  bool get isRepaintBoundary => true;
+
+  @override
+  void performLayout() {
+    super.performLayout();
+    extent?.height = size.height;
+  }
 }
 
 /// Bar that stays at the top of a page: its title and actions on the sky.
