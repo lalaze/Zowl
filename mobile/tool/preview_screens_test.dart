@@ -573,7 +573,7 @@ void main() {
         ('review', '/imports/screenshots/job-1'),
         ('capture', '/settings/payment-capture'),
       ]) {
-        router.push(route);
+        router.push(route, extra: name == 'edit' ? items.first : null);
         await tester.pumpAndSettle();
         await capture2('${name}_$mode');
         if (name == 'capture' || name == 'form') {

@@ -199,7 +199,7 @@ class ZeTokens extends ThemeExtension<ZeTokens> {
       raised: paper.raised,
       ink: dark ? const Color(0xfff3efe7) : const Color(0xff1e2230),
       sub: dark ? const Color(0xffa7a8b2) : const Color(0xff6b665f),
-      faint: dark ? const Color(0xff8b8e9c) : const Color(0xff8c857a),
+      faint: dark ? const Color(0xff8b8e9c) : const Color(0xff7d776c),
       line: paper.line,
       track: paper.track,
       bar: paper.bar,
@@ -672,12 +672,16 @@ ThemeData buildTheme(
             ? t.sub
             : Colors.white,
       ),
-      trackColor: WidgetStateProperty.resolveWith(
-        (states) => states.contains(WidgetState.selected)
-            ? t.primary
-            : Color.lerp(t.track, t.faint, .35),
-      ),
+      trackColor: WidgetStateProperty.resolveWith((states) {
+        final on = states.contains(WidgetState.selected);
+        final color = on ? t.primary : Color.lerp(t.track, t.faint, .35)!;
+        return states.contains(WidgetState.disabled)
+            ? Color.lerp(color, t.canvas, .55)
+            : color;
+      }),
       trackOutlineColor: const WidgetStatePropertyAll(Colors.transparent),
+      // Ends on the page margin like every other row.
+      padding: EdgeInsets.zero,
     ),
     checkboxTheme: CheckboxThemeData(
       fillColor: WidgetStateProperty.resolveWith(

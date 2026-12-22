@@ -52,7 +52,11 @@ class HomeScreen extends ConsumerWidget {
               PinnedHeaderSliver(
                 child: SkyBar(
                   layout: SkyLayout.home,
-                  title: _Greeting(name: user?.displayName.trim() ?? ''),
+                  title: SkyTitleSwap(
+                    after: 78,
+                    title: _Greeting(name: user?.displayName.trim() ?? ''),
+                    docked: _DockedBalance(data: data),
+                  ),
                   actions: [
                     IconButton(
                       tooltip: pending > 0
@@ -195,6 +199,39 @@ class _Greeting extends StatelessWidget {
       maxLines: 1,
       overflow: TextOverflow.ellipsis,
       style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
+    );
+  }
+}
+
+/// The month's balance once its headline has scrolled away.
+class _DockedBalance extends StatelessWidget {
+  const _DockedBalance({required this.data});
+
+  final StatisticsOverview? data;
+
+  @override
+  Widget build(BuildContext context) {
+    final summary = data?.summary;
+    return Row(
+      spacing: 8,
+      crossAxisAlignment: CrossAxisAlignment.baseline,
+      textBaseline: TextBaseline.alphabetic,
+      children: [
+        Text(
+          tr('Balance', '结余'),
+          style: TextStyle(
+            color: SkyPalette.of(context).muted,
+            fontSize: 13.5,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+        Flexible(
+          child: SkyAmount(
+            summary == null ? '—' : formatMoneyWithSymbol(summary.balanceMinor),
+            size: 23,
+          ),
+        ),
+      ],
     );
   }
 }

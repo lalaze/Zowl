@@ -52,7 +52,7 @@ extension _TransactionFormView on _TransactionFormScreenState {
                           24,
                           4,
                           24,
-                          72 *
+                          62 *
                               SkyLayout.scaleFor(
                                 MediaQuery.sizeOf(context).width,
                               ),
@@ -153,12 +153,12 @@ extension _TransactionFormView on _TransactionFormScreenState {
           }),
         ),
         if (!_editing && templates.isNotEmpty) ...[
-          const SizedBox(height: 14),
+          const SizedBox(height: 12),
           _recentTemplates(context, templates),
         ],
-        const SizedBox(height: 16),
+        const SizedBox(height: 12),
         _categories(context, availableCategories),
-        const SizedBox(height: 14),
+        const SizedBox(height: 10),
         _details(context),
         if (_editing)
           Padding(
@@ -358,7 +358,7 @@ extension _TransactionFormView on _TransactionFormScreenState {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Padding(
-          padding: const EdgeInsets.only(bottom: 10),
+          padding: const EdgeInsets.only(bottom: 6),
           child: Row(
             children: [
               Expanded(
@@ -402,7 +402,7 @@ extension _TransactionFormView on _TransactionFormScreenState {
             builder: (context, constraints) {
               final width = constraints.maxWidth / 4;
               return Wrap(
-                runSpacing: 8,
+                runSpacing: 2,
                 children: [
                   for (final category in quick)
                     SizedBox(
@@ -530,7 +530,7 @@ class _CategoryOption extends StatelessWidget {
         onTap: onTap,
         borderRadius: BorderRadius.circular(16),
         child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 4),
+          padding: const EdgeInsets.symmetric(vertical: 3),
           child: Column(
             children: [
               // The ring has its room in either state, so nothing shifts.
@@ -547,7 +547,7 @@ class _CategoryOption extends StatelessWidget {
                 child: ZeIconTile(
                   icon: visual.icon,
                   color: visual.color,
-                  size: 46,
+                  size: 44,
                 ),
               ),
               const SizedBox(height: 4),
@@ -585,7 +585,7 @@ class _MoreCategoriesOption extends StatelessWidget {
       onTap: onTap,
       borderRadius: BorderRadius.circular(16),
       child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 4),
+        padding: const EdgeInsets.symmetric(vertical: 3),
         child: Column(
           children: [
             const Padding(
@@ -593,7 +593,7 @@ class _MoreCategoriesOption extends StatelessWidget {
               child: ZeIconTile(
                 icon: Icons.more_horiz_rounded,
                 color: ZeHues.stone,
-                size: 46,
+                size: 44,
               ),
             ),
             const SizedBox(height: 4),

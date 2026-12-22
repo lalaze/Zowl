@@ -285,21 +285,26 @@ class _ReceiptCard extends ConsumerWidget {
                 ),
                 if (!needsFields) ...[
                   const SizedBox(height: 8),
-                  FilledButton(
-                    style: item.decision == 'import' && !duplicate
-                        ? FilledButton.styleFrom(
-                            minimumSize: const Size(0, 46),
-                            backgroundColor: t.primarySoft,
-                            foregroundColor: t.accentText,
-                          )
-                        : FilledButton.styleFrom(
-                            minimumSize: const Size(0, 46),
-                          ),
+                  FilledButton.icon(
+                    style: FilledButton.styleFrom(
+                      minimumSize: const Size(0, 46),
+                      backgroundColor: t.primarySoft,
+                      foregroundColor: t.accentText,
+                      side: item.decision == 'import' && !duplicate
+                          ? BorderSide(color: t.primary, width: 2)
+                          : null,
+                    ),
                     onPressed: () => onDecision(
                       item,
                       duplicate ? 'import_anyway' : 'import',
                     ),
-                    child: Text(
+                    icon: Icon(
+                      item.decision == 'import' && !duplicate
+                          ? Icons.check_circle_rounded
+                          : Icons.radio_button_unchecked_rounded,
+                      size: 19,
+                    ),
+                    label: Text(
                       duplicate
                           ? tr('Post anyway', '仍然入账')
                           : item.decision == 'import'

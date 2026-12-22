@@ -215,7 +215,7 @@ class _SkyBarPainter extends CustomPainter {
   static const _bleed = 600.0;
 
   /// The docked slope and hills, against the ones in the open landscape.
-  static const _slope = .62;
+  static const _slope = .5;
   static const _hills = .25;
 
   @override
@@ -252,6 +252,53 @@ class _SkyBarPainter extends CustomPainter {
       oldDelegate.palette != palette ||
       oldDelegate.layout != layout ||
       oldDelegate.dock != dock;
+}
+
+/// A [SkyBar] title that gives way to [docked] once the page has scrolled
+/// [after] far, when what it repeats is out of sight.
+class SkyTitleSwap extends StatelessWidget {
+  const SkyTitleSwap({
+    super.key,
+    required this.title,
+    required this.docked,
+    required this.after,
+  });
+
+  final Widget title;
+  final Widget docked;
+  final double after;
+
+  @override
+  Widget build(BuildContext context) {
+    final scroll = _SkyDock.of(context)?.scroll;
+    if (scroll == null) return title;
+    return ValueListenableBuilder(
+      valueListenable: scroll,
+      builder: (context, offset, _) => AnimatedSwitcher(
+        duration: MediaQuery.disableAnimationsOf(context)
+            ? Duration.zero
+            : const Duration(milliseconds: 200),
+        layoutBuilder: (current, previous) => Stack(
+          alignment: Alignment.centerLeft,
+          children: [...previous, ?current],
+        ),
+        transitionBuilder: (child, shown) => FadeTransition(
+          opacity: shown,
+          child: SlideTransition(
+            position: Tween(
+              begin: const Offset(0, .3),
+              end: Offset.zero,
+            ).animate(shown),
+            child: child,
+          ),
+        ),
+        child: KeyedSubtree(
+          key: ValueKey(offset > after),
+          child: offset > after ? docked : title,
+        ),
+      ),
+    );
+  }
 }
 
 /// Page title in a [SkyBar].

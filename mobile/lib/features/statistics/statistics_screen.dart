@@ -240,13 +240,14 @@ class _StatisticsScreenState extends ConsumerState<StatisticsScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (data.dailyTrend.isNotEmpty) _DayAxis(days: data.dailyTrend.length),
-        const SizedBox(height: 14),
+        if (data.dailyTrend.isNotEmpty)
+          _DayAxis(days: data.dailyTrend.length, inColumns: false),
+        const SizedBox(height: 6),
         _Highlight(
           message: _highlight(data, _currency),
           tipAt: _MonthHills.owlShare(data),
         ),
-        const SizedBox(height: 18),
+        const SizedBox(height: 14),
         Row(
           children: [
             Expanded(
@@ -272,7 +273,7 @@ class _StatisticsScreenState extends ConsumerState<StatisticsScreen> {
             ),
           ],
         ),
-        const SizedBox(height: 20),
+        const SizedBox(height: 14),
         ZeSegmented<int>(
           segments: [
             (0, tr('Category', '分类')),
@@ -588,22 +589,45 @@ class _SpendingSky extends StatelessWidget {
 }
 
 class _DayAxis extends StatelessWidget {
-  const _DayAxis({required this.days});
+  const _DayAxis({required this.days, required this.inColumns});
 
   final int days;
+
+  /// Whether each day is a column of equal width, or a point between the
+  /// first and last day at the edges.
+  final bool inColumns;
 
   @override
   Widget build(BuildContext context) {
     final style = Theme.of(context).textTheme.labelSmall;
     final ticks = {1, 8, 15, 22, days}.where((day) => day <= days).toList()
       ..sort();
-    return Row(
-      children: [
-        for (final (index, tick) in ticks.indexed) ...[
-          if (index > 0) Spacer(flex: math.max(1, tick - ticks[index - 1])),
-          Text('$tick', style: style),
+    double share(int day) => inColumns
+        ? (day - .5) / days
+        : days < 2
+        ? 0
+        : (day - 1) / (days - 1);
+    return LayoutBuilder(
+      builder: (context, constraints) => Stack(
+        children: [
+          // Gives the axis its height at any text size.
+          Text('$days', style: style?.copyWith(color: Colors.transparent)),
+          for (final tick in ticks)
+            Positioned(
+              left: tick == days
+                  ? null
+                  : tick == 1
+                  ? 0
+                  : constraints.maxWidth * share(tick),
+              right: tick == days ? 0 : null,
+              child: FractionalTranslation(
+                // Over its day, but never past the margins.
+                translation: Offset(tick == days || tick == 1 ? 0 : -.5, 0),
+                child: Text('$tick', style: style),
+              ),
+            ),
         ],
-      ],
+      ),
     );
   }
 }
@@ -732,7 +756,7 @@ class _DailyBars extends StatelessWidget {
           semanticLabel: tr('Daily spending', '每日支出'),
         ),
         const SizedBox(height: 8),
-        _DayAxis(days: daily.length),
+        _DayAxis(days: daily.length, inColumns: true),
       ],
     );
   }
@@ -764,7 +788,7 @@ String _peakSentence(PeakSpendingDay peak, String currency) {
   final total = formatMoneyWithSymbol(peak.netExpenseMinor, currency);
   final merchant = peak.topExpense?.merchantName?.trim();
   if (merchant == null || merchant.isEmpty) {
-    return tr('Biggest day: $day, $total.', '花得最多的一天：$day，共\u00a0$total。');
+    return tr('Biggest day: $day, $total.', '花得最多的一天：$day，$total。');
   }
   if (peak.expenseCount < 2) {
     return tr(

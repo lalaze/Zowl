@@ -17,7 +17,7 @@ class _MonthHills extends StatefulWidget {
   final String currency;
   final bool busy;
 
-  static const height = 260.0;
+  static const height = 250.0;
 
   /// Where the owl stands along the day axis, from 0 on day 1 to 1 on the
   /// last day: on today's total, or resting on the field before any spending.

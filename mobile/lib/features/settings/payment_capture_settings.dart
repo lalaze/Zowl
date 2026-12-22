@@ -393,7 +393,10 @@ class _PaymentCaptureSettingsScreenState
                           onChanged: _busy ? null : _setEnabled,
                         ),
                         SwitchListTile(
-                          secondary: const _SourceTile('alipay'),
+                          secondary: _SourceTile(
+                            'alipay',
+                            resting: !status.enabled,
+                          ),
                           title: Text(tr('Alipay', '支付宝')),
                           subtitle: Text(tr('Payment success pages', '支付成功页')),
                           value: status.alipayEnabled,
@@ -402,7 +405,10 @@ class _PaymentCaptureSettingsScreenState
                               : null,
                         ),
                         SwitchListTile(
-                          secondary: const _SourceTile('wechat'),
+                          secondary: _SourceTile(
+                            'wechat',
+                            resting: !status.enabled,
+                          ),
                           title: Text(tr('WeChat Pay', '微信支付')),
                           subtitle: Text(tr('Payment success pages', '支付成功页')),
                           value: status.wechatEnabled,
@@ -422,7 +428,10 @@ class _PaymentCaptureSettingsScreenState
                           ('xianyu', tr('Xianyu', '闲鱼'), status.xianyuEnabled),
                         ]) ...[
                           SwitchListTile(
-                            secondary: _SourceTile(platform),
+                            secondary: _SourceTile(
+                              platform,
+                              resting: !status.enabled,
+                            ),
                             title: Text(label),
                             subtitle: Text(
                               platform == 'taobao' || platform == 'xianyu'
@@ -452,7 +461,10 @@ class _PaymentCaptureSettingsScreenState
                           ),
                         ],
                         SwitchListTile(
-                          secondary: const _SourceTile('cmb'),
+                          secondary: _SourceTile(
+                            'cmb',
+                            resting: !status.enabled,
+                          ),
                           title: Text(tr('China Merchants Bank', '招商银行')),
                           subtitle: Text(
                             tr(
@@ -825,14 +837,20 @@ class _CaptureDiagnosticsPanel extends StatelessWidget {
 }
 
 class _SourceTile extends StatelessWidget {
-  const _SourceTile(this.platform);
+  const _SourceTile(this.platform, {required this.resting});
 
   final String platform;
+
+  /// The master switch is off, so nothing is read from it now.
+  final bool resting;
 
   @override
   Widget build(BuildContext context) {
     final visual = sourceVisual(platform);
-    return ZeIconTile(icon: visual.icon, color: visual.color, size: 40);
+    return Opacity(
+      opacity: resting ? .45 : 1,
+      child: ZeIconTile(icon: visual.icon, color: visual.color, size: 40),
+    );
   }
 }
 

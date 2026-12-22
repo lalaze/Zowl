@@ -133,27 +133,30 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
               layout: SkyLayout.login,
               title: const SkyTitle('Zowl', small: true),
               actions: [
-                InkWell(
-                  borderRadius: BorderRadius.circular(99),
-                  onTap: () => ref
-                      .read(languageProvider.notifier)
-                      .setLanguage(isZh ? AppLanguage.en : AppLanguage.zh),
-                  child: SkyPill(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 7,
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      spacing: 5,
-                      children: [
-                        Icon(
-                          Icons.translate_rounded,
-                          size: 15,
-                          color: palette.foreground,
-                        ),
-                        Text(isZh ? 'English' : '中文'),
-                      ],
+                Padding(
+                  padding: const EdgeInsets.only(right: 5),
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(99),
+                    onTap: () => ref
+                        .read(languageProvider.notifier)
+                        .setLanguage(isZh ? AppLanguage.en : AppLanguage.zh),
+                    child: SkyPill(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 7,
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        spacing: 5,
+                        children: [
+                          Icon(
+                            Icons.translate_rounded,
+                            size: 15,
+                            color: palette.foreground,
+                          ),
+                          Text(isZh ? 'English' : '中文'),
+                        ],
+                      ),
                     ),
                   ),
                 ),

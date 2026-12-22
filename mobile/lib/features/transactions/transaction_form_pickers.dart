@@ -119,7 +119,7 @@ extension _TransactionFormPickers on _TransactionFormScreenState {
         children: [
           if (!_editing)
             Padding(
-              padding: const EdgeInsets.only(bottom: 8),
+              padding: const EdgeInsets.only(bottom: 4),
               child: MergeSemantics(
                 child: InkWell(
                   onTap: _saving
