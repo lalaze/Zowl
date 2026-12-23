@@ -190,6 +190,7 @@ class TransactionItem {
     this.description,
     this.categoryId,
     this.categoryName,
+    this.categoryIcon,
     this.categoryColor,
     this.paymentMethod,
     this.platformTransactionId,
@@ -206,6 +207,7 @@ class TransactionItem {
   final String? description;
   final String? categoryId;
   final String? categoryName;
+  final String? categoryIcon;
   final String? categoryColor;
   final String transactionTime;
   final String source;

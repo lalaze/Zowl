@@ -265,7 +265,7 @@ CategoryVisual visualForTransaction(
 ) {
   final category = item.categoryId == null ? null : lookup[item.categoryId];
   return categoryVisual(
-    icon: category?.icon,
+    icon: item.categoryIcon ?? category?.icon,
     color: item.categoryColor ?? category?.color,
     name: item.categoryName ?? category?.name,
     type: item.type,

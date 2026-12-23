@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
@@ -98,6 +99,39 @@ void main() {
       findsOneWidget,
     );
     expect(find.text('Add transaction'), findsOneWidget);
+  });
+
+  testWidgets('recent rows show the icon the server sends with the category', (
+    tester,
+  ) async {
+    final harness = await MobileTestHarness.create();
+    // The overview names a row's category without its id, so the icon cannot
+    // come from the category list.
+    final overview =
+        jsonDecode(jsonEncode(testStatistics)) as Map<String, dynamic>;
+    overview['recentTransactions'] = [
+      {
+        'id': 'transaction-groceries',
+        'type': 'expense',
+        'amountMinor': 1200,
+        'currency': 'CNY',
+        'merchantName': 'Corner market',
+        'categoryName': '买菜',
+        'categoryIcon': 'shopping-basket',
+        'categoryColor': '#84cc16',
+        'transactionTime': '2026-07-18T04:30:00.000Z',
+        'source': 'manual',
+      },
+    ];
+    harness.repository.statisticsHandler = (_, _) async =>
+        StatisticsOverview.fromJson(overview);
+
+    await tester.pumpWidget(harness.screen(const HomeScreen()));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.text('Corner market'), 200);
+
+    expect(find.byIcon(Icons.shopping_basket_rounded), findsOneWidget);
+    expect(find.byIcon(Icons.sell_rounded), findsNothing);
   });
 
   testWidgets('home retries a visible statistics failure', (tester) async {
