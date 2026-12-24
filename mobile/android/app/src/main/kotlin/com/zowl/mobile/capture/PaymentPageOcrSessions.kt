@@ -15,6 +15,7 @@ import java.time.ZoneId
  */
 class PaymentPageOcrSessions(private val now: () -> Long) {
     private class Window(var firstSeen: Long) {
+        var inFlight: Attempt? = null
         var attempts = 0
         var lastAttempt: Long? = null
         var wechatLite = false
@@ -24,6 +25,47 @@ class PaymentPageOcrSessions(private val now: () -> Long) {
     }
 
     private val windows = LinkedHashMap<Int, Window>()
+
+    class Attempt(val windowId: Int, val startedAt: Long, val alongside: Boolean = false)
+    private var activeWindow: Int? = null
+
+    fun readingActiveWindow() = windows[activeWindow]?.inFlight != null
+
+    /**
+     * [alongside] reads may overlap each other on different windows. All other reads finish one at
+     * a time: a cashier's success frame must settle before the result page may confirm its amount.
+     */
+    fun start(windowId: Int, wechatLite: Boolean = false, alongside: Boolean = false,
+        wait: (Long) -> Unit = {}): Attempt? {
+        val startedAt = now()
+        for ((id, other) in windows) {
+            val running = other.inFlight ?: continue
+            if (id == windowId || (alongside && running.alongside)) continue
+            if (startedAt - running.startedAt < ATTEMPT_TIMEOUT) return null
+            other.inFlight = null
+        }
+        val window = window(windowId)
+        val running = window.inFlight
+        // Refused, it must not take the rereads from the window now being read: this one may be hung.
+        if (running != null && startedAt - running.startedAt < ATTEMPT_TIMEOUT) return null
+        activeWindow = windowId
+        val delay = delayBeforeAttempt(windowId)
+        if (delay > 0) {
+            wait(delay)
+            return null
+        }
+        began(windowId, wechatLite)
+        return Attempt(windowId, startedAt, alongside).also { window.inFlight = it }
+    }
+
+    fun current(attempt: Attempt) = windows[attempt.windowId]?.inFlight === attempt
+
+    /** An overlapped read can still deliver its result, but only the active window schedules the next. */
+    fun finish(attempt: Attempt): Boolean {
+        if (!current(attempt)) return false
+        windows[attempt.windowId]?.inFlight = null
+        return activeWindow == attempt.windowId && shouldChain(attempt.windowId)
+    }
 
     private fun window(id: Int): Window {
         windows[id]?.let { return it }
@@ -89,12 +131,16 @@ class PaymentPageOcrSessions(private val now: () -> Long) {
 
     fun isCaptured(windowId: Int): Boolean = windows[windowId]?.consumedAmountMinor != null
 
-    fun clear() = windows.clear()
+    fun clear() {
+        activeWindow = null
+        windows.clear()
+    }
 
     companion object {
         // Just above the system's minimum gap between accessibility screenshots, so a result
         // page is read within a fraction of a second instead of making the user wait on it.
         const val FAST_INTERVAL = 400L
+        private const val ATTEMPT_TIMEOUT = 5_000L
         // A returning WeChat lite window can disappear less than 400 ms after its first frame.
         private const val LITE_FIRST_RETRY = 350L
         const val SLOW_INTERVAL = 2_000L

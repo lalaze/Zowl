@@ -8,40 +8,229 @@ class PaymentPageOcrTest {
         var now = 0L
         val flow = WechatPaymentFlow { now }
         flow.onScreen(10, "com.tencent.mm.plugin.remittance.ui.RemittanceUI")
-        flow.parse(10, "转账\n￥12")
+        flow.read(10).parse("转账\n￥12")
         flow.onScreen(12, paymentCode)
         val result = "支付成功\n待甲确认收款\n图标12.00\n完成"
-        assertNull(flow.parse(12, result).amount)
+        assertNull(flow.read(12).parse(result).amount)
         flow.onProtected(12)
-        assertNull(flow.parse(12, "转账\n支付成功\n￥12.00\n图标12.00").amount)
-        assertNull(flow.parse(12, result.replace("12.00", "13.00")).amount)
-        assertNull(flow.parse(12, "$result\n图标1.00").amount)
-        assertNull(flow.parse(12, result.replace("支付成功", "支付失败")).amount)
-        assertNull(flow.parse(12, "$result\n交易详情").amount)
-        assertNull(flow.parse(13, result).amount)
-        val fields = flow.parse(12, result)
+        assertNull(flow.read(12).parse("转账\n支付成功\n￥12.00\n图标12.00").amount)
+        assertNull(flow.read(12).parse(result.replace("12.00", "13.00")).amount)
+        assertNull(flow.read(12).parse("$result\n图标1.00").amount)
+        assertNull(flow.read(12).parse(result.replace("支付成功", "支付失败")).amount)
+        assertNull(flow.read(12).parse("$result\n交易详情").amount)
+        assertNull(flow.read(13).parse(result).amount)
+        val fields = flow.read(12).parse(result)
         assertEquals("12.00", fields.amount)
         assertEquals("甲", fields.merchant)
         assertNull(fields.warning)
+        val delayed = flow.read(12)
         now += 6_000
-        assertNull(flow.parse(12, result).amount)
+        assertNull(delayed.parse(result).amount)
     }
 
     @Test fun editedOrUnrelatedTransferCannotSupplyAnEarlierAmount() {
         val flow = WechatPaymentFlow { 0L }
         flow.onScreen(10, "com.tencent.mm.plugin.remittance.ui.RemittanceUI")
-        flow.parse(10, "转账\n￥12")
-        flow.parse(10, "转账\n￥13")
+        flow.read(10).parse("转账\n￥12")
+        flow.read(10).parse("转账\n￥13")
         flow.onScreen(12, paymentCode)
         flow.onProtected(12)
-        assertNull(flow.parse(12, "支付成功\n图标12.00").amount)
+        assertNull(flow.read(12).parse("支付成功\n图标12.00").amount)
+        val delayed = flow.read(12)
         flow.onScreen(14, launcher)
-        assertNull(flow.parse(12, "支付成功\n图标13.00").amount)
+        assertNull(delayed.parse("支付成功\n图标13.00").amount)
     }
 
     private fun candidate(text: String, windowId: Int = 7, generation: Int = 0, boot: Int = 3) =
         PaymentPageOcrFacts.candidate(PaymentOcrText.parse(text), text, "wechat", "com.tencent.mm",
             "install-1", boot, windowId, generation, 1_800_000_000_000)
+
+    private val collectionPage = "甲发起的群收款\n每份金额￥7.00\n已支付￥7.00\n1人已支付\n乙\n已支付￥7.00"
+
+    @Test fun activeCollectionOriginIsReadableBeforeItsWindowState() {
+        var now = 0L
+        val flow = WechatPaymentFlow { now }
+        val sessions = PaymentPageOcrSessions { now }
+        flow.onScreen(10, liteResult)
+        assertFalse(flow.isCollectionReturn(10))
+        val beforePassword = flow.read(10)
+        now += 3_000
+        flow.onScreen(12, paymentCode)
+        assertFalse(flow.isCollectionReturn(10))
+        flow.onProtected(12)
+        now += 420
+        sessions.start(12, alongside = true) // The closing password window never answers.
+        now += 30
+        assertFalse(flow.isCollectionReturn(13))
+        assertFalse(flow.isCollectionReturn(12))
+        assertTrue(flow.isCollectionReturn(10))
+        assertNotNull(sessions.start(10, wechatLite = true, alongside = true))
+        val read = flow.read(10)
+        assertNull(beforePassword.parse(collectionPage).amount)
+        now += 100
+        flow.onScreen(12, paymentCode) // The closing window reports once more.
+        assertTrue(flow.isCollectionReturn(10))
+        now += 170
+        flow.onScreen(10, liteResult)
+        now += 390
+        flow.onScreen(13, launcher)
+        val fields = read.parse(collectionPage)
+        val generation = sessions.onSuccessPage(10, PaymentPageOcrFacts.amountMinor(fields)!!)!!
+        val payment = PaymentPageOcrFacts.candidate(fields, collectionPage, "wechat", "com.tencent.mm",
+            "install-1", 3, 10, generation, now)
+        assertEquals(700L, payment?.amountMinor)
+        assertNull(sessions.onSuccessPage(10, 700L))
+    }
+
+    @Test fun collectionReadCanFinishAfterTheLauncherReplacesTheReturnPage() {
+        val flow = WechatPaymentFlow { 0L }
+        flow.onScreen(10, liteResult)
+        flow.onScreen(12, paymentCode)
+        flow.onProtected(12)
+        flow.onScreen(10, liteResult)
+        val read = flow.read(10)
+        flow.onScreen(13, launcher)
+        val fields = read.parse(collectionPage)
+        assertEquals("7.00", fields.amount)
+        assertNull(fields.warning)
+    }
+
+    @Test fun aCancelledCollectionDoesNotUseAnotherMembersPaidLine() {
+        var now = 0L
+        val flow = WechatPaymentFlow { now }
+        flow.onScreen(10, liteResult)
+        flow.onScreen(12, paymentCode)
+        flow.onProtected(12)
+        assertTrue(flow.isCollectionReturn(10))
+        val cancelled = collectionPage.replaceFirst("已支付￥7.00", "待支付￥7.00")
+        assertNull(flow.read(10).parse(cancelled).amount)
+        assertEquals("heading=true memberCounts=true ownPaid=false share=true",
+            PaymentOcrText.collectionShape(cancelled))
+        assertEquals("heading=true memberCounts=true ownPaid=true share=true",
+            PaymentOcrText.collectionShape(collectionPage.replaceFirst("7.00", "8.00")))
+        now += 5_001
+        assertFalse(flow.isCollectionReturn(10))
+    }
+
+    @Test fun collectionAndWalletCanOnlyClaimOnePaymentInEitherOrder() {
+        for (cardFirst in listOf(true, false)) {
+            val flow = WechatPaymentFlow { 0L }
+            flow.onScreen(10, liteResult)
+            flow.onScreen(12, paymentCode)
+            flow.onProtected(12)
+            val wallet = flow.read(12)
+            val card = flow.read(10)
+            flow.onScreen(13, launcher)
+            flow.onScreen(20, liteResult)
+            flow.onScreen(22, paymentCode)
+            flow.onProtected(22)
+            assertTrue((if (cardFirst) card else wallet).claim())
+            assertFalse((if (cardFirst) wallet else card).claim())
+            assertTrue(flow.isCollectionReturn(20))
+            val next = flow.read(20)
+            flow.onCaptured() // The node parser recorded this payment first.
+            assertFalse(next.claim())
+        }
+    }
+
+    @Test fun hungWindowDoesNotBlockTheReturnOrTakeOverItsRereads() {
+        var now = 0L
+        val sessions = PaymentPageOcrSessions { now }
+        val password = sessions.start(12, alongside = true)!!
+        now += 30
+        val first = sessions.start(10, alongside = true)
+        assertNotNull(first)
+        now += 4_970
+        assertFalse(sessions.finish(password))
+        assertNull(sessions.start(10, alongside = true))
+        now += 30
+        assertNotNull(sessions.start(10, alongside = true))
+        assertFalse(sessions.current(first!!))
+    }
+
+    @Test fun aHungWindowShowingAgainDoesNotEndTheRereadsOfTheReturn() {
+        var now = 0L
+        val sessions = PaymentPageOcrSessions { now }
+        sessions.start(12, alongside = true)
+        now += 30
+        val first = sessions.start(10, alongside = true)!!
+        now += 70
+        assertNull(sessions.start(12, alongside = true))
+        now += 50
+        assertTrue(sessions.finish(first))
+        // Nothing of the returned page is being read now, so a missed look may be retried.
+        assertFalse(sessions.readingActiveWindow())
+    }
+
+    @Test fun anotherWindowCanStartWithoutLosingTheFirstSuccess() {
+        val sessions = PaymentPageOcrSessions { 0L }
+        val first = sessions.start(10, alongside = true)!!
+        val second = sessions.start(12, alongside = true)
+        assertNotNull(second)
+        assertTrue(sessions.current(first))
+        assertTrue(sessions.finish(second!!))
+        assertFalse(sessions.finish(first))
+    }
+
+    @Test fun onlyLatestWindowKeepsItsScheduledWaitWhenAnOlderReadFinishes() {
+        var now = 0L
+        val sessions = PaymentPageOcrSessions { now }
+        val first = sessions.start(10, alongside = true)!!
+        assertTrue(sessions.finish(first))
+        val other = sessions.start(12, alongside = true)!!
+        now += 100
+        var wait = 0L
+        assertNull(sessions.start(10, alongside = true) { wait = it })
+        assertEquals(300L, wait)
+        assertFalse(sessions.finish(other))
+    }
+
+    @Test fun cancelInvalidatesAllReadsEvenIfTheSameWindowIsReadAgain() {
+        val sessions = PaymentPageOcrSessions { 0L }
+        val first = sessions.start(10, alongside = true)!!
+        val second = sessions.start(12, alongside = true)!!
+        sessions.clear()
+        val next = sessions.start(10, alongside = true)!!
+        assertFalse(sessions.current(first))
+        assertFalse(sessions.current(second))
+        assertFalse(sessions.finish(first))
+        assertTrue(sessions.current(next))
+    }
+
+    @Test fun aShoppingCashiersSuccessFrameSettlesBeforeTheResultPageIsRead() {
+        var now = 0L
+        val sessions = PaymentPageOcrSessions { now }
+        val cashier = sessions.start(41)!!
+        now += 100
+        assertNull(sessions.start(42))
+        assertNull(sessions.start(43, alongside = true))
+        // The cashier keeps the turn, so its end still schedules the next look.
+        assertTrue(sessions.finish(cashier))
+        val result = sessions.start(42)!!
+        now += 5_000
+        // One that never answers gives way, and its late answer no longer counts.
+        assertNotNull(sessions.start(44))
+        assertFalse(sessions.current(result))
+    }
+
+    @Test fun aCapturedPaymentEndsItsFlow() {
+        val card = WechatPaymentFlow { 0L }
+        card.onScreen(10, liteResult)
+        card.onScreen(12, paymentCode)
+        card.onProtected(12)
+        assertTrue(card.read(10).claim())
+        assertFalse(card.isCollectionReturn(10))
+
+        val transfer = WechatPaymentFlow { 0L }
+        transfer.onScreen(10, "com.tencent.mm.plugin.remittance.ui.RemittanceUI")
+        transfer.read(10).parse("转账\n￥12")
+        transfer.onScreen(12, paymentCode)
+        transfer.onProtected(12)
+        val result = "支付成功\n待甲确认收款\n图标12.00\n完成"
+        assertEquals("12.00", transfer.read(12).parse(result).amount)
+        assertTrue(transfer.read(12).claim())
+        assertNull(transfer.read(12).parse(result).amount)
+    }
 
     @Test fun onlyARecentReturnToTheSameLiteWindowCanConfirmAChatCollection() {
         var now = 0L
@@ -49,17 +238,17 @@ class PaymentPageOcrTest {
         windows.onScreen(10, liteResult)
         now += 3_000
         windows.onScreen(12, paymentCode)
-        windows.onProtected(12)
         assertFalse(windows.isCollectionReturn(10))
+        windows.onProtected(12)
         now += 500
         windows.onScreen(10, liteResult)
         val page = "甲发起的群收款\n每份金额￥12.00\n已支付￥12.00\n1人已支付\n乙\n待支付￥12.00"
-        assertEquals("12.00", windows.parse(10, page).amount)
+        assertEquals("12.00", windows.read(10).parse(page).amount)
         assertTrue(windows.isCollectionReturn(10))
         assertFalse(windows.isCollectionReturn(12))
         now += 6_000
         assertFalse(windows.isCollectionReturn(10))
-        assertNull(windows.parse(10, page).amount)
+        assertNull(windows.read(10).parse(page).amount)
     }
 
     @Test fun anotherWindowAnUnprotectedPageOrAPriorCaptureCannotConfirmACollection() {

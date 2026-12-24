@@ -76,29 +76,37 @@ object PaymentOcrText {
     private val myPayment = Regex("^已支付[¥￥Yy]?([0-9]+[.][0-9]{2})$")
     private val share = Regex("每份金额[：:]?[¥￥Yy]?([0-9]+[.][0-9]{2})(?![0-9.])")
 
-    private fun collectionAmount(lines: List<String>): String? {
-        val compact = lines.map { line -> line.filterNot(Char::isWhitespace) }
-        val counts = compact.indexOfFirst(memberCount::containsMatchIn)
-        if (counts < 1) return null
-        val summary = compact.take(counts)
-        val heading = summary.indexOfFirst { it.endsWith("发起的群收款") }
-        val paid = summary.indices.singleOrNull { summary[it].startsWith("已支付") } ?: return null
-        if (heading < 0 || paid <= heading || paid < counts - 2) return null
-        val header = summary.joinToString("")
-        if (excluded.containsMatchIn(header) || "已取消" in header || "未支付" in header) return null
-        val line = summary.drop(paid).joinToString("")
-        val amount = myPayment.matchEntire(line)?.groupValues?.get(1) ?: return null
-        val perPerson = share.find(header)?.groupValues?.get(1)
-        if (perPerson != null && amount != perPerson) return null
-        return singleAmount(amount)
+    private class CollectionSummary(lines: List<String>) {
+        private val compact = lines.map { line -> line.filterNot(Char::isWhitespace) }
+        private val counts = compact.indexOfFirst(memberCount::containsMatchIn)
+        private val summary = if (counts < 0) compact else compact.take(counts)
+        private val heading = summary.indexOfFirst { it.endsWith("发起的群收款") }
+        private val paid = summary.indices.singleOrNull { summary[it].startsWith("已支付") }
+        private val header = summary.joinToString("")
+        private val perPerson = share.find(header)?.groupValues?.get(1)
+        private val ownAmount = if (paid != null && counts > 0 && paid >= counts - 2) {
+            myPayment.matchEntire(summary.drop(paid).joinToString(""))?.groupValues?.get(1)
+        } else null
+
+        fun amount(): String? {
+            if (heading < 0 || paid == null || paid <= heading || ownAmount == null) return null
+            if (excluded.containsMatchIn(header) || "已取消" in header || "未支付" in header) return null
+            if (perPerson != null && ownAmount != perPerson) return null
+            return singleAmount(ownAmount)
+        }
+
+        fun shape() = "heading=${heading >= 0} memberCounts=${counts >= 0}" +
+            " ownPaid=${ownAmount != null} share=${perPerson != null}"
     }
+
+    fun collectionShape(text: String) = CollectionSummary(lines(text)).shape()
 
     fun parse(text: String, collectionReturn: Boolean = false): Fields {
         if (text.isBlank()) return Fields(null, null, "empty_text")
         if (text.length > 12_000) return Fields(null, null, "too_much_text")
         val lines = lines(text)
         if (collectionReturn) {
-            collectionAmount(lines)?.let { return Fields(it, null, null, lines = lines.size, amounts = 1) }
+            CollectionSummary(lines).amount()?.let { return Fields(it, null, null, lines = lines.size, amounts = 1) }
         }
         if (lines.none(::isSuccessLine)) return Fields(null, null, "unsupported_page", "no_success_marker", lines.size)
         if (excluded.containsMatchIn(text)) return Fields(null, null, "unsupported_page", "excluded_content", lines.size)

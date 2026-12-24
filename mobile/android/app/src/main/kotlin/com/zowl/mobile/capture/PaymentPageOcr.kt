@@ -26,16 +26,11 @@ object PaymentPageOcr {
             ShoppingCashierFlow(PaymentPageParser.confirmWindow(platform), SystemClock::elapsedRealtime)
         }
     private var cashierAmountReported: Int? = null
-    private var inFlight = false
-    private var attemptSeq = 0
-    private var attemptStartedAt = 0L
     private var missedRechecks = 0
     private var lastReject: Pair<Int, PaymentNotificationRejectionReason>? = null
     private var pending: Runnable? = null
     private var recognizer: TextRecognizer? = null
 
-    /** A system callback that never arrives must not stop all later reads. */
-    private const val ATTEMPT_TIMEOUT = 5_000L
     /** Bridges page transitions and system dialogs (e.g. a fingerprint prompt) during a payment. */
     private const val MAX_MISSED_RECHECKS = 8
 
@@ -44,7 +39,7 @@ object PaymentPageOcr {
      * briefly on top). Keep the chain alive for a short while instead of waiting for an event.
      */
     fun onRecheckMissed(recheck: () -> Unit) {
-        if (inFlight || missedRechecks++ >= MAX_MISSED_RECHECKS) return
+        if (sessions.readingActiveWindow() || missedRechecks++ >= MAX_MISSED_RECHECKS) return
         schedule(PaymentPageOcrSessions.FAST_INTERVAL, recheck)
     }
 
@@ -67,10 +62,8 @@ object PaymentPageOcr {
     ) {
         if (Build.VERSION.SDK_INT < 34) return
         missedRechecks = 0
-        val startedAt = SystemClock.elapsedRealtime()
-        if (inFlight && startedAt - attemptStartedAt < ATTEMPT_TIMEOUT) return
-        val wait = sessions.delayBeforeAttempt(windowId)
-        if (wait > 0) return schedule(wait, recheck)
+        val attempt = sessions.start(windowId, wechatLite, alongside = platform == "wechat") { schedule(it, recheck) } ?: return
+        val wechatRead = wechatPayment?.read(windowId)
         val diagnostics = CaptureDiagnosticsStore(service)
         // Reads repeat several times a second; count a reason once per window state, not per read.
         fun reject(reason: PaymentNotificationRejectionReason) {
@@ -80,17 +73,11 @@ object PaymentPageOcr {
             diagnostics.record(PaymentNotificationEvaluation.Rejected(platform,
                 PaymentPageOcrFacts.parserId(platform), PaymentPageOcrFacts.PARSER_VERSION, reason))
         }
-        val token = ++attemptSeq
-        fun current() = inFlight && token == attemptSeq
+        fun current() = sessions.current(attempt)
         fun finish() {
-            if (!current()) return
-            inFlight = false
             // Pace from the start of the last attempt, so recognition time is not added on top.
-            if (sessions.shouldChain(windowId)) schedule(sessions.delayBeforeAttempt(windowId).coerceAtLeast(30), recheck)
+            if (sessions.finish(attempt)) schedule(sessions.delayBeforeAttempt(windowId).coerceAtLeast(30), recheck)
         }
-        inFlight = true
-        attemptStartedAt = startedAt
-        sessions.began(windowId, wechatLite)
         try {
             service.takeScreenshotOfWindow(windowId, service.mainExecutor,
                 object : AccessibilityService.TakeScreenshotCallback {
@@ -148,8 +135,11 @@ object PaymentPageOcr {
                                 if (paid != null) deliver(paid) else sessions.onOtherPage(windowId)
                                 return@recognize finish()
                             }
-                            val fields = wechatPayment?.parse(windowId, text) ?: PaymentOcrText.parse(text)
+                            val fields = wechatRead?.parse(text) ?: PaymentOcrText.parse(text)
                             val amount = PaymentPageOcrFacts.amountMinor(fields)
+                            if (wechatRead?.collectionReturn == true && amount == null) {
+                                CaptureTrace.d { "collection-return ${PaymentOcrText.collectionShape(text)}" }
+                            }
                             when {
                                 fields.warning == null && amount != null -> {
                                     val generation = sessions.onSuccessPage(windowId, amount)
@@ -157,7 +147,7 @@ object PaymentPageOcr {
                                         PaymentPageOcrFacts.candidate(fields, text, platform, sourcePackage, installationId,
                                             bootCount(service), windowId, it, System.currentTimeMillis())
                                     }
-                                    if (payment != null) {
+                                    if (payment != null && wechatRead?.claim() != false) {
                                         lastReject = null
                                         deliver(payment)
                                     }
@@ -182,12 +172,14 @@ object PaymentPageOcr {
                             }
                             finish()
                         }, onError = {
+                            if (!current()) return@recognize
                             reject(PaymentNotificationRejectionReason.PAGE_READ_ERROR)
                             finish()
                         })
                     }
 
                     override fun onFailure(errorCode: Int) {
+                        if (!current()) return
                         CaptureTrace.d { "screenshot $platform window=$windowId role=$role failed code=$errorCode" }
                         // A protected window (password entry) is by definition not the success page.
                         if (errorCode == AccessibilityService.ERROR_TAKE_SCREENSHOT_SECURE_WINDOW) {
@@ -432,8 +424,6 @@ object PaymentPageOcr {
     fun cancel() {
         pending?.let(handler::removeCallbacks)
         pending = null
-        inFlight = false
-        attemptSeq++
         missedRechecks = 0
         lastReject = null
         cashierAmountReported = null

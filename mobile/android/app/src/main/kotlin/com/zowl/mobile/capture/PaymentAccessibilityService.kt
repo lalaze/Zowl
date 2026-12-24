@@ -111,7 +111,8 @@ class PaymentAccessibilityService : AccessibilityService() {
         // and do not let a stream of events keep pushing the look back. Other pages keep the
         // settle debounce the node parser relies on.
         val fast = Build.VERSION.SDK_INT >= 34 &&
-            ocrRole(platform, event.windowId) != null
+            (ocrRole(platform, event.windowId) != null ||
+                platform == "wechat" && wechatPayment.isCollectionReturn(event.windowId))
         if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
             LookDelay.earlyRead(platform)?.let { delay ->
                 handler.postDelayed({ look(sourcePackage, eventPackage, platform, owner, rereads = false) }, delay)
@@ -268,7 +269,8 @@ class PaymentAccessibilityService : AccessibilityService() {
             if (platform == "wechat" && windowClass == null && !wechatLite.isPaymentWindow(windowId)) {
                 wechatLite.onUnidentified(windowId)
             }
-            val role = ocrRole(platform, windowId)
+            val collectionReturn = platform == "wechat" && wechatPayment.isCollectionReturn(windowId)
+            val role = if (collectionReturn) PaymentPageOcrGate.Role.PAYMENT else ocrRole(platform, windowId)
             val allowed = role != null
             if (reportedOcrWindows.add(windowId)) {
                 while (reportedOcrWindows.size > 32) reportedOcrWindows.remove(reportedOcrWindows.first())
@@ -286,7 +288,7 @@ class PaymentAccessibilityService : AccessibilityService() {
             // Nothing is on screen to read while the display is off.
             if (!getSystemService(PowerManager::class.java).isInteractive) return Look.DONE
             PaymentPageOcr.onEmptyPage(this, windowId, source, platform, preferences.installationId, role,
-                wechatLite = platform == "wechat" && wechatLite.isPaymentWindow(windowId),
+                wechatLite = collectionReturn || (platform == "wechat" && wechatLite.isPaymentWindow(windowId)),
                 wechatPayment = wechatPayment.takeIf { platform == "wechat" },
                 recheck = { recheckOcr(source, eventPackage, platform, owner) },
                 deliver = { payment -> deliverOcr(platform, owner, payment) },
@@ -402,7 +404,7 @@ class PaymentAccessibilityService : AccessibilityService() {
             }
             if (platform == "wechat") {
                 paymentCode.onCaptured()
-                wechatPayment.clear()
+                wechatPayment.onCaptured()
             }
             // The cashier's own result page was the evidence; its closing must not record it again.
             if (platform == "alipay") {
@@ -598,10 +600,7 @@ class PaymentAccessibilityService : AccessibilityService() {
         synchronized(CaptureAccountLock.monitor) {
             val preferences = CapturePreferences(this)
             if (!eligible(preferences, platform) || preferences.queueOwnerUserId != owner) return
-            if (platform == "wechat") {
-                paymentCode.onCaptured()
-                wechatPayment.clear()
-            }
+            if (platform == "wechat") paymentCode.onCaptured()
             syncOrderContext(preferences)
             val settled = settleOrderPaidElsewhere(platform, captured)
             // The screens the payment was made from go with it, once, when the user allows it.

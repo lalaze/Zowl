@@ -2,8 +2,10 @@ package com.zowl.mobile.capture
 
 /** Short-lived evidence for two WeChat results that cannot be read from a single frame. */
 class WechatPaymentFlow(private val now: () -> Long) {
+    private class Collection { var captured = false }
+
     private var origin: Int? = null
-    private var collection = false
+    private var collection: Collection? = null
     private var wallet: Int? = null
     private var protectedAt: Long? = null
     private var transferAmount: String? = null
@@ -18,7 +20,7 @@ class WechatPaymentFlow(private val now: () -> Long) {
                 wallet = windowId
                 return
             }
-            if (collection && windowId == source && className == LITE) {
+            if (collection != null && windowId == source && className == LITE) {
                 wallet = null
                 return
             }
@@ -26,7 +28,7 @@ class WechatPaymentFlow(private val now: () -> Long) {
         clear()
         if (windowId >= 0 && (className == LITE || className == REMITTANCE)) {
             origin = windowId
-            collection = className == LITE
+            if (className == LITE) collection = Collection()
             startedAt = now()
         }
     }
@@ -35,9 +37,14 @@ class WechatPaymentFlow(private val now: () -> Long) {
         if (wallet == windowId) protectedAt = now()
     }
 
+    fun onCaptured() {
+        collection?.captured = true
+        clear()
+    }
+
     fun clear() {
         origin = null
-        collection = false
+        collection = null
         wallet = null
         protectedAt = null
         transferAmount = null
@@ -48,15 +55,43 @@ class WechatPaymentFlow(private val now: () -> Long) {
         return now() - at <= RESULT_TIMEOUT && now() - startedAt <= FLOW_TIMEOUT
     }
 
-    fun isCollectionReturn(windowId: Int) =
-        collection && origin == windowId && wallet == null && recentCheck()
+    /**
+     * Whether the active window [windowId] is the collection card, back after its protected check.
+     * It is in front before WeChat announces its Activity again, so [wallet] may still be set; the
+     * closing check can also report once more, so this only looks and changes nothing.
+     */
+    fun isCollectionReturn(windowId: Int) = collection != null && origin == windowId && recentCheck()
 
-    fun parse(windowId: Int, text: String): PaymentOcrText.Fields {
-        if (!collection && origin == windowId && wallet == null) {
+    fun read(windowId: Int) = Read(windowId)
+
+    /** The wallet and its returning card can both finish after another screen clears the flow. */
+    inner class Read(private val windowId: Int) {
+        private val card = collection?.takeIf { windowId == origin || windowId == wallet }
+        val collectionReturn = isCollectionReturn(windowId)
+
+        fun parse(text: String): PaymentOcrText.Fields =
+            if (collectionReturn) PaymentOcrText.parse(text, collectionReturn = true)
+            else parsePayment(windowId, text)
+
+        /** Consume only this payment. A later one may already be in progress. */
+        fun claim(): Boolean {
+            if (card != null) {
+                if (card.captured) return false
+                card.captured = true
+                if (card === collection) clear()
+            } else if (windowId == origin || windowId == wallet) {
+                clear()
+            }
+            return true
+        }
+    }
+
+    private fun parsePayment(windowId: Int, text: String): PaymentOcrText.Fields {
+        if (collection == null && origin == windowId && wallet == null) {
             transferAmount = PaymentOcrText.singleAmount(text)
             startedAt = now()
         }
-        val fields = PaymentOcrText.parse(text, collectionReturn = isCollectionReturn(windowId))
+        val fields = PaymentOcrText.parse(text)
         val amount = transferAmount ?: return fields
         if (wallet != windowId || !recentCheck() || fields.warning != "missing_amount") return fields
         // A decimal without a legible currency symbol is usable only when it agrees with the input.
