@@ -71,6 +71,51 @@ object PaymentOcrText {
             ?.takeIf { it.toBigDecimal() > BigDecimal.ZERO && it.toBigDecimal() <= BigDecimal("99999999.99") }
     }
 
+    private class AmountLine(val before: String, val amount: String, val after: String)
+
+    /** The line around the page's only two-decimal number; null when it shows none or several. */
+    private fun amountLine(text: String): AmountLine? {
+        if (text.length > 12_000) return null
+        val lines = lines(text)
+        val (line, match) = lines.flatMap { line -> decimal.findAll(line).map { line to it } }.singleOrNull() ?: return null
+        fun beside(part: String) = part.filterNot(Char::isWhitespace)
+        return AmountLine(beside(line.substring(0, match.range.first)), match.value, beside(line.substring(match.range.last + 1)))
+    }
+
+    // One character that names a discount, refund or balance rather than standing in for the sign.
+    private const val AMOUNT_LABELS = "减省惠券折返退赠送领奖余共满抵优原立补免扣充赚"
+    private const val NEVER_A_SIGN = ".,:+-−–—．，：＋－()（）[]【】"
+    private const val STRAY_MARKS = ".,'·•。，"
+
+    private fun otherCurrency(char: Char) = char.category == CharCategory.CURRENCY_SYMBOL && char !in "¥￥"
+
+    /**
+     * The page's only two-decimal number when OCR read the yen sign beside it as something else:
+     * at most two characters before it, no more than one a letter or CJK character, and at most one
+     * stray mark after it. Weaker than [singleAmount], so callers must have a success page and ask twice.
+     */
+    fun amountWithMisreadSign(text: String): String? {
+        val line = amountLine(text) ?: return null
+        val sign = line.before.length <= 2 && line.before.count(Char::isLetter) <= 1 &&
+            line.before.none { it.isDigit() || it in NEVER_A_SIGN || it in AMOUNT_LABELS || otherCurrency(it) }
+        val end = line.after.length <= 1 && line.after.all { it in STRAY_MARKS }
+        return if (sign && end) singleAmount(line.amount) else null
+    }
+
+    /** What stands beside the page's only two-decimal number, as kinds of character only. */
+    fun amountLineShape(text: String): String {
+        val line = amountLine(text) ?: return "none"
+        fun kinds(part: String) = part.take(4).map {
+            when {
+                it.isDigit() -> '0'
+                cjk.matches(it.toString()) -> 'H'
+                it.isLetter() -> 'A'
+                else -> '.'
+            }
+        }.joinToString("").ifEmpty { "-" } + if (part.length > 4) "+" else ""
+        return "before=${kinds(line.before)} after=${kinds(line.after)}"
+    }
+
     // The member list repeats "已支付" for other people. Only the summary above its counts is ours.
     private val memberCount = Regex("[0-9]+人(?:未支付|已支付)")
     private val myPayment = Regex("^已支付[¥￥Yy]?([0-9]+[.][0-9]{2})$")

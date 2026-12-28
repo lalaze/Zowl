@@ -49,6 +49,7 @@ npx tsx scripts/capture-logs.ts scan
 | `look … texts=N partial=` | 读取活动窗口无障碍节点树的结果（文本数、是否触达读取上限）。 |
 | `ocr … role=…` | 自动截图并本地 OCR 后的结构摘要（角色、文本行数、金额数等，不含原文）。 |
 | `screenshot … failed code=6` / `code=5` | 截图失败：`code=6` 为受保护窗口（`SECURE_WINDOW`，如密码页/付款码页）；`code=5` 为系统截图限频（间隔过短）。 |
+| `amount-line … before=… after=…` | 成功页没认出金额（`missing_amount`）时，唯一两位小数两侧的字符种类：`H` 汉字、`A` 字母、`0` 数字、`.` 其他、`-` 无；`none` 表示没有或不止一个小数。 |
 | `cashier-text` | 收银台文本结构摘要及识别到的优惠行计数（`offers=`）。 |
 | `cashier amount read` | 已成功从收银台读到待确认金额。 |
 | `cashier dialog` | 检测到与收银台配对的结果/遮罩弹窗。 |

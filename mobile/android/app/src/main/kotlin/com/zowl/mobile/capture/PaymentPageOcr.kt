@@ -157,6 +157,7 @@ object PaymentPageOcr {
                                     reject(PaymentNotificationRejectionReason.MULTIPLE_AMOUNTS)
                                 }
                                 fields.warning == "missing_amount" -> {
+                                    CaptureTrace.d { "amount-line $platform window=$windowId ${PaymentOcrText.amountLineShape(text)}" }
                                     sessions.onAmbiguousSuccessPage(windowId)
                                     reject(PaymentNotificationRejectionReason.MISSING_AMOUNT)
                                 }

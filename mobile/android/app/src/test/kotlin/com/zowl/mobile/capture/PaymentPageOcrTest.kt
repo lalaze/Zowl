@@ -41,6 +41,97 @@ class PaymentPageOcrTest {
         assertNull(delayed.parse("支付成功\n图标13.00").amount)
     }
 
+    @Test fun aPaymentCodeResultWhoseYenSignIsMisreadCountsOnItsSecondRead() {
+        val flow = WechatPaymentFlow { 0L }
+        flow.onScreen(7, paymentCode)
+        flow.onScreen(9, liteResult)
+        val page = "支付成功\n山岚咖啡\n羊12.80\n完成"
+        assertEquals("missing_amount", flow.read(9).parse(page).warning)
+        val fields = flow.read(9).parse(page)
+        assertEquals("12.80", fields.amount)
+        assertNull(fields.warning)
+    }
+
+    @Test fun aMisreadYenSignNeedsTwoAgreeingReadsOfTheSameWindow() {
+        val flow = WechatPaymentFlow { 0L }
+        fun read(windowId: Int, line: String) = flow.read(windowId).parse("支付成功\n$line\n完成").amount
+        assertNull(read(9, "羊12.80"))
+        assertNull(read(9, "羊12.60"))
+        assertNull(read(10, "羊12.60"))
+        assertNull(read(9, "羊12.60"))
+        assertNull(read(9, ""))
+        assertNull(read(9, "羊12.60"))
+        flow.onScreen(13, launcher)
+        assertNull(read(9, "羊12.60"))
+        assertEquals("12.60", read(9, "半12.60"))
+        // A frame that shows the sign needs no second read.
+        assertEquals("12.60", read(11, "¥12.60"))
+    }
+
+    @Test fun aPageWithARecognisedAmountOrOtherMeaningNeverFallsBackToAMisreadSign() {
+        val flow = WechatPaymentFlow { 0L }
+        listOf("实付0元\n羊12.80", "¥0\n羊12.80", "¥999999999999\n羊12.80", "退款\n羊12.80",
+            "当前状态\n羊12.80", "¥5\n羊12.80").forEach { lines ->
+            repeat(3) { assertNotEquals(lines, "12.80", flow.read(9).parse("支付成功\n$lines\n完成").amount) }
+        }
+    }
+
+    @Test fun aPasswordPageOrAFinishedPaymentStartsTheTwoReadsAgain() {
+        val flow = WechatPaymentFlow { 0L }
+        val page = "支付成功\n羊12.80\n完成"
+        fun amount() = flow.read(9).parse(page).amount
+        assertNull(amount())
+        flow.onProtected(9)
+        assertNull(amount())
+        assertEquals("12.80", amount())
+        assertTrue(flow.read(9).claim())
+        assertNull(amount())
+    }
+
+    @Test fun anotherWindowsLateReadOrARepeatedWindowStateKeepsTheFirstRead() {
+        val flow = WechatPaymentFlow { 0L }
+        val page = "支付成功\n羊12.80\n完成"
+        val late = flow.read(8)
+        assertNull(flow.read(9).parse(page).amount)
+        assertNull(late.parse("").amount)
+        flow.onScreen(9, paymentCode)
+        val second = flow.read(9)
+        // Leaving while the second read is still being recognised does not lose it.
+        flow.onScreen(13, launcher)
+        assertEquals("12.80", second.parse(page).amount)
+        assertNull(flow.read(9).parse(page).amount)
+    }
+
+    @Test fun aMisreadSignYieldsOnePaymentHoweverOftenItsPageIsReread() {
+        val flow = WechatPaymentFlow { 0L }
+        val sessions = PaymentPageOcrSessions { 0L }
+        flow.onScreen(9, liteResult)
+        val generations = (1..6).mapNotNull {
+            val read = flow.read(9)
+            PaymentPageOcrFacts.amountMinor(read.parse("支付成功\n羊12.80\n完成"))
+                ?.let { sessions.onSuccessPage(9, it) }?.also { read.claim() }
+        }
+        assertEquals(listOf(0), generations)
+    }
+
+    @Test fun aTransferStillNeedsItsTypedAmountWhenTheYenSignIsMisread() {
+        val flow = WechatPaymentFlow { 0L }
+        fun transfer(typed: String) {
+            flow.onScreen(10, "com.tencent.mm.plugin.remittance.ui.RemittanceUI")
+            flow.read(10).parse("转账\n$typed")
+            flow.onScreen(12, paymentCode)
+            flow.onProtected(12)
+        }
+        val result = "支付成功\n待甲确认收款\n羊12.00\n完成"
+        transfer("￥13")
+        repeat(3) { assertNull(flow.read(12).parse(result).amount) }
+        flow.clear()
+        // Nothing typed was read, so there is nothing to disagree with.
+        transfer("")
+        assertNull(flow.read(12).parse(result).amount)
+        assertEquals("12.00", flow.read(12).parse(result).amount)
+    }
+
     private fun candidate(text: String, windowId: Int = 7, generation: Int = 0, boot: Int = 3) =
         PaymentPageOcrFacts.candidate(PaymentOcrText.parse(text), text, "wechat", "com.tencent.mm",
             "install-1", boot, windowId, generation, 1_800_000_000_000)

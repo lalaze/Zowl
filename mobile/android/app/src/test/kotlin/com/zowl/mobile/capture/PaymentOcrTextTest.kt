@@ -74,6 +74,30 @@ class PaymentOcrTextTest {
         assertEquals("multiple_amounts", PaymentOcrText.parse("支付成功\n1.00\n2.00").warning)
     }
 
+    @Test fun misreadYenSignIsAtMostAStrayGlyphBesideTheOnlyNumber() {
+        fun amount(line: String) = PaymentOcrText.amountWithMisreadSign("支付成功\n山岚咖啡\n$line\n完成")
+        listOf("羊12.80", "半 12.80", "V12.80", "Y=12.80", "\\12.80", "¥12.80.", "12.80").forEach {
+            assertEquals(it, "12.80", amount(it))
+        }
+        listOf(
+            "减12.80", "省12.80", "优惠12.80", "余额12.80", "RM12.80", "₩12.80", "-12.80", "：12.80",
+            "－12.80", "＋12.80", "，12.80", "(12.80)", "12.80>", "12.80-", "原12.80", "5 12.80", "1,234.56", "￥1,234.56", "12.345", "12.80%", "12.80起", "羊0.00", "羊12", "图标12.80",
+            "羊12.80\n羊12.80", "羊12.80\n减1.00",
+        ).forEach { assertNull(it, amount(it)) }
+        // On its own it is still no payment: only a WeChat success page read twice may use it.
+        assertEquals("missing_amount", PaymentOcrText.parse("支付成功\n羊12.80").warning)
+        assertNull(PaymentOcrText.singleAmount("羊12.80"))
+    }
+
+    @Test fun amountLineShapeNamesKindsOfCharacterOnly() {
+        assertEquals("before=H after=-", PaymentOcrText.amountLineShape("支付成功\n羊12.80\n完成"))
+        assertEquals("before=A. after=.", PaymentOcrText.amountLineShape("支付成功\nY=12.80,"))
+        assertEquals("before=0. after=H", PaymentOcrText.amountLineShape("支付成功\n1,234.56起"))
+        assertEquals("before=HHHH+ after=-", PaymentOcrText.amountLineShape("支付成功\n山岚咖啡馆12.80"))
+        assertEquals("none", PaymentOcrText.amountLineShape("支付成功\n完成"))
+        assertEquals("none", PaymentOcrText.amountLineShape("支付成功\n羊12.80\n羊2.00"))
+    }
+
     @Test fun billDetailWithASuccessStatusIsNeverANewPayment() {
         listOf("当前状态\n支付成功\n¥12.80", "支付成功\n¥12.80\n支付时间 2026年11月13日", "支付成功\n¥12.80\n交易单号 4200001",
             "支付成功\n¥12.80\n商户单号 88").forEach {

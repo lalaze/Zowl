@@ -1,6 +1,6 @@
 package com.zowl.mobile.capture
 
-/** Short-lived evidence for two WeChat results that cannot be read from a single frame. */
+/** Short-lived evidence for WeChat results that cannot be read from a single frame. */
 class WechatPaymentFlow(private val now: () -> Long) {
     private class Collection { var captured = false }
 
@@ -10,6 +10,7 @@ class WechatPaymentFlow(private val now: () -> Long) {
     private var protectedAt: Long? = null
     private var transferAmount: String? = null
     private var startedAt = 0L
+    private var misreadSign: Pair<Int, String>? = null
 
     fun onScreen(windowId: Int, className: String) {
         val source = origin
@@ -25,7 +26,10 @@ class WechatPaymentFlow(private val now: () -> Long) {
                 return
             }
         }
+        // The same window may report again between its two reads.
+        val sameWindow = misreadSign?.takeIf { it.first == windowId }
         clear()
+        misreadSign = sameWindow
         if (windowId >= 0 && (className == LITE || className == REMITTANCE)) {
             origin = windowId
             if (className == LITE) collection = Collection()
@@ -35,6 +39,7 @@ class WechatPaymentFlow(private val now: () -> Long) {
 
     fun onProtected(windowId: Int) {
         if (wallet == windowId) protectedAt = now()
+        if (misreadSign?.first == windowId) misreadSign = null
     }
 
     fun onCaptured() {
@@ -48,6 +53,7 @@ class WechatPaymentFlow(private val now: () -> Long) {
         wallet = null
         protectedAt = null
         transferAmount = null
+        misreadSign = null
     }
 
     private fun recentCheck(): Boolean {
@@ -68,10 +74,12 @@ class WechatPaymentFlow(private val now: () -> Long) {
     inner class Read(private val windowId: Int) {
         private val card = collection?.takeIf { windowId == origin || windowId == wallet }
         val collectionReturn = isCollectionReturn(windowId)
+        // This read can finish after another screen has cleared the flow.
+        private val earlierSign = misreadSign?.takeIf { it.first == windowId }
 
-        fun parse(text: String): PaymentOcrText.Fields =
+        fun parse(text: String): PaymentOcrText.Fields = withMisreadSign(windowId, text, earlierSign,
             if (collectionReturn) PaymentOcrText.parse(text, collectionReturn = true)
-            else parsePayment(windowId, text)
+            else parsePayment(windowId, text))
 
         /** Consume only this payment. A later one may already be in progress. */
         fun claim(): Boolean {
@@ -97,6 +105,25 @@ class WechatPaymentFlow(private val now: () -> Long) {
         // A decimal without a legible currency symbol is usable only when it agrees with the input.
         val decimal = resultDecimal.findAll(text).singleOrNull()?.value ?: return fields
         return if (decimal == amount) fields.copy(amount = amount, warning = null) else fields
+    }
+
+    /**
+     * A success page whose yen sign OCR keeps reading as something else. Two reads of the window in
+     * a row must agree on the number. A page with a recognised amount, even one that is not usable
+     * such as zero, and a transfer whose typed amount is known, are left to their own rules.
+     */
+    private fun withMisreadSign(windowId: Int, text: String, earlier: Pair<Int, String>?,
+        fields: PaymentOcrText.Fields): PaymentOcrText.Fields {
+        val amount = if (fields.warning == "missing_amount" && fields.amounts == 0 && transferAmount == null) {
+            PaymentOcrText.amountWithMisreadSign(text)
+        } else null
+        val agreed = amount != null && amount == earlier?.second
+        when {
+            amount != null && !agreed -> misreadSign = windowId to amount
+            // Another window's late read says nothing about this one.
+            misreadSign?.first == windowId -> misreadSign = null
+        }
+        return if (agreed) fields.copy(amount = amount, warning = null) else fields
     }
 
     private companion object {
