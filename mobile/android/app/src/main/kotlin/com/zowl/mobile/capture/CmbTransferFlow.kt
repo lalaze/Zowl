@@ -5,6 +5,7 @@ internal class CmbTransferFlow(private val now: () -> Long) {
     private class Pending(val owner: String, val amount: Long, val payee: String, val seen: Long) {
         var attempts = 0
         var rereads = 0
+        var nextReadAt = 0L
         var nextShotAt = 0L
         var reading: Screenshot? = null
     }
@@ -26,6 +27,11 @@ internal class CmbTransferFlow(private val now: () -> Long) {
     fun clear() {
         pending = null
     }
+
+    fun isWaiting(owner: String): Boolean = waiting(owner) != null
+
+    /** Whether a window of this Activity is worth reading now. Unlike [onWindow] it changes nothing. */
+    fun reads(activity: String?): Boolean = activity == null || activity == ACTIVITY || pending != null
 
     private fun waiting(owner: String): Pending? {
         val transfer = pending ?: return null
@@ -51,11 +57,16 @@ internal class CmbTransferFlow(private val now: () -> Long) {
     ): Action? {
         val transfer = waiting(owner)
         if (activity != ACTIVITY) {
+            // A new window's text can arrive before its class does.
+            if (activity == null && "转账结果" in lines) return null
             if (transfer != null && ("下一步" in lines || !continues(transfer, body(lines)))) clear()
             return null
         }
         val formFields = "付款卡" in lines && "转账金额" in lines && "收款人" in lines
-        if ("下一步" in lines || (formFields && "转账结果" !in lines)) {
+        // A confirmation of this same transfer repeats the form's labels, but not the card's balance.
+        val confirming = transfer != null && "下一步" !in lines && lines.none { it.startsWith("可用余额") } &&
+            continues(transfer, body(lines))
+        if ("下一步" in lines || (formFields && "转账结果" !in lines && !confirming)) {
             pending = if (firstCut != null && firstCut <= lines.indexOf("下一步")) null else form(owner, lines)
             return null
         }
@@ -69,7 +80,7 @@ internal class CmbTransferFlow(private val now: () -> Long) {
             clear()
             return null
         }
-        if (body.isNotEmpty()) return result(transfer, body)
+        if (body.isNotEmpty()) return result(transfer, body, ::rereadNodes)
         if (transfer.reading != null || windowId < 0 || transfer.attempts > RETRY_DELAYS.size ||
             now() < transfer.nextShotAt) return null
         transfer.attempts++
@@ -80,7 +91,29 @@ internal class CmbTransferFlow(private val now: () -> Long) {
         val transfer = waiting(owner) ?: return null
         if (transfer.reading !== request) return null
         transfer.reading = null
-        return result(transfer, body(lines))
+        return result(transfer, body(lines), ::retryScreenshot)
+    }
+
+    /** The screenshot was not taken, for example because the screen is off. It does not count. */
+    fun onScreenshotSkipped(request: Screenshot) {
+        val transfer = pending?.takeIf { it.reading === request } ?: return
+        transfer.reading = null
+        transfer.attempts--
+    }
+
+    // Nodes and screenshots are paced apart: a burst of loading events must not delay the first
+    // screenshot or use up its retries.
+    private fun rereadNodes(transfer: Pending): Retry? {
+        if (now() < transfer.nextReadAt) return null
+        val delay = RETRY_DELAYS.getOrNull(transfer.rereads++) ?: return null
+        transfer.nextReadAt = now() + delay
+        return Retry(delay)
+    }
+
+    private fun retryScreenshot(transfer: Pending): Retry? {
+        val delay = RETRY_DELAYS.getOrNull(transfer.attempts - 1) ?: return null
+        transfer.nextShotAt = now() + delay
+        return Retry(delay)
     }
 
     private fun body(lines: List<String>) = lines.filterIndexed { index, line ->
@@ -125,18 +158,14 @@ internal class CmbTransferFlow(private val now: () -> Long) {
         return verifying || transfer.amount in amounts || body.any { names(transfer.payee, it) }
     }
 
-    private fun result(transfer: Pending, lines: List<String>): Action? {
+    private fun result(transfer: Pending, lines: List<String>, again: (Pending) -> Retry?): Action? {
         if (lines.any(::negativeHeading)) {
             clear()
             return null
         }
         if ("转账成功" !in lines) {
-            // The page may still be loading. Events meanwhile must not use up the screenshots.
-            if (lines.none { "成功" in it } && transfer.attempts <= RETRY_DELAYS.size) {
-                val delay = RETRY_DELAYS.getOrNull(maxOf(transfer.attempts - 1, transfer.rereads++)) ?: return null
-                transfer.nextShotAt = now() + delay
-                return Retry(delay)
-            }
+            // The page may still be loading.
+            if (lines.none { "成功" in it }) return again(transfer)
             clear()
             return null
         }
@@ -161,20 +190,25 @@ internal class CmbTransferFlow(private val now: () -> Long) {
     private fun names(payee: String, line: String): Boolean {
         if (payee in line) return true
         val shown = recipientLabel.matchEntire(line)?.groupValues?.get(1)?.ifEmpty { null } ?: line
-        val masked = shown.substringBefore('(').substringBefore('（').trim().replace('＊', '*')
+        // The bank or card may follow the name, in brackets or after a space.
+        val masked = shown.trim().split('(', '（', ' ', limit = 2).first().replace('＊', '*')
         if ('*' !in masked || masked.none(Char::isLetter)) return false
         return Regex(masked.split(Regex("\\*+")).joinToString(".+") { if (it.isEmpty()) "" else Regex.escape(it) })
             .matches(payee)
     }
 
-    private fun amounts(lines: List<String>): List<Long?> {
+    private fun amounts(shown: List<String>): List<Long?> {
+        // OCR reads a large whole part and its small decimals as two lines. Never compare half an amount.
+        val lines = PaymentPageParser.joinSplitAmounts(shown)
         val labelled = mutableListOf<Long?>()
         val bare = mutableListOf<Long?>()
         for ((index, line) in lines.withIndex()) {
             val match = amountLabel.matchEntire(line)
             if (match != null) {
                 val value = match.groupValues[1].ifEmpty { lines.getOrNull(index + 1).orEmpty() }
-                if (value.any(Char::isDigit) || match.groupValues[1].isNotEmpty()) labelled.add(parseMoney(value))
+                // Below a bare label OCR may list the next label ("2小时内到账") instead of the value.
+                val number = value.any(Char::isDigit) && value.none { it.isLetter() && it != '元' }
+                if (number || match.groupValues[1].isNotEmpty()) labelled.add(parseMoney(value))
             } else if (writtenMoney.matches(line) || ambiguousMoney.matches(line)) {
                 bare.add(parseMoney(line))
             }

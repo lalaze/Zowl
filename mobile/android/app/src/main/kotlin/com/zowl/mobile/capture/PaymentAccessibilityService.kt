@@ -97,7 +97,7 @@ class PaymentAccessibilityService : AccessibilityService() {
             // leave an earlier prefix of the typed amount waiting when the user taps Next.
             val owner = preferences.queueOwnerUserId
             if (owner == null || !eligible(preferences, platform)) cmb.clear()
-            else look(sourcePackage, eventPackage, platform, owner)
+            else if (cmb.reads(windowClasses[event.windowId])) lookAtTransfer(owner)
             return
         }
         if (!eligible(preferences, platform)) return
@@ -242,10 +242,12 @@ class PaymentAccessibilityService : AccessibilityService() {
         if (platform == "cmb") {
             val action = cmb.onPage(owner, windowId, texts, firstCut = if (partial) budget[2] - 1 else null,
                 activity = windowClasses[windowId])
-            val trace = "page cmb window=$windowId partial=$partial ${cmb.shape(texts)}"
-            if (trace != lastTransferTrace) {
-                lastTransferTrace = trace
-                CaptureTrace.d { trace }
+            if (cmb.isWaiting(owner) || "转账金额" in texts || "转账结果" in texts) {
+                val trace = "page cmb window=$windowId partial=$partial ${cmb.shape(texts)}"
+                if (trace != lastTransferTrace) {
+                    lastTransferTrace = trace
+                    CaptureTrace.d { trace }
+                }
             }
             handleTransfer(owner, action)
             return Look.DONE
@@ -448,6 +450,14 @@ class PaymentAccessibilityService : AccessibilityService() {
         return Look.DONE
     }
 
+    /** The unreadable result page may send no further event, so a passing miss is looked at again. */
+    private fun lookAtTransfer(owner: String, misses: Int = 0) {
+        val source = PaymentPageParser.CMB_PACKAGE
+        if (look(source, source, "cmb", owner) == Look.TRANSIENT && misses < MAX_TRANSIENT_LOOKS && cmb.isWaiting(owner)) {
+            handler.postDelayed({ if (connected) lookAtTransfer(owner, misses + 1) }, TRANSIENT_LOOK_INTERVAL)
+        }
+    }
+
     private fun handleTransfer(owner: String, action: CmbTransferFlow.Action?) {
         if (action == null) return
         val preferences = CapturePreferences(this)
@@ -455,12 +465,12 @@ class PaymentAccessibilityService : AccessibilityService() {
         when (action) {
             is CmbTransferFlow.Paid -> deliverOcr("cmb", owner,
                 action.candidate(preferences.installationId, System.currentTimeMillis()))
-            is CmbTransferFlow.Retry -> handler.postDelayed({
-                val source = PaymentPageParser.CMB_PACKAGE
-                if (connected) look(source, source, "cmb", owner)
-            }, action.delay)
+            is CmbTransferFlow.Retry -> handler.postDelayed({ if (connected) lookAtTransfer(owner) }, action.delay)
             is CmbTransferFlow.Screenshot -> {
-                if (Build.VERSION.SDK_INT < 34 || !getSystemService(PowerManager::class.java).isInteractive) return
+                if (Build.VERSION.SDK_INT < 34 || !getSystemService(PowerManager::class.java).isInteractive) {
+                    cmb.onScreenshotSkipped(action)
+                    return
+                }
                 PaymentPageOcr.readWindow(this, action.windowId, onError = { code ->
                     CaptureTrace.d { "ocr cmb window=${action.windowId} failed code=$code" }
                     handleTransfer(owner, cmb.onOcr(owner, action, emptyList()))

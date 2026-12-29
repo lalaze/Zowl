@@ -55,7 +55,7 @@ class CmbTransferFlowTest {
         page(form())
         page(form(), 6)
         assertNull(page(success))
-        for (invalid in listOf(form(""), form("0"), form("42.501"), form("42 43"), form().take(9),
+        for (invalid in listOf(form(""), form("0"), form("42.501"), form("42 43"), form("43").take(9),
             form() - "收款人", form() - "林示例", form() - "下一步", form() - "转账金额",
             form().dropLast(3), form().toMutableList().apply { add(7, "43") },
             form().toMutableList().apply { add(10, "另付￥99") }, form() + form())) {
@@ -202,6 +202,43 @@ class CmbTransferFlowTest {
             },
             "labels listed before values" to {
                 paid(page(success + listOf("收款人", "转账金额", "到账时间", "林示例", "￥42.50", "实时")))
+            },
+            "decimals on their own line" to {
+                for (split in listOf(listOf("￥42", ".50"), listOf("42", ".50元"), listOf("￥", "42", ".50"))) {
+                    page(form())
+                    paid(page(success + split))
+                    page(form("42"))
+                    assertNull(page(success + split))
+                }
+            },
+            "burst of loading events" to {
+                repeat(6) { page(title + "正在加载"); now += 30 }
+                for (delay in listOf(400L, 800L, 1_500L)) {
+                    val shot = page(title) as CmbTransferFlow.Screenshot
+                    assertEquals(CmbTransferFlow.Retry(delay), flow.onOcr("owner", shot, emptyList()))
+                    now += delay
+                }
+                ocr(title)
+            },
+            "screen off" to {
+                repeat(9) { flow.onScreenshotSkipped(page(title) as CmbTransferFlow.Screenshot) }
+                ocr(title)
+            },
+            "confirmation with the form's labels" to {
+                page(listOf("确认转账", "收款人", "林示例", "转账金额", "￥42.50", "付款卡", "示例银行(0000)", "确认"))
+                paid(page(success))
+            },
+            "confirmation of another transfer" to {
+                page(listOf("确认转账", "收款人", "周示例", "转账金额", "￥42.50", "付款卡", "示例银行(0000)", "确认"))
+                assertNull(page(success))
+            },
+            "masked payee and bank" to { paid(page(success + listOf("收款人：*示例 示例银行", "￥42.50"))) },
+            "label with digits under the amount label" to {
+                paid(page(success + listOf("收款人", "转账金额", "2小时内到账", "林示例", "￥42.50")))
+            },
+            "text before the window class" to {
+                assertNull(flow.onPage("owner", 8, success, activity = null))
+                paid(page(success))
             },
             "written amount mismatch" to { assertNull(page(title + "45.00" + "转账成功")) },
             "different badge count" to { ocr(listOf("关闭,按钮", "转账结果", "更多，有7条未读消息,按钮", "7", "转账记录")) },

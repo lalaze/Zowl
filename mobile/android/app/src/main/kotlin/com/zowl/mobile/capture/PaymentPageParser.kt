@@ -415,7 +415,7 @@ object PaymentPageParser {
     private val shoppingCheckout = listOf(
         "提交订单", "确认订单", "立即支付", "立即付款", "确认支付", "确认付款", "去支付", "继续支付", "继续付款", "收银台",
     )
-    private val fraction = Regex("""^\.\d{1,2}$""")
+    private val fraction = Regex("""^\.\d{1,2}\s*元?$""")
     private val currencySign = setOf("¥", "￥", "人民币")
     private const val TITLE_BAR_BLOCK_LINES = 4
 
@@ -467,7 +467,7 @@ object PaymentPageParser {
     }
 
     /** A price is often drawn as separate pieces ("¥", "128", ".00"); put them back together. */
-    private fun joinSplitAmounts(lines: List<String>): List<String> {
+    internal fun joinSplitAmounts(lines: List<String>): List<String> {
         val joined = ArrayList<String>()
         var index = 0
         while (index < lines.size) {
