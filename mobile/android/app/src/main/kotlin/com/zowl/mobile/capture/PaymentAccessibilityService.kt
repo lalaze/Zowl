@@ -454,7 +454,9 @@ class PaymentAccessibilityService : AccessibilityService() {
     private fun lookAtTransfer(owner: String, misses: Int = 0) {
         val source = PaymentPageParser.CMB_PACKAGE
         if (look(source, source, "cmb", owner) == Look.TRANSIENT && misses < MAX_TRANSIENT_LOOKS && cmb.isWaiting(owner)) {
-            handler.postDelayed({ if (connected) lookAtTransfer(owner, misses + 1) }, TRANSIENT_LOOK_INTERVAL)
+            handler.postDelayed({
+                if (connected && cmb.isWaiting(owner)) lookAtTransfer(owner, misses + 1)
+            }, TRANSIENT_LOOK_INTERVAL)
         }
     }
 
@@ -465,7 +467,9 @@ class PaymentAccessibilityService : AccessibilityService() {
         when (action) {
             is CmbTransferFlow.Paid -> deliverOcr("cmb", owner,
                 action.candidate(preferences.installationId, System.currentTimeMillis()))
-            is CmbTransferFlow.Retry -> handler.postDelayed({ if (connected) lookAtTransfer(owner) }, action.delay)
+            is CmbTransferFlow.Retry -> handler.postDelayed({
+                if (connected && cmb.isWaiting(owner)) lookAtTransfer(owner)
+            }, action.delay)
             is CmbTransferFlow.Screenshot -> {
                 if (Build.VERSION.SDK_INT < 34 || !getSystemService(PowerManager::class.java).isInteractive) {
                     cmb.onScreenshotSkipped(action)

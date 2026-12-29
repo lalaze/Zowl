@@ -190,8 +190,9 @@ internal class CmbTransferFlow(private val now: () -> Long) {
     private fun names(payee: String, line: String): Boolean {
         if (payee in line) return true
         val shown = recipientLabel.matchEntire(line)?.groupValues?.get(1)?.ifEmpty { null } ?: line
-        // The bank or card may follow the name, in brackets or after a space.
-        val masked = shown.trim().split('(', '（', ' ', limit = 2).first().replace('＊', '*')
+        // The bank or card may follow the name, in brackets or after a space the name does not have.
+        val name = shown.trim().split('(', '（', limit = 2).first().trim()
+        val masked = (if (' ' in payee) name else name.substringBefore(' ')).replace('＊', '*')
         if ('*' !in masked || masked.none(Char::isLetter)) return false
         return Regex(masked.split(Regex("\\*+")).joinToString(".+") { if (it.isEmpty()) "" else Regex.escape(it) })
             .matches(payee)
@@ -206,14 +207,21 @@ internal class CmbTransferFlow(private val now: () -> Long) {
             val match = amountLabel.matchEntire(line)
             if (match != null) {
                 val value = match.groupValues[1].ifEmpty { lines.getOrNull(index + 1).orEmpty() }
-                // Below a bare label OCR may list the next label ("2小时内到账") instead of the value.
-                val number = value.any(Char::isDigit) && value.none { it.isLetter() && it != '元' }
-                if (number || match.groupValues[1].isNotEmpty()) labelled.add(parseMoney(value))
-            } else if (writtenMoney.matches(line) || ambiguousMoney.matches(line)) {
-                bare.add(parseMoney(line))
+                if (leadingMoney.containsMatchIn(value) || match.groupValues[1].isNotEmpty()) labelled.add(readMoney(value))
+            } else if (writtenMoney.matches(line) || signedMoney.containsMatchIn(line)) {
+                // The fee, usually ￥0.00, is not the transfer.
+                if (lines.getOrNull(index - 1)?.startsWith("手续费") != true) bare.add(readMoney(line))
             }
         }
         return labelled.ifEmpty { bare }
+    }
+
+    /** The one amount a value starts with, whatever note follows it; null when that is not yuan or not clear. */
+    private fun readMoney(value: String): Long? {
+        val match = leadingMoney.find(value) ?: return null
+        val rest = value.substring(match.range.last + 1)
+        if (excluded.containsMatchIn(rest) || moneySign.containsMatchIn(rest)) return null
+        return parseMoney(match.groupValues[1])
     }
 
     private fun parseMoney(line: String): Long? {
@@ -251,7 +259,10 @@ internal class CmbTransferFlow(private val now: () -> Long) {
         private val recipientLabel = Regex("""收款人(?:姓名)?(?:\s*[：:]\s*|\s+|$)(.*)""")
         private val amountLabel = Regex("""(?:转账)?金额(?:\s*[：:]\s*|\s+|(?=[\d¥￥])|$)(.*)""")
         private val anyLabel = Regex("""(?:收款|付款|转账|到账|开户|交易|手续)\S{0,6}[：:]?""")
-        private val ambiguousMoney = Regex("""[¥￥][\d,.\s¥￥]+""")
+        private val moneySign = Regex("""[¥￥]|人民币""")
+        private val signedMoney = Regex("""^(?:人民币|[¥￥])\s*\d""")
+        // Not "2小时内到账", "3天", "12:30" or a date: those start with a number that is no amount.
+        private val leadingMoney = Regex("""^(?:人民币|[¥￥])?\s*(\d[\d,.]*(?:\s+\d[\d,.]*)*)(?!\s*(?:[\d,.]|小时|分钟|秒|天|日|月|年|个|笔|张|次|折|[:：/-]))""")
         private val money = Regex("""(?:人民币|[¥￥])?\s*([\d,.]+)\s*元?""")
         // A lone plain integer is as likely the unread badge as an amount.
         private val writtenMoney = Regex("""(?:人民币|[¥￥])\s*[\d,.]+\s*元?|[\d,.]+\s*元|\d[\d,]*\.\d+|\d{1,3}(?:,\d{3})+""")

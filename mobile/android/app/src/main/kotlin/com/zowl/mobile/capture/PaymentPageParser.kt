@@ -472,7 +472,8 @@ object PaymentPageParser {
         var index = 0
         while (index < lines.size) {
             var line = lines[index++]
-            if (line in currencySign && index < lines.size) line += lines[index++]
+            // "人民币" may also be the value of a currency field, with another field below it.
+            if (line in currencySign && lines.getOrNull(index)?.firstOrNull()?.isDigit() == true) line += lines[index++]
             if (line.lastOrNull()?.isDigit() == true && lines.getOrNull(index)?.let(fraction::matches) == true) {
                 line += lines[index++]
             }

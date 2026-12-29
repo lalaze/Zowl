@@ -211,6 +211,36 @@ class CmbTransferFlowTest {
                     assertNull(page(success + split))
                 }
             },
+            "another amount in any form is refused" to {
+                for (shown in listOf(
+                    listOf("币种", "人民币", "￥45.00"), listOf("币种", "人民币", "转账金额：45.00"),
+                    listOf("币种", "人民币", "转账金额", "45"), listOf("人民币", "45", ".00"),
+                    listOf("转账金额", "人民币45.00", "￥42.50"), listOf("转账金额", "45.00元（免手续费）"),
+                    listOf("转账金额", "￥45.00（实时）"), listOf("转账金额", "45.00美元"), listOf("转账金额", "42.50美元"),
+                    listOf("￥45.00 实时到账"), listOf("转账金额 ￥45.00"), listOf("转账金额￥45.00"),
+                )) {
+                    page(form())
+                    assertNull(shown.toString(), page(success + shown))
+                }
+            },
+            "the same amount in any form is accepted" to {
+                for (shown in listOf(
+                    listOf("币种", "人民币", "￥42.50"), listOf("币种", "人民币", "转账金额", "42.50"),
+                    listOf("人民币", "42", ".50"), listOf("转账金额", "人民币42.50"),
+                    listOf("转账金额", "42.50元（免手续费）"), listOf("￥42.50 实时到账"),
+                    listOf("转账金额", "3天内到账", "￥42.50"), listOf("到账时间", "2026-01-02"), listOf("12:30"),
+                    listOf("手续费", "￥0.00"), listOf("手续费：0.00元"),
+                )) {
+                    page(form())
+                    paid(page(success + shown))
+                }
+            },
+            "name with a space" to {
+                page(form().toMutableList().apply { this[1] = "Lin Example" })
+                assertNull(page(success + listOf("收款人：L** Sample", "￥42.50")))
+                page(form().toMutableList().apply { this[1] = "Lin Example" })
+                paid(page(success + listOf("收款人：L** Example (0123)", "￥42.50")), name = "Lin Example")
+            },
             "burst of loading events" to {
                 repeat(6) { page(title + "正在加载"); now += 30 }
                 for (delay in listOf(400L, 800L, 1_500L)) {
