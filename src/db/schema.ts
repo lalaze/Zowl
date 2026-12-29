@@ -496,6 +496,7 @@ export const transactionRevisions = sqliteTable(
     provenanceSnapshot: text("provenance_snapshot", { mode: "json" })
       .$type<
         | { kind: "manual" }
+        | { kind: "recurring_expense"; occurrenceId: string; recurringExpenseId: string }
         | {
             kind: "file_import";
             importItemId: string;

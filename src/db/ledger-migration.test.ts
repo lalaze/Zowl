@@ -1,6 +1,8 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 
+import journal from "../../drizzle/meta/_journal.json";
+
 import { afterEach, describe, expect, it } from "vitest";
 
 import { createDatabase } from "@/db/client";
@@ -111,6 +113,11 @@ describe("Ledger Transaction migration", () => {
         },
       }),
     ]);
+
+    // Exercise today's amendment service against the fully upgraded legacy ledger.
+    for (const entry of journal.entries) {
+      if (entry.idx > 5) applyMigration(`${entry.tag}.sql`);
+    }
 
     const amended = createLedgerTransactionService(database.db).amendTransaction(
       "legacy-user",

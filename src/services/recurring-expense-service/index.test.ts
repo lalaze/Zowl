@@ -147,3 +147,36 @@ it("posts distinct same-price rules, rolls back exact conflicts and guards later
   database.db.update(transactions).set({ voidedAt: stamp }).run();
   expect(check.check("a", facts).status).toBe("unique");
 });
+
+it("uses now before local noon, and a one-off amount does not edit the rule", () => {
+  const morning = new Date("2027-01-30T16:01Z");
+  service.create("a", rule, morning, zone);
+  const entry = list(morning).pending[0];
+  service.resolve("a", entry.id, { ...post, amount: "4.56" }, morning, zone);
+  expect(database.db.select().from(transactions).get()).toMatchObject({
+    amountMinor: 456, transactionTime: morning.toISOString(),
+  });
+  expect(list().rules[0].amountMinor).toBe(1870);
+});
+
+it("keeps a possible ledger duplicate pending even after match acknowledgement", () => {
+  service.create("a", { ...rule, merchantName: null }, now, zone);
+  payment("near", { merchantName: rule.name, transactionTime: "2027-01-31T04:04:00.000Z" });
+  const entry = list().pending[0];
+  expect(() => resolve(entry.id, { ...post, acknowledgedTransactionIds: ["near"] })).toThrow(/ledger/);
+  expect(list().pendingCount).toBe(1);
+  expect(database.db.select().from(transactions).all()).toHaveLength(1);
+});
+
+it("does not backfill a new yearly rule and resuming on a skipped day advances to next year", () => {
+  const yearly = { ...rule, cadence: "yearly", monthOfYear: 1, dayOfMonth: 30 };
+  const created = service.create("a", yearly, now, zone);
+  expect(created.nextDueDate).toBe("2028-01-30");
+  const due = new Date("2028-01-30T06:00Z");
+  const entry = list(due).pending[0];
+  service.resolve("a", entry.id, { action: "skip", version: 1 }, due, zone);
+  service.update("a", created.id, { paused: true, version: 1 }, due, zone);
+  expect(service.update("a", created.id, { paused: false, version: 2 }, due, zone).nextDueDate).toBe("2029-01-30");
+  service.resolve("a", entry.id, { action: "reopen", version: 2 }, due, zone);
+  expect(list(due).pending[0]).toMatchObject({ id: entry.id, autoLinkAllowed: false });
+});
