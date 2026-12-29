@@ -393,6 +393,13 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               subtitle: languageName(language),
               onTap: _showLanguageSheet,
             ),
+            ZeNavRow(
+              icon: Icons.event_repeat_rounded,
+              color: ZeHues.teal,
+              title: tr('Fixed expenses', '固定支出'),
+              subtitle: tr('Monthly and yearly payments', '每月或每年的付款'),
+              onTap: () => context.push('/recurring'),
+            ),
           ],
         ),
         if (android) ...[

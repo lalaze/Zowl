@@ -103,6 +103,8 @@ void main() {
     final harness = await MobileTestHarness.create();
     await _show(tester, harness);
 
+    await tester.ensureVisible(find.text('Account and session'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Account and session'));
     await tester.pumpAndSettle();
     expect(find.text(testUser.email), findsWidgets);

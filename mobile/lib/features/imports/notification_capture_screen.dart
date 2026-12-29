@@ -316,6 +316,7 @@ class _NotificationCaptureScreenState
     });
     final page = ref.watch(pageProvider);
     final jobs = ref.watch(recognitionJobsProvider);
+    final due = ref.watch(dueExpenseCountProvider);
     final history = ref.watch(notificationHistoryProvider);
     final categories =
         ref.watch(categoriesProvider).value ?? const <Category>[];
@@ -384,6 +385,21 @@ class _NotificationCaptureScreenState
                               ),
                             ),
                             const SizedBox(height: 12),
+                            if (due > 0)
+                              ZeGroup(
+                                children: [
+                                  ZeNavRow(
+                                    icon: Icons.event_repeat_rounded,
+                                    tone: ZeTone.warn,
+                                    title: tr('Fixed expenses', '固定支出'),
+                                    subtitle: tr(
+                                      '$due awaiting confirmation',
+                                      '$due 笔待确认',
+                                    ),
+                                    onTap: () => context.push('/recurring'),
+                                  ),
+                                ],
+                              ),
                             _RecognitionJobsSection(
                               jobs: jobs,
                               pageLoading: page.isLoading,

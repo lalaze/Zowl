@@ -37,7 +37,11 @@ class HomeScreen extends ConsumerWidget {
       await ref.read(statisticsProvider('$month|CNY').future);
     }
 
-    final pending = screenshots + captures;
+    final due = ref.watch(dueExpenseCountProvider);
+    final pending = screenshots + captures + due;
+    void openReview() => context.push(
+      due > 0 && pending == due ? '/recurring' : '/imports/notifications',
+    );
     final data = overview.value;
     final footed = data != null && data.recentTransactions.isNotEmpty;
 
@@ -62,8 +66,7 @@ class HomeScreen extends ConsumerWidget {
                       tooltip: pending > 0
                           ? tr('Payments to review', '待核对的付款')
                           : tr('Captured payments', '已采集的付款'),
-                      // Screenshots and captured payments share one inbox.
-                      onPressed: () => context.push('/imports/notifications'),
+                      onPressed: openReview,
                       icon: Badge(
                         isLabelVisible: pending > 0,
                         smallSize: 8,
@@ -96,6 +99,8 @@ class HomeScreen extends ConsumerWidget {
                               '${plural(pending, 'payment')} to review',
                               '$pending 笔付款待核对',
                             ),
+                            if (due > 0)
+                              tr(plural(due, 'fixed expense'), '固定支出 $due 笔'),
                             if (captures > 0)
                               tr('$captures captured', '采集 $captures 笔'),
                             if (screenshots > 0)
@@ -104,7 +109,7 @@ class HomeScreen extends ConsumerWidget {
                                 '截图 $screenshots 笔',
                               ),
                           ].join(tr(', ', '，')),
-                          onTap: () => context.push('/imports/notifications'),
+                          onTap: openReview,
                         )
                       : null,
                   child: _Balance(data: data),

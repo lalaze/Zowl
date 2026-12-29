@@ -1,0 +1,330 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart';
+import 'package:timezone/data/latest_all.dart' as zones;
+import 'package:timezone/timezone.dart' as tz;
+
+import '../../core/api.dart';
+import '../../core/formatters.dart';
+import '../../core/l10n.dart';
+import '../../core/providers.dart';
+import '../../core/recurring_expenses.dart';
+import '../../core/repository.dart';
+import '../../core/theme.dart';
+import '../common/category_visuals.dart';
+import '../common/feedback.dart';
+import '../common/owl_motion.dart';
+import '../common/page_states.dart';
+import '../common/sky.dart';
+import '../common/ze_controls.dart';
+import '../common/ze_labels.dart';
+import '../common/ze_surfaces.dart';
+
+part 'expense_editor.dart';
+part 'pending_card.dart';
+
+final _ledgerZone = Provider((ref) {
+  if (tz.timeZoneDatabase.locations.isEmpty) zones.initializeTimeZones();
+  final name = ref.watch(authControllerProvider).value?.timezone;
+  return tz.timeZoneDatabase.locations[name] ?? tz.UTC;
+});
+
+typedef _Mutation = Future<void> Function(ZowlRepository);
+
+class RecurringScreen extends ConsumerStatefulWidget {
+  const RecurringScreen({super.key});
+
+  @override
+  ConsumerState<RecurringScreen> createState() => _RecurringScreenState();
+}
+
+class _RecurringScreenState extends ConsumerState<RecurringScreen> {
+  bool _busy = false;
+
+  Future<void> _refresh() async {
+    refreshLedger(ref);
+    try {
+      await ref.read(recurringExpensesProvider.future);
+    } catch (_) {
+      // The provider exposes the error and retry action in the page.
+    }
+  }
+
+  Future<void> _run(_Mutation action) async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    try {
+      await action(ref.read(repositoryProvider));
+      if (mounted) await _refresh();
+    } on ApiException catch (error) {
+      if (!mounted) return;
+      context.showMessage(error.message);
+      if (error.statusCode == 409) await _refresh();
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  void _edit([ExpenseRule? rule]) {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (_) => _ExpenseEditor(rule: rule),
+    );
+  }
+
+  Future<void> _delete(ExpenseRule rule) async {
+    final approved = await confirmDialog(
+      context,
+      title: tr('Delete ${rule.name}?', '删除「${rule.name}」？'),
+      message: tr(
+        'Pending entries will be removed. Posted transactions will stay.',
+        '待确认记录会一并删除，已入账的交易会保留。',
+      ),
+      confirmLabel: tr('Delete', '删除'),
+    );
+    if (approved && mounted) await _run((repo) => repo.deleteExpenseRule(rule));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final page = ref.watch(recurringExpensesProvider);
+    final data = page.value;
+    final disabled = _busy || page.isLoading;
+    return Scaffold(
+      body: RefreshIndicator(
+        edgeOffset: skyBarExtent(context),
+        onRefresh: _refresh,
+        child: SkyScrollScope(
+          child: CustomScrollView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            slivers: [
+              ...skyStripSlivers(
+                title: tr('Fixed expenses', '固定支出'),
+                actions: [
+                  IconButton(
+                    tooltip: tr('Add fixed expense', '新增固定支出'),
+                    icon: const Icon(Icons.add_rounded),
+                    onPressed: disabled ? null : _edit,
+                  ),
+                ],
+              ),
+              SliverPadding(
+                padding: EdgeInsets.fromLTRB(
+                  24,
+                  6,
+                  24,
+                  MediaQuery.paddingOf(context).bottom + 28,
+                ),
+                sliver: SliverToBoxAdapter(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (page.hasError)
+                        ErrorView(error: page.error!, onRetry: _refresh),
+                      if (data == null && page.isLoading) const OwlLoading(),
+                      if (data != null) ...[
+                        ZeSectionHeader(
+                          title: tr('Awaiting confirmation', '待确认'),
+                          trailing: ZeBadge(
+                            label: '${data.pending.length}',
+                            tone: ZeTone.warn,
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        if (data.pending.isEmpty)
+                          Text(
+                            tr('Nothing due today', '暂无待确认支出'),
+                            style: Theme.of(context).textTheme.bodyMedium,
+                          ),
+                        for (final item in data.pending)
+                          _PendingCard(
+                            key: ValueKey(item.id),
+                            item: item,
+                            run: disabled ? null : _run,
+                          ),
+                        const SizedBox(height: 24),
+                        ZeSectionHeader(
+                          title: tr('Expense list', '支出清单'),
+                          trailing: ZeBadge(label: '${data.rules.length}'),
+                        ),
+                        if (data.rules.isEmpty) ...[
+                          const SizedBox(height: 12),
+                          Text(
+                            tr(
+                              'Add rent, memberships or utilities to get started.',
+                              '可以先添加房租、会员费或水电费。',
+                            ),
+                          ),
+                          const SizedBox(height: 20),
+                          ZePrimaryButton(
+                            label: tr('Add fixed expense', '新增固定支出'),
+                            onPressed: disabled ? null : _edit,
+                          ),
+                        ],
+                        ZeGroup(
+                          children: [
+                            for (final rule in data.rules)
+                              _RuleRow(
+                                key: ValueKey(rule.id),
+                                rule: rule,
+                                run: disabled ? null : _run,
+                                onEdit: () => _edit(rule),
+                                onDelete: () => _delete(rule),
+                              ),
+                          ],
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+enum _Choice { edit, pause, delete }
+
+class _RuleRow extends StatelessWidget {
+  const _RuleRow({
+    super.key,
+    required this.rule,
+    required this.run,
+    required this.onEdit,
+    required this.onDelete,
+  });
+  final ExpenseRule rule;
+  final ValueChanged<_Mutation>? run;
+  final VoidCallback onEdit;
+  final VoidCallback onDelete;
+
+  Widget _period(BuildContext context, SettledExpense period) {
+    final status = switch (period.status) {
+      Settlement.posted => tr('Posted', '已入账'),
+      Settlement.linked => tr('Linked', '已关联'),
+      Settlement.autoLinked => tr('Auto-linked', '已自动关联'),
+      Settlement.skipped => tr('Skipped', '已跳过'),
+    };
+    return Row(
+      children: [
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                '${period.dueDate} · $status',
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+              if (period.transactionVoided)
+                Text(
+                  tr('Transaction deleted', '账目已删除'),
+                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+                ),
+            ],
+          ),
+        ),
+        if (period.status != Settlement.posted)
+          TextButton(
+            onPressed: run == null
+                ? null
+                : () => run!((repo) => repo.reopenExpense(period)),
+            child: Text(tr('Undo', '撤销')),
+          ),
+      ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final paused = rule.pausedAt != null;
+    final repeat = rule.monthOfYear == null
+        ? tr('Monthly', '每月')
+        : tr('Yearly', '每年');
+    final next = paused
+        ? tr('Paused', '已暂停')
+        : tr('Next due ${rule.nextDueDate}', '下次到期 ${rule.nextDueDate}');
+    final amount = rule.amountMinor == null
+        ? tr('Varies', '金额不定')
+        : formatMoneyWithSymbol(rule.amountMinor!);
+    final theme = Theme.of(context).textTheme;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('${rule.name} · $amount', style: theme.titleMedium),
+                    const SizedBox(height: 4),
+                    Text('$repeat · $next', style: theme.bodySmall),
+                  ],
+                ),
+              ),
+              PopupMenuButton<_Choice>(
+                enabled: run != null,
+                tooltip: tr('Manage ${rule.name}', '管理${rule.name}'),
+                icon: const Icon(Icons.more_horiz_rounded),
+                onSelected: (choice) {
+                  switch (choice) {
+                    case _Choice.edit:
+                      onEdit();
+                    case _Choice.pause:
+                      run?.call((repo) => repo.setExpensePaused(rule, !paused));
+                    case _Choice.delete:
+                      onDelete();
+                  }
+                },
+                itemBuilder: (_) => [
+                  PopupMenuItem(
+                    value: _Choice.edit,
+                    child: Text(tr('Edit', '编辑')),
+                  ),
+                  PopupMenuItem(
+                    value: _Choice.pause,
+                    child: Text(
+                      paused ? tr('Resume', '恢复') : tr('Pause', '暂停'),
+                    ),
+                  ),
+                  PopupMenuItem(
+                    value: _Choice.delete,
+                    child: Text(
+                      tr('Delete', '删除'),
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.error,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+          if (rule.settled.isNotEmpty) ...[
+            const SizedBox(height: 6),
+            _period(context, rule.settled.first),
+          ],
+          if (rule.settled.length > 1)
+            ExpansionTile(
+              tilePadding: EdgeInsets.zero,
+              shape: const Border(),
+              title: Text(
+                tr('Earlier periods', '更早的记录'),
+                style: theme.bodyMedium,
+              ),
+              children: [
+                for (final item in rule.settled.skip(1)) _period(context, item),
+              ],
+            ),
+        ],
+      ),
+    );
+  }
+}

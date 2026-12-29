@@ -11,6 +11,7 @@ import '../features/home/home_screen.dart';
 import '../features/imports/import_screen.dart';
 import '../features/imports/notification_capture_screen.dart';
 import '../features/imports/receipt_review_screen.dart';
+import '../features/recurring/recurring_screen.dart';
 import '../features/settings/admin_account_screen.dart';
 import '../features/settings/payment_capture_settings.dart';
 import '../features/settings/settings_screen.dart';
@@ -124,6 +125,7 @@ final routerProvider = Provider<GoRouter>((ref) {
         builder: (_, state) =>
             ReceiptReviewScreen(jobId: state.pathParameters['jobId']!),
       ),
+      GoRoute(path: '/recurring', builder: (_, _) => const RecurringScreen()),
       GoRoute(
         path: '/imports/notifications',
         builder: (_, _) => const NotificationCaptureScreen(),
