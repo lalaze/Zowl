@@ -12,14 +12,15 @@ object PaymentPageParser {
     const val JD_PACKAGE = "com.jingdong.app.mall"
     const val PUPU_PACKAGE = "com.pupumall.customer"
     const val XIANYU_PACKAGE = "com.taobao.idlefish"
+    const val CMB_PACKAGE = "cmb.pb"
 
     /** Every capture source, in the order the settings list them. */
-    val platforms = listOf("alipay", "wechat", "taobao", "pinduoduo", "jd", "pupu", "xianyu")
+    val platforms = listOf("alipay", "wechat", "taobao", "pinduoduo", "jd", "pupu", "xianyu", "cmb")
     /** Shopping apps that pay through an embedded Alipay cashier (MspContainerActivity). */
     val embeddedCashierPlatforms = setOf("taobao", "xianyu")
     private val shopping = setOf("jd")
     // Captured from their checkout and a later confirmation, not from one success page.
-    private val checkoutFlow = setOf("taobao", "pinduoduo", "pupu", "xianyu")
+    private val checkoutFlow = setOf("taobao", "pinduoduo", "pupu", "xianyu", "cmb")
 
     private val success = setOf("支付成功", "付款成功")
     private val terminal = setOf("完成", "完成支付", "返回商家", "返回商户")
@@ -41,6 +42,7 @@ object PaymentPageParser {
         JD_PACKAGE -> "jd"
         PUPU_PACKAGE -> "pupu"
         XIANYU_PACKAGE -> "xianyu"
+        CMB_PACKAGE -> "cmb"
         else -> null
     }
 
@@ -214,20 +216,31 @@ object PaymentPageParser {
             .distinct()
         val merchant = merchants.singleOrNull()
         return PaymentNotificationEvaluation.Captured(
-            CapturedPayment(
-                idempotencyKey = digest("$installationId|$packageName|payment-page|$sessionId"),
-                platform = platform,
-                sourcePackage = packageName,
-                postedAt = Instant.ofEpochMilli(capturedAt).toString(),
-                parserId = parserId,
-                parserVersion = 1,
-                evidenceDigest = digest(lines.joinToString("\n")),
-                confidenceBasisPoints = if (merchant == null) 9_000 else 9_500,
-                amountMinor = amount.amountMinor,
-                merchantName = merchant,
-            ),
+            pageCandidate(platform, packageName, installationId, sessionId, capturedAt, lines, amount.amountMinor, merchant),
         )
     }
+
+    internal fun pageCandidate(
+        platform: String,
+        packageName: String,
+        installationId: String,
+        sessionId: String,
+        capturedAt: Long,
+        lines: List<String>,
+        amountMinor: Long,
+        merchant: String?,
+    ) = CapturedPayment(
+        idempotencyKey = digest("$installationId|$packageName|payment-page|$sessionId"),
+        platform = platform,
+        sourcePackage = packageName,
+        postedAt = Instant.ofEpochMilli(capturedAt).toString(),
+        parserId = "${platform}_payment_page_v1",
+        parserVersion = 1,
+        evidenceDigest = digest(lines.joinToString("\n")),
+        confidenceBasisPoints = if (merchant == null) 9_000 else 9_500,
+        amountMinor = amountMinor,
+        merchantName = merchant,
+    )
 
     /** What an order page contributes (ADR-0012). */
     sealed interface PinduoduoPage {

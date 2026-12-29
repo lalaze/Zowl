@@ -43,6 +43,7 @@ class PaymentAccessibilityService : AccessibilityService() {
     }
     // The same over Alipay's own cashier, when no result page follows it. Window ids only, in memory only.
     private val alipayDialogs = CashierOverlayDialogs("alipay", SystemClock::elapsedRealtime)
+    private val cmb = CmbTransferFlow(SystemClock::elapsedRealtime)
     private val wechatPayment = WechatPaymentFlow(SystemClock::elapsedRealtime)
     private val paymentCode = PaymentCodeWatch(SystemClock::elapsedRealtime)
     private val missedPayment = MissingPaymentWatch(SystemClock::elapsedRealtime)
@@ -79,6 +80,7 @@ class PaymentAccessibilityService : AccessibilityService() {
         val sourcePackage = sourcePackage(eventPackage)
         val platform = sourcePackage?.let(PaymentPageParser::platform)
         if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
+            if (platform != "cmb") cmb.clear()
             cashierCaller.onWindowState(eventPackage, platform)
             if (platform == null) wechatLite.onExternalWindow(eventPackage, event.className?.toString(), event.windowId)
         }
@@ -86,6 +88,14 @@ class PaymentAccessibilityService : AccessibilityService() {
         val preferences = CapturePreferences(this)
         val cashierClosed = rememberWindowClass(event, platform)
         traceReadiness(preferences, platform)
+        if (platform == "cmb") {
+            // Read every delivered change before the form can disappear. A trailing debounce can
+            // leave an earlier prefix of the typed amount waiting when the user taps Next.
+            val owner = preferences.queueOwnerUserId
+            if (owner == null || !eligible(preferences, platform)) cmb.clear()
+            else look(sourcePackage, eventPackage, platform, owner)
+            return
+        }
         if (!eligible(preferences, platform)) return
         val owner = preferences.queueOwnerUserId ?: return
         syncOrderContext(preferences)
@@ -187,9 +197,10 @@ class PaymentAccessibilityService : AccessibilityService() {
         val preferences = CapturePreferences(this)
         if (!eligible(preferences, platform) || preferences.queueOwnerUserId != owner) return Look.DONE
         val diagnostics = CaptureDiagnosticsStore(this)
-        fun reject(reason: PaymentNotificationRejectionReason) = diagnostics.record(
-            PaymentNotificationEvaluation.Rejected(platform, "${platform}_payment_page_v1", 1, reason),
-        )
+        fun reject(reason: PaymentNotificationRejectionReason) {
+            if (platform == "cmb") cmb.clear()
+            diagnostics.record(PaymentNotificationEvaluation.Rejected(platform, "${platform}_payment_page_v1", 1, reason))
+        }
         val root = try { rootInActiveWindow } catch (_: Exception) {
             CaptureTrace.d { "look $platform could not get the active window" }
             reject(PaymentNotificationRejectionReason.PAGE_READ_ERROR)
@@ -203,6 +214,7 @@ class PaymentAccessibilityService : AccessibilityService() {
         val texts = ArrayList<String>()
         // Include-not-important nodes retain more layout wrappers than the default tree.
         val allowance = PaymentPageParser.readBudget(platform)
+        // Third slot records the first cut (one-based), so a clipped notice cannot hide a clipped field.
         val budget = intArrayOf(allowance.nodes, allowance.characters, 0)
         var windowId = -1
         try {
@@ -212,6 +224,10 @@ class PaymentAccessibilityService : AccessibilityService() {
                 CaptureTrace.d { "look $platform window=$windowId active window belongs to ${root.packageName}" }
                 reject(PaymentNotificationRejectionReason.PAGE_WINDOW_CHANGED)
                 return Look.TRANSIENT
+            }
+            if (platform == "cmb" && windowClasses[windowId] != CmbTransferFlow.ACTIVITY) {
+                cmb.clear()
+                return Look.DONE
             }
             collect(root, texts, 0, budget, allowance.depth)
         } catch (_: Exception) {
@@ -223,6 +239,12 @@ class PaymentAccessibilityService : AccessibilityService() {
             root.recycle()
         }
         val partial = budget[2] != 0
+        if (platform == "cmb") {
+            val action = cmb.onPage(owner, windowId, texts, firstCut = if (partial) budget[2] - 1 else null)
+            CaptureTrace.d { "page cmb window=$windowId partial=$partial ${cmb.shape(texts)}" }
+            handleTransfer(owner, action)
+            return Look.DONE
+        }
         val epoch = syncOrderContext(preferences)
         if (PaymentPageParser.paymentFailed(texts)) missedPayment.cancel(platform)
         CaptureTrace.d {
@@ -419,6 +441,31 @@ class PaymentAccessibilityService : AccessibilityService() {
             if (queued) onCaptureQueued(preferences, platform, payment)
         }
         return Look.DONE
+    }
+
+    private fun handleTransfer(owner: String, action: CmbTransferFlow.Action?) {
+        if (action == null) return
+        val preferences = CapturePreferences(this)
+        if (!connected || !eligible(preferences, "cmb") || preferences.queueOwnerUserId != owner) return
+        when (action) {
+            is CmbTransferFlow.Paid -> deliverOcr("cmb", owner,
+                action.candidate(preferences.installationId, System.currentTimeMillis()))
+            CmbTransferFlow.Retry -> handler.postDelayed({
+                val source = PaymentPageParser.CMB_PACKAGE
+                if (connected) look(source, source, "cmb", owner)
+            }, CONFIRMATION_LOOK_INTERVAL)
+            is CmbTransferFlow.Screenshot -> {
+                if (Build.VERSION.SDK_INT < 34 || !getSystemService(PowerManager::class.java).isInteractive) return
+                PaymentPageOcr.readWindow(this, action.windowId, onError = { code ->
+                    CaptureTrace.d { "ocr cmb window=${action.windowId} failed code=$code" }
+                    handleTransfer(owner, cmb.onOcr(owner, action, emptyList()))
+                }) { text ->
+                    val lines = text.lines().map(String::trim).filter(String::isNotEmpty)
+                    CaptureTrace.d { "ocr cmb window=${action.windowId} ${cmb.shape(lines)}" }
+                    handleTransfer(owner, cmb.onOcr(owner, action, lines))
+                }
+            }
+        }
     }
 
     /** Returns true when this event shows an embedded or Alipay cashier just closed together with its payment overlay. */
@@ -674,7 +721,7 @@ class PaymentAccessibilityService : AccessibilityService() {
 
     private fun collect(node: AccessibilityNodeInfo, texts: MutableList<String>, depth: Int, budget: IntArray, maxDepth: Int) {
         if (depth > maxDepth || budget[0]-- <= 0 || budget[1] <= 0) {
-            budget[2] = 1
+            if (budget[2] == 0) budget[2] = texts.size + 1
             return
         }
         if (node.isPassword) return
@@ -682,14 +729,14 @@ class PaymentAccessibilityService : AccessibilityService() {
             listOfNotNull(node.text, node.contentDescription).map { it.toString().trim() }
                 .filter(String::isNotBlank).distinct().forEach { value ->
                     val text = value.take(minOf(240, budget[1].coerceAtLeast(0)))
-                    if (text.length != value.length) budget[2] = 1
+                    if (text.length != value.length && budget[2] == 0) budget[2] = texts.size + 1
                     if (text.isNotEmpty()) texts.add(text)
                     budget[1] -= text.length
                 }
         }
         for (index in 0 until node.childCount) {
             if (budget[0] <= 0 || budget[1] <= 0) {
-                budget[2] = 1
+                if (budget[2] == 0) budget[2] = texts.size + 1
                 break
             }
             val child = node.getChild(index) ?: continue
@@ -723,6 +770,7 @@ class PaymentAccessibilityService : AccessibilityService() {
         orderContext.clear()
         cashierCaller.clear()
         wechatPayment.clear()
+        cmb.clear()
         pending?.let(handler::removeCallbacks)
         handler.removeCallbacks(paymentCodeCheck)
         return super.onUnbind(intent)
@@ -734,6 +782,7 @@ class PaymentAccessibilityService : AccessibilityService() {
         orderContext.clear()
         cashierCaller.clear()
         wechatPayment.clear()
+        cmb.clear()
         handler.removeCallbacksAndMessages(null)
         super.onDestroy()
     }

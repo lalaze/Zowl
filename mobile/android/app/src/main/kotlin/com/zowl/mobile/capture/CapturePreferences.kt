@@ -45,18 +45,21 @@ class CapturePreferences(context: Context) {
         return preferences.edit().putString(key, value).commit()
     }
 
+    // An old notification opt-in must never authorize reading bank pages.
+    private fun sourceKey(platform: String) = if (platform == "cmb") "source_cmb_transfer" else "source_$platform"
+
     fun isSourceEnabled(platform: String): Boolean =
-        preferences.getBoolean("source_$platform", platform == "alipay")
+        preferences.getBoolean(sourceKey(platform), platform == "alipay")
 
     fun hasSourcePreference(platform: String): Boolean =
-        preferences.contains("source_$platform")
+        preferences.contains(sourceKey(platform))
 
     fun setSourceEnabled(
         platform: String,
         enabled: Boolean,
     ) {
         require(platform in PaymentPageParser.platforms)
-        preferences.edit().putBoolean("source_$platform", enabled).apply()
+        preferences.edit().putBoolean(sourceKey(platform), enabled).apply()
     }
 
     /**

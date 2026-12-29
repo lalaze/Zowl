@@ -349,6 +349,7 @@ object CaptureNotificationPublisher {
                 "jd" -> R.string.capture_source_jd
                 "pupu" -> R.string.capture_source_pupu
                 "xianyu" -> R.string.capture_source_xianyu
+                "cmb" -> R.string.capture_source_cmb
                 else -> R.string.capture_source_other
             },
         )

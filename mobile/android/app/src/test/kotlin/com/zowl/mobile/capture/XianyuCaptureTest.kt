@@ -154,7 +154,7 @@ class XianyuCaptureTest {
 
     @Test fun xianyuPlatformCapabilitiesAndOcrGateRules() {
         assertEquals("xianyu", PaymentPageParser.platform("com.taobao.idlefish"))
-        assertEquals("xianyu", PaymentPageParser.platforms.last())
+        assertTrue("xianyu" in PaymentPageParser.platforms)
         assertTrue(PaymentPageParser.usesEmbeddedCashier("xianyu"))
         assertTrue(PaymentPageParser.usesEmbeddedCashier("taobao"))
         assertFalse(PaymentPageParser.readsPageText("xianyu"))

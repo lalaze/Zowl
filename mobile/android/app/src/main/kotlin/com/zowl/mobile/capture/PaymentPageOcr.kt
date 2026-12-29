@@ -363,6 +363,25 @@ object PaymentPageOcr {
      * the payment-page reads above. The image is recycled once recognised; [onText] gets the text.
      */
     fun readOrderPage(service: AccessibilityService, platform: String, windowId: Int, retry: Boolean = true, onText: (String) -> Unit) {
+        readWindow(service, windowId, onError = { errorCode ->
+            CaptureTrace.d { "order-page $platform window=$windowId read failed code=$errorCode" }
+            if (retry && errorCode == AccessibilityService.ERROR_TAKE_SCREENSHOT_INTERVAL_TIME_SHORT) {
+                handler.postDelayed({ readOrderPage(service, platform, windowId, retry = false, onText) },
+                    PaymentPageOcrSessions.FAST_INTERVAL)
+            }
+        }) { text ->
+            CaptureTrace.d { "order-page $platform window=$windowId ${PaymentOcrText.shape(text)}" }
+            onText(text)
+        }
+    }
+
+    /** One attempt only. A bank retry must first recheck the active window and its title. */
+    internal fun readWindow(
+        service: AccessibilityService,
+        windowId: Int,
+        onError: (Int?) -> Unit,
+        onText: (String) -> Unit,
+    ) {
         if (Build.VERSION.SDK_INT < 34) return
         try {
             service.takeScreenshotOfWindow(windowId, service.mainExecutor,
@@ -373,27 +392,14 @@ object PaymentPageOcr {
                             val hardware = Bitmap.wrapHardwareBuffer(buffer, result.colorSpace)
                             try { hardware?.copy(Bitmap.Config.ARGB_8888, false) } finally { hardware?.recycle() }
                         } catch (_: Exception) { null } finally { buffer.close() }
-                        if (bitmap == null) {
-                            CaptureTrace.d { "order-page $platform window=$windowId no image" }
-                            return
-                        }
-                        recognize(service, bitmap, onText = { text ->
-                            CaptureTrace.d { "order-page $platform window=$windowId ${PaymentOcrText.shape(text)}" }
-                            onText(text)
-                        }, onError = { CaptureTrace.d { "order-page $platform window=$windowId recognition failed" } })
+                        if (bitmap == null) return onError(null)
+                        recognize(service, bitmap, onText) { onError(null) }
                     }
 
-                    override fun onFailure(errorCode: Int) {
-                        CaptureTrace.d { "order-page $platform window=$windowId screenshot failed code=$errorCode" }
-                        // The system paces screenshots; the cashier's own read may have just used the slot.
-                        if (retry && errorCode == AccessibilityService.ERROR_TAKE_SCREENSHOT_INTERVAL_TIME_SHORT) {
-                            handler.postDelayed({ readOrderPage(service, platform, windowId, retry = false, onText) },
-                                PaymentPageOcrSessions.FAST_INTERVAL)
-                        }
-                    }
+                    override fun onFailure(errorCode: Int) = onError(errorCode)
                 })
         } catch (_: Exception) {
-            CaptureTrace.d { "order-page $platform window=$windowId screenshot refused" }
+            onError(null)
         }
     }
 

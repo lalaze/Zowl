@@ -234,7 +234,7 @@ class MainActivity : FlutterActivity() {
                     .map { it.toStatusMap() },
             "orderDetailsEnabled" to preferences.orderDetailsEnabled,
         ) +
-            // alipayEnabled, wechatEnabled, taobaoEnabled, pinduoduoEnabled, jdEnabled, pupuEnabled, xianyuEnabled
+            // alipayEnabled, wechatEnabled, taobaoEnabled, pinduoduoEnabled, jdEnabled, pupuEnabled, xianyuEnabled, cmbEnabled
             PaymentPageParser.platforms.associate { "${it}Enabled" to preferences.isSourceEnabled(it) }
 
     companion object {
