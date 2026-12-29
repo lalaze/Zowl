@@ -74,7 +74,7 @@ it("auto-links a unique normalized payee, excludes settled transactions, and hon
   payment("income", { type: "income" });
   payment("currency", { currency: "USD" });
   payment("amount", { amountMinor: 1 });
-  const settled = list().rules[0].latestSettled!;
+  const settled = list().rules[0].settled[0];
   expect(settled).toMatchObject({ status: "auto_linked", resultTransactionId: "ok" });
   resolve(settled.id, { action: "reopen", version: 2 });
   expect(list().pending[0].matches.map((m) => m.id)).toEqual(["ok"]);
@@ -217,4 +217,53 @@ it("does not backfill a new yearly rule and resuming on a skipped day advances t
   expect(service.update("a", created.id, { paused: false, version: 2 }, due, zone).nextDueDate).toBe("2029-01-30");
   service.resolve("a", entry.id, { action: "reopen", version: 2 }, due, zone);
   expect(list(due).pending[0]).toMatchObject({ id: entry.id, autoLinkAllowed: false });
+});
+
+it("keeps earlier auto-links visible and reversible, including voided payments", () => {
+  service.create("a", rule, now, zone);
+  payment("old");
+  list();
+  database.db.update(transactions).set({ voidedAt: stamp }).run();
+  const feb = new Date("2027-02-28T06:00Z");
+  resolve(list(feb).pending[0].id, { action: "skip", version: 1 });
+  const history = list(feb).rules[0].settled;
+  expect(history).toMatchObject([
+    { dueDate: "2027-02-28", status: "skipped", transactionVoided: false },
+    { dueDate: "2027-01-31", status: "auto_linked", transactionVoided: true },
+  ]);
+  resolve(history[1].id, { action: "reopen", version: history[1].version });
+  expect(list(feb).pending[0].dueDate).toBe("2027-01-31");
+});
+
+it("limits history to the twelve latest settled dates", () => {
+  service.create("a", rule, now, zone);
+  const later = new Date("2028-01-31T06:00Z");
+  for (const item of list(later).pending) resolve(item.id, { action: "skip", version: 1 });
+  const history = list(later).rules[0].settled;
+  expect(history).toHaveLength(12);
+  expect(history[0].dueDate).toBe("2028-01-31");
+  expect(history[11].dueDate).toBe("2027-02-28");
+});
+
+it("checks retries against the morning posting even after an amendment", () => {
+  const morning = new Date("2027-01-30T16:01Z");
+  service.create("a", rule, morning, zone);
+  const { id } = list(morning).pending[0];
+  const posted = service.resolve("a", id, post, morning, zone);
+  const first = database.db.select().from(transactionRevisions).get()!;
+  expect(createLedgerTransactionService(database.db).amendTransaction("a", {
+    transactionId: first.transactionId, expectedRevisionId: first.id, operationId: "amend",
+    facts: { ...first.factsSnapshot, categoryId: "a", amountMinor: 1900 }, learnCategoryRule: false,
+  }).status).toBe("completed");
+  expect(resolve(id, { ...post, amount: "18.70", categoryId: null })).toEqual(posted);
+  for (const patch of [{ amount: "19" }, { date: "2027-01-30" }, { categoryId: "a" }]) {
+    expect(() => resolve(id, { ...post, ...patch })).toThrow(expect.objectContaining({ status: 409 }));
+  }
+});
+
+it("can pause after the selected category changes kind", () => {
+  const { id } = service.create("a", { ...rule, categoryId: "a" }, now, zone);
+  database.db.update(categories).set({ kind: "income" }).run();
+  expect(service.update("a", id, { version: 1, paused: true }, now, zone).pausedAt).toBe(stamp);
+  expect(() => service.update("a", id, { version: 2, categoryId: "b" }, now, zone)).toThrow();
 });

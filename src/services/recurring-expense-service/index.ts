@@ -1,8 +1,8 @@
 import { randomUUID } from "node:crypto";
-import { and, desc, eq, gte, isNull, lt, lte, ne, sql } from "drizzle-orm";
+import { and, desc, eq, getTableColumns, gte, isNull, lt, lte, ne, sql } from "drizzle-orm";
 
 import { db, type Database } from "@/db/client";
-import { recurringExpenses as rules, recurringExpenseOccurrences as occurrences, transactions } from "@/db/schema";
+import { recurringExpenses as rules, recurringExpenseOccurrences as occurrences, transactionRevisions, transactions } from "@/db/schema";
 import { normalizeMerchantName } from "@/lib/merchant";
 import { createLedgerTransactionService } from "@/services/ledger-transaction";
 import { assertLedgerCategory } from "@/services/ledger-transaction/validation";
@@ -85,7 +85,7 @@ export function createRecurringExpenseService(database: Database = db) {
       const rule = getRule(source, userId, id);
       if (rule.version !== version) changed();
       const input = ruleSchema.parse({ ...rule, ...patch });
-      assertLedgerCategory(source, userId, input.categoryId, "expense");
+      if (input.categoryId !== rule.categoryId) assertLedgerCategory(source, userId, input.categoryId, "expense");
       let nextDueDate = rule.nextDueDate;
       if ((paused === false && rule.pausedAt) || input.dayOfMonth !== rule.dayOfMonth ||
           input.monthOfYear !== rule.monthOfYear) {
@@ -163,9 +163,13 @@ export function createRecurringExpenseService(database: Database = db) {
     return {
       rules: visible.map((rule) => ({
         ...rule,
-        latestSettled: database.select().from(occurrences).where(and(
-          eq(occurrences.recurringExpenseId, rule.id), ne(occurrences.status, "pending"),
-        )).orderBy(desc(occurrences.dueDate)).get() ?? null,
+        settled: database.select({
+          ...getTableColumns(occurrences),
+          transactionVoided: sql<boolean>`${transactions.voidedAt} is not null`.mapWith(Boolean),
+        }).from(occurrences)
+          .leftJoin(transactions, eq(transactions.id, occurrences.resultTransactionId))
+          .where(and(eq(occurrences.recurringExpenseId, rule.id), ne(occurrences.status, "pending")))
+          .orderBy(desc(occurrences.dueDate)).limit(12).all(),
       })),
       pending: entries, pendingCount: entries.length,
     };
@@ -180,8 +184,15 @@ export function createRecurringExpenseService(database: Database = db) {
       const rule = getRule(source, userId, row.recurringExpenseId);
       const stamp = now.toISOString();
       if (row.version !== input.version) {
+        if (row.version === input.version + 1 && input.action === "post" && row.status === "posted" && row.resultTransactionId) {
+          const original = tx.select({ facts: transactionRevisions.factsSnapshot }).from(transactionRevisions)
+            .where(and(eq(transactionRevisions.transactionId, row.resultTransactionId),
+              eq(transactionRevisions.kind, "posting"))).get()?.facts;
+          if (original && original.amountMinor === (input.amount ?? rule.amountMinor) &&
+              original.categoryId === (input.categoryId === undefined ? rule.categoryId : input.categoryId) &&
+              calendarDate(new Date(original.transactionTime), timezone) === input.date) return row;
+        }
         if (row.version === input.version + 1 && (
-          (input.action === "post" && row.status === "posted") ||
           (input.action === "skip" && row.status === "skipped") ||
           (input.action === "link" && row.status === "linked" && row.resultTransactionId === input.transactionId)
         )) return row;
