@@ -36,6 +36,9 @@ with duplicate detection across sources.
 - **Payment page capture (Android):** an accessibility service reads the payment-success page of Alipay and
   WeChat. Taobao, Pinduoduo, JD.com, Pupu, and Xianyu are experimental sources that are off by default. When an app shows no
   readable text (Android 14+), the window is read by on-device OCR instead.
+  China Merchants Bank outgoing transfers are also experimental and off by default. Zowl reads the amount and
+  payee from the form. Only a pending transfer with an unreadable result body allows OCR of the transfer result
+  window. The success heading has not been verified on a device.
 - **Statement import:** Alipay and WeChat Pay CSV/XLSX exports, or any CSV/XLSX with field mapping. You preview
   every row before anything is posted.
 - **Screenshots:** upload one or more payment screenshots, or share them to the app. Recognition uses a

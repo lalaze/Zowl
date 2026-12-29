@@ -78,10 +78,13 @@ payment-success page of enabled apps:
 - Alipay (on by default) and WeChat.
 - Taobao, Pinduoduo, JD.com, Pupu, and Xianyu as experimental sources, off by default ([ADR-0012](../docs/adr/0012-shopping-app-payment-pages.md)).
   The JD.com, Pupu, and Xianyu result-page rules were written without device samples, so expect misses.
+- China Merchants Bank outgoing transfers (experimental, off by default). The form supplies the amount and payee.
+  Only while a transfer awaits confirmation can Zowl screenshot the transfer result window for on-device OCR
+  if its body is unreadable. A submitted transfer does not count. The success heading has not been verified on a device.
 
 When a payment-flow window exposes no readable text on Android 14+, that one window is read by on-device OCR
 (Google ML Kit, Chinese model bundled in the APK) instead ([ADR-0010](../docs/adr/0010-automatic-ocr-for-unreadable-payment-pages.md)).
-Historical bills, refunds, transfers, and pages with ambiguous amounts are ignored. The recorded time is when
+Historical bills, refunds, and pages with ambiguous amounts are ignored. The recorded time is when
 the success page was observed. After one capture, a new checkout must be seen before the next payment counts.
 
 Candidates appear under the centre **+** → **Captured payments**, and Home shows a review card while any are
