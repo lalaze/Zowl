@@ -319,7 +319,7 @@ void main() {
     tester,
   ) async {
     await open(tester);
-    await tap(tester, find.text('Date · 2025-01-31'));
+    await tap(tester, find.text('2025-01-31'));
     final calendar = tester.widget<CalendarDatePicker>(
       find.byType(CalendarDatePicker),
     );

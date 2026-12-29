@@ -38,6 +38,20 @@ class _PendingCardState extends ConsumerState<_PendingCard> {
     final visual = category == null ? null : visualForCategory(category);
     final zone = ref.watch(_ledgerZone);
     final theme = Theme.of(context).textTheme;
+    final post = run == null
+        ? null
+        : () {
+            if (!_form.currentState!.validate()) return;
+            final amount = _amount?.trim() ?? _decimal(item.amountMinor);
+            run(
+              (repo) => repo.postExpense(
+                item,
+                amount: amount,
+                date: date,
+                categoryId: categoryId.isEmpty ? null : categoryId,
+              ),
+            );
+          };
     return ZeCard(
       margin: const EdgeInsets.only(bottom: 14),
       padding: const EdgeInsets.fromLTRB(16, 18, 16, 6),
@@ -71,7 +85,23 @@ class _PendingCardState extends ConsumerState<_PendingCard> {
                 ),
               ],
             ),
-            const SizedBox(height: 18),
+            if (item.matches.isNotEmpty) ...[
+              const SizedBox(height: 14),
+              Text(
+                tr('This may already be in your ledger:', '账本里可能已经有这笔：'),
+                style: theme.bodySmall,
+              ),
+              const SizedBox(height: 8),
+              for (final match in item.matches)
+                _MatchRow(
+                  match: match,
+                  zone: zone,
+                  onLink: run == null
+                      ? null
+                      : () => run((repo) => repo.linkExpense(item, match)),
+                ),
+            ],
+            const SizedBox(height: 14),
             _AmountField(
               key: ValueKey(item.amountMinor),
               initial: _amount ?? _decimal(item.amountMinor),
@@ -82,78 +112,26 @@ class _PendingCardState extends ConsumerState<_PendingCard> {
               id: categoryId,
               onChanged: (id) => setState(() => _category = id),
             ),
-            TextButton.icon(
-              onPressed: run == null ? null : _pickDate,
-              icon: const Icon(Icons.calendar_today_rounded, size: 17),
-              label: Text(tr('Date · $date', '日期 · $date')),
-            ),
-            for (final match in item.matches)
-              Container(
-                decoration: BoxDecoration(
-                  color: context.ze.well,
-                  borderRadius: BorderRadius.circular(16),
-                ),
-                margin: const EdgeInsets.only(bottom: 10),
-                padding: const EdgeInsets.fromLTRB(12, 10, 4, 10),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            match.merchantName ??
-                                match.description ??
-                                tr('Payment', '付款'),
-                            style: theme.titleSmall,
-                          ),
-                          Text(
-                            formatMoneyWithSymbol(match.amountMinor),
-                            style: theme.titleMedium,
-                          ),
-                          Text(
-                            DateFormat('yyyy-MM-dd HH:mm').format(
-                              tz.TZDateTime.from(
-                                DateTime.parse(match.transactionTime),
-                                zone,
-                              ),
-                            ),
-                            style: theme.bodySmall,
-                          ),
-                        ],
-                      ),
-                    ),
-                    TextButton(
-                      onPressed: run == null
-                          ? null
-                          : () => run((repo) => repo.linkExpense(item, match)),
-                      child: Text(tr('This one', '就是这笔')),
-                    ),
-                  ],
-                ),
-              ),
-            FilledButton(
-              onPressed: run == null
-                  ? null
-                  : () {
-                      if (!_form.currentState!.validate()) return;
-                      final amount =
-                          _amount?.trim() ?? _decimal(item.amountMinor);
-                      run(
-                        (repo) => repo.postExpense(
-                          item,
-                          amount: amount,
-                          date: date,
-                          categoryId: categoryId.isEmpty ? null : categoryId,
-                        ),
-                      );
-                    },
-              child: Text(
-                item.matches.isEmpty
-                    ? tr('Confirm and post', '确认入账')
-                    : tr('Record separately', '另记一笔'),
+            const SizedBox(height: 12),
+            InkWell(
+              onTap: run == null ? null : _pickDate,
+              borderRadius: BorderRadius.circular(18),
+              child: InputDecorator(
+                decoration: InputDecoration(labelText: tr('Date', '日期')),
+                child: Text(date, style: theme.bodyLarge),
               ),
             ),
+            const SizedBox(height: 14),
+            if (item.matches.isEmpty)
+              FilledButton(
+                onPressed: post,
+                child: Text(tr('Confirm and post', '确认入账')),
+              )
+            else
+              OutlinedButton(
+                onPressed: post,
+                child: Text(tr('Record separately', '另记一笔')),
+              ),
             TextButton(
               onPressed: run == null
                   ? null
@@ -162,6 +140,75 @@ class _PendingCardState extends ConsumerState<_PendingCard> {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// A payment already in the ledger that may be this expense. Linking it is the
+/// answer that cannot book the payment twice, so it carries the filled button.
+class _MatchRow extends StatelessWidget {
+  const _MatchRow({
+    required this.match,
+    required this.zone,
+    required this.onLink,
+  });
+  final ExpenseMatch match;
+  final tz.Location zone;
+  final VoidCallback? onLink;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context).textTheme;
+    final time = tz.TZDateTime.from(
+      DateTime.parse(match.transactionTime),
+      zone,
+    );
+    return Container(
+      decoration: BoxDecoration(
+        color: context.ze.well,
+        borderRadius: BorderRadius.circular(18),
+      ),
+      margin: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.fromLTRB(16, 12, 12, 12),
+      // Large text drops the button below the payment instead of overflowing.
+      child: Wrap(
+        alignment: WrapAlignment.spaceBetween,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        spacing: 8,
+        runSpacing: 8,
+        children: [
+          ConstrainedBox(
+            constraints: const BoxConstraints(minWidth: 120),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  match.merchantName ??
+                      match.description ??
+                      tr('Payment', '付款'),
+                  style: theme.titleSmall,
+                ),
+                Text(
+                  formatMoneyWithSymbol(match.amountMinor),
+                  style: theme.titleMedium,
+                ),
+                Text(
+                  DateFormat('yyyy-MM-dd HH:mm').format(time),
+                  style: theme.bodySmall,
+                ),
+              ],
+            ),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              minimumSize: const Size(64, 44),
+              padding: const EdgeInsets.symmetric(horizontal: 14),
+            ),
+            onPressed: onLink,
+            child: Text(tr('This one', '就是这笔')),
+          ),
+        ],
       ),
     );
   }

@@ -124,19 +124,35 @@ class _RecurringScreenState extends ConsumerState<RecurringScreen> {
                       if (page.hasError)
                         ErrorView(error: page.error!, onRetry: _refresh),
                       if (data == null && page.isLoading) const OwlLoading(),
-                      if (data != null) ...[
+                      if (data != null &&
+                          data.pending.isEmpty &&
+                          data.rules.isEmpty)
+                        EmptyView(
+                          message: tr('No fixed expenses yet', '还没有固定支出'),
+                          subtitle: tr(
+                            'Add rent, memberships or utilities. Each one waits here for you when it is due.',
+                            '把房租、会员费、水电费加进来，到期会在这里等你确认。',
+                          ),
+                          action: ZePrimaryButton(
+                            label: tr('Add fixed expense', '新增固定支出'),
+                            onPressed: disabled ? null : _edit,
+                          ),
+                        )
+                      else if (data != null) ...[
                         ZeSectionHeader(
                           title: tr('Awaiting confirmation', '待确认'),
-                          trailing: ZeBadge(
-                            label: '${data.pending.length}',
-                            tone: ZeTone.warn,
-                          ),
+                          trailing: data.pending.isEmpty
+                              ? null
+                              : ZeBadge(
+                                  label: '${data.pending.length}',
+                                  tone: ZeTone.warn,
+                                ),
                         ),
                         const SizedBox(height: 12),
                         if (data.pending.isEmpty)
                           Text(
                             tr('Nothing due today', '暂无待确认支出'),
-                            style: Theme.of(context).textTheme.bodyMedium,
+                            style: Theme.of(context).textTheme.bodySmall,
                           ),
                         for (final item in data.pending)
                           _PendingCard(
@@ -149,20 +165,6 @@ class _RecurringScreenState extends ConsumerState<RecurringScreen> {
                           title: tr('Expense list', '支出清单'),
                           trailing: ZeBadge(label: '${data.rules.length}'),
                         ),
-                        if (data.rules.isEmpty) ...[
-                          const SizedBox(height: 12),
-                          Text(
-                            tr(
-                              'Add rent, memberships or utilities to get started.',
-                              '可以先添加房租、会员费或水电费。',
-                            ),
-                          ),
-                          const SizedBox(height: 20),
-                          ZePrimaryButton(
-                            label: tr('Add fixed expense', '新增固定支出'),
-                            onPressed: disabled ? null : _edit,
-                          ),
-                        ],
                         ZeGroup(
                           children: [
                             for (final rule in data.rules)
@@ -190,7 +192,7 @@ class _RecurringScreenState extends ConsumerState<RecurringScreen> {
 
 enum _Choice { edit, pause, delete }
 
-class _RuleRow extends StatelessWidget {
+class _RuleRow extends StatefulWidget {
   const _RuleRow({
     super.key,
     required this.rule,
@@ -202,6 +204,13 @@ class _RuleRow extends StatelessWidget {
   final ValueChanged<_Mutation>? run;
   final VoidCallback onEdit;
   final VoidCallback onDelete;
+
+  @override
+  State<_RuleRow> createState() => _RuleRowState();
+}
+
+class _RuleRowState extends State<_RuleRow> {
+  bool _earlier = false;
 
   Widget _period(BuildContext context, SettledExpense period) {
     final status = switch (period.status) {
@@ -230,9 +239,14 @@ class _RuleRow extends StatelessWidget {
         ),
         if (period.status != Settlement.posted)
           TextButton(
-            onPressed: run == null
+            // Ends on the page margin, under the amounts and badges above.
+            style: TextButton.styleFrom(
+              padding: const EdgeInsets.only(left: 16),
+              alignment: AlignmentDirectional.centerEnd,
+            ),
+            onPressed: widget.run == null
                 ? null
-                : () => run!((repo) => repo.reopenExpense(period)),
+                : () => widget.run!((repo) => repo.reopenExpense(period)),
             child: Text(tr('Undo', '撤销')),
           ),
       ],
@@ -241,6 +255,7 @@ class _RuleRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final rule = widget.rule;
     final paused = rule.pausedAt != null;
     final repeat = rule.monthOfYear == null
         ? tr('Monthly', '每月')
@@ -270,17 +285,29 @@ class _RuleRow extends StatelessWidget {
                 ),
               ),
               PopupMenuButton<_Choice>(
-                enabled: run != null,
+                enabled: widget.run != null,
                 tooltip: tr('Manage ${rule.name}', '管理${rule.name}'),
-                icon: const Icon(Icons.more_horiz_rounded),
+                // The glyph's own blank space would leave it short of the edge.
+                child: SizedBox.square(
+                  dimension: 48,
+                  child: Align(
+                    alignment: AlignmentDirectional.centerEnd,
+                    child: Transform.translate(
+                      offset: const Offset(4, 0),
+                      child: const Icon(Icons.more_horiz_rounded),
+                    ),
+                  ),
+                ),
                 onSelected: (choice) {
                   switch (choice) {
                     case _Choice.edit:
-                      onEdit();
+                      widget.onEdit();
                     case _Choice.pause:
-                      run?.call((repo) => repo.setExpensePaused(rule, !paused));
+                      widget.run?.call(
+                        (repo) => repo.setExpensePaused(rule, !paused),
+                      );
                     case _Choice.delete:
-                      onDelete();
+                      widget.onDelete();
                   }
                 },
                 itemBuilder: (_) => [
@@ -315,6 +342,19 @@ class _RuleRow extends StatelessWidget {
             ExpansionTile(
               tilePadding: EdgeInsets.zero,
               shape: const Border(),
+              visualDensity: VisualDensity.compact,
+              trailing: Transform.translate(
+                offset: const Offset(6, 0),
+                child: AnimatedRotation(
+                  turns: _earlier ? 0.5 : 0,
+                  duration: const Duration(milliseconds: 200),
+                  child: Icon(
+                    Icons.expand_more_rounded,
+                    color: context.ze.faint,
+                  ),
+                ),
+              ),
+              onExpansionChanged: (open) => setState(() => _earlier = open),
               title: Text(
                 tr('Earlier periods', '更早的记录'),
                 style: theme.bodyMedium,
