@@ -218,6 +218,12 @@ class CmbTransferFlowTest {
                     listOf("转账金额", "人民币45.00", "￥42.50"), listOf("转账金额", "45.00元（免手续费）"),
                     listOf("转账金额", "￥45.00（实时）"), listOf("转账金额", "45.00美元"), listOf("转账金额", "42.50美元"),
                     listOf("￥45.00 实时到账"), listOf("转账金额 ￥45.00"), listOf("转账金额￥45.00"),
+                    listOf("手续费：0.00元", "￥45.00"), listOf("手续费：免手续费", "￥45.00"),
+                    listOf("转账金额", "手续费", "￥45.00", "免手续费"),
+                    listOf("收款人", "转账金额", "到账时间", "林示例", "45.00元（免手续费）", "实时"),
+                    listOf("45.00元 实时到账"), listOf("45.00（实时）"), listOf("42.50美元"),
+                    listOf("转账金额人民币45.00"), listOf("转账金额（元）：45.00"), listOf("转账金额(元)", "45"),
+                    listOf("转账金额", "美元45.00"), listOf("转账金额", "42.50 USD"),
                 )) {
                     page(form())
                     assertNull(shown.toString(), page(success + shown))
@@ -230,6 +236,8 @@ class CmbTransferFlowTest {
                     listOf("转账金额", "42.50元（免手续费）"), listOf("￥42.50 实时到账"),
                     listOf("转账金额", "3天内到账", "￥42.50"), listOf("到账时间", "2026-01-02"), listOf("12:30"),
                     listOf("手续费", "￥0.00"), listOf("手续费：0.00元"),
+                    listOf("手续费：0.00元", "￥42.50"), listOf("转账金额（元）", "42.50"),
+                    listOf("转账金额", "手续费", "￥42.50", "免手续费"), listOf("2026.01.02"), listOf("3.5%"),
                 )) {
                     page(form())
                     paid(page(success + shown))

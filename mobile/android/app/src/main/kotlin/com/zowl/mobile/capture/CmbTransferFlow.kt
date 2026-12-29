@@ -207,10 +207,14 @@ internal class CmbTransferFlow(private val now: () -> Long) {
             val match = amountLabel.matchEntire(line)
             if (match != null) {
                 val value = match.groupValues[1].ifEmpty { lines.getOrNull(index + 1).orEmpty() }
-                if (leadingMoney.containsMatchIn(value) || match.groupValues[1].isNotEmpty()) labelled.add(readMoney(value))
-            } else if (writtenMoney.matches(line) || signedMoney.containsMatchIn(line)) {
-                // The fee, usually ￥0.00, is not the transfer.
-                if (lines.getOrNull(index - 1)?.startsWith("手续费") != true) bare.add(readMoney(line))
+                if (leadingMoney.containsMatchIn(value) || foreign.containsMatchIn(value) || match.groupValues[1].isNotEmpty()) {
+                    labelled.add(readMoney(value))
+                }
+            } else if (writtenMoney.containsMatchIn(line)) {
+                // The fee, usually ￥0.00, is not the transfer. Below both labels the first value is the amount.
+                val fee = feeLabel.matches(lines.getOrNull(index - 1).orEmpty()) &&
+                    !amountLabel.matches(lines.getOrNull(index - 2).orEmpty())
+                if (!fee) bare.add(readMoney(line))
             }
         }
         return labelled.ifEmpty { bare }
@@ -220,7 +224,7 @@ internal class CmbTransferFlow(private val now: () -> Long) {
     private fun readMoney(value: String): Long? {
         val match = leadingMoney.find(value) ?: return null
         val rest = value.substring(match.range.last + 1)
-        if (excluded.containsMatchIn(rest) || moneySign.containsMatchIn(rest)) return null
+        if (foreign.containsMatchIn(rest) || moneySign.containsMatchIn(rest)) return null
         return parseMoney(match.groupValues[1])
     }
 
@@ -249,6 +253,8 @@ internal class CmbTransferFlow(private val now: () -> Long) {
         private val titleBar = Regex("""(?:转账结果|转账|返回|关闭|转账记录|更多(?:[,，]有(\d+\+?)条未读消息)?)(?:[,，]按钮)?""")
         private val name = Regex("""[\p{L}\p{N}\p{P}·•*＆& ]{2,60}""")
         private val excluded = Regex("转入|转账收入|收到转账|收款到账|收款通知|收款成功|到账通知|理财|基金|还款|招商银行安全输入|美元|港币|日元|外币")
+        private val foreign = Regex("美元|港币|日元|欧元|英镑|外币|USD|HKD|JPY|EUR|GBP|[$€£]")
+        private val feeLabel = Regex("""手续费\s*[：:]?""")
         private val otherTransfer = Regex("手机号转账|转账到手机号|转到手机号")
         private val verification = Regex("安全输入|密码|验证码|人脸|刷脸|指纹|加载中|正在加载|请稍候|请稍后")
         private val negative = Regex(
@@ -257,15 +263,16 @@ internal class CmbTransferFlow(private val now: () -> Long) {
         )
         // A value needs a separator: "收款人将收到短信" and "金额以到账为准" are notes, not fields.
         private val recipientLabel = Regex("""收款人(?:姓名)?(?:\s*[：:]\s*|\s+|$)(.*)""")
-        private val amountLabel = Regex("""(?:转账)?金额(?:\s*[：:]\s*|\s+|(?=[\d¥￥])|$)(.*)""")
+        private val amountLabel = Regex("""(?:转账)?金额(?:[（(](?:元|人民币)[）)])?(?:\s*[：:]\s*|\s+|(?=[\d¥￥]|人民币)|$)(.*)""")
         private val anyLabel = Regex("""(?:收款|付款|转账|到账|开户|交易|手续)\S{0,6}[：:]?""")
         private val moneySign = Regex("""[¥￥]|人民币""")
-        private val signedMoney = Regex("""^(?:人民币|[¥￥])\s*\d""")
         // Not "2小时内到账", "3天", "12:30" or a date: those start with a number that is no amount.
         private val leadingMoney = Regex("""^(?:人民币|[¥￥])?\s*(\d[\d,.]*(?:\s+\d[\d,.]*)*)(?!\s*(?:[\d,.]|小时|分钟|秒|天|日|月|年|个|笔|张|次|折|[:：/-]))""")
         private val money = Regex("""(?:人民币|[¥￥])?\s*([\d,.]+)\s*元?""")
         // A lone plain integer is as likely the unread badge as an amount.
-        private val writtenMoney = Regex("""(?:人民币|[¥￥])\s*[\d,.]+\s*元?|[\d,.]+\s*元|\d[\d,]*\.\d+|\d{1,3}(?:,\d{3})+""")
+        private val writtenMoney = Regex(
+            """^(?:(?:人民币|[¥￥])\s*\d|\d[\d,.]*\s*元|\d[\d,]*\.\d+(?![\d.%])|\d{1,3}(?:,\d{3})+(?!\d))""",
+        )
         private val RETRY_DELAYS = listOf(400L, 800L, 1_500L, 3_000L)
     }
 }
