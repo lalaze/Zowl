@@ -42,6 +42,7 @@ with duplicate detection across sources.
   pluggable HTTP provider. The default `mock` provider never sends images anywhere and leaves fields for you to
   fill in.
 - **Manual entry**.
+- **Fixed expenses (web)**. Review monthly or yearly payments when due and link payments already in the ledger.
 
 **Keeping it accurate**
 

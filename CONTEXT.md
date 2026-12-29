@@ -7,6 +7,12 @@ Zowl (originally zeMoney) turns user-provided financial facts into posted transa
 **Read-only API Token**:
 A named bearer credential that lets a client read everything its owner can access with GET or HEAD. It has no expiry. An operator can revoke it independently of login sessions. See ADR-0015.
 
+**Recurring Expense**:
+A monthly or yearly CNY expense rule with an optional fixed amount, payee and category. Its next due date follows the owner's ledger time zone. See ADR-0016.
+
+**Expense Occurrence**:
+One due date of a Recurring Expense. It starts pending and can be posted, linked to an existing payment automatically or by the user, or skipped. Undoing a link or skip disables automatic linking for that date.
+
 **Posting**:
 The final act of turning a valid candidate into a posted transaction. Saving staged data, recognition results, or review choices is not posting.
 _Avoid_: save, import (when referring to the final ledger write)
@@ -32,7 +38,7 @@ A terminal action removing a posted transaction from the active ledger, statisti
 _Avoid_: delete, soft delete
 
 **Source Provenance**:
-Immutable information explaining whether a posted transaction originated from manual entry, a statement file, a payment screenshot, or a notification candidate. Amendments do not rewrite it.
+Immutable information explaining whether a posted transaction originated from manual entry, a statement file, a payment screenshot, a notification or payment page candidate, or a recurring expense occurrence. The `recurring_expense` provenance records the rule and occurrence IDs while the transaction source stays `manual`. Amendments do not rewrite it.
 _Avoid_: current edited values, review status
 
 **Bill Supplemental Evidence**:
