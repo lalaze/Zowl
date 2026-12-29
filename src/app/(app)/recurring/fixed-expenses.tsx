@@ -23,12 +23,17 @@ function AmountAndCategory({ item, categories, required }: {
   item: Rule | Pending | null; categories: SelectOption[]; required: boolean;
 }) {
   const t = useT();
+  const [invalid, setInvalid] = useState(false);
   return <>
     <label className="grid min-w-0 gap-2">
       {t("Amount (CNY)", "金额（元）")}
-      <Input name="amount" type="number" inputMode="decimal" min="0.01" step="0.01" max="9999999999999.99"
+      <Input name="amount" type="text" inputMode="decimal" pattern="(?!0+(\.0{1,2})?$)[0-9]{1,13}(\.[0-9]{1,2})?"
+        aria-invalid={invalid} onInvalid={() => setInvalid(true)} onInput={() => setInvalid(false)}
         required={required} defaultValue={item?.amountMinor ? minorToDecimal(item.amountMinor) : ""}
         placeholder={required ? "0.00" : t("Leave blank if it varies", "金额不固定可留空")} />
+      {invalid && <span role="alert" className="text-xs text-danger">
+        {t("Enter a positive amount like 0.50, with up to two decimal places.", "请输入大于零的金额，最多两位小数，例如 0.50。")}
+      </span>}
     </label>
     <div className="grid min-w-0 gap-2">
       {t("Category", "分类")}
@@ -44,7 +49,12 @@ function RuleDialog({ rule, today, categories, save, close, busy, error }: Pick<
   const t = useT();
   const ref = useRef<HTMLDialogElement>(null);
   const [cadence, setCadence] = useState<string>(rule?.cadence ?? "monthly");
-  useEffect(() => { ref.current?.showModal(); }, []);
+  useEffect(() => {
+    const dialog = ref.current;
+    if (!dialog) return;
+    if (!dialog.open) dialog.showModal();
+    return () => dialog.close();
+  }, []);
   return (
     <dialog ref={ref} onCancel={close} aria-labelledby="rule-title"
       className="fixed inset-0 m-auto max-h-[92dvh] w-[calc(100%-2rem)] max-w-xl rounded-[28px] bg-surface p-5 text-foreground backdrop:bg-slate-950/55 sm:p-7">
@@ -115,6 +125,14 @@ export function FixedExpenses({ data, today, timezone, categories }: Props) {
   const action = (item: { id: string; version: number }, name: string, fields = {}) =>
     save("/occurrences/" + item.id, "POST", { version: item.version, action: name, ...fields });
   const status = { posted: t("Posted", "已入账"), linked: t("Linked", "已关联"), auto_linked: t("Auto-linked", "已自动关联"), skipped: t("Skipped", "已跳过"), pending: t("Pending", "待确认") };
+  const period = (item: Rule["settled"][number]) => (
+    <div key={item.id} className="flex flex-wrap items-center gap-2 text-xs font-bold">
+      {item.dueDate} · {status[item.status]}
+      {item.transactionVoided && <span className="text-danger">{t("Transaction deleted", "账目已删除")}</span>}
+      {item.status !== "posted" && <Button size="sm" variant="ghost" disabled={busy}
+        onClick={() => action(item, "reopen")}>{t("Undo", "撤销")}</Button>}
+    </div>
+  );
   return (
     <div className="mx-auto max-w-5xl space-y-6">
       <PageHeader title={t("Fixed expenses", "固定支出")} description={t("Review each payment when it’s due, or link it to your ledger.", "到期后确认入账，或关联账本中已有的交易。")}
@@ -163,15 +181,16 @@ export function FixedExpenses({ data, today, timezone, categories }: Props) {
         <Card className="divide-y divide-divider">
           {!data.rules.length && <p className="p-5 text-sm font-semibold text-muted">{t("Add rent, memberships or utilities to get started.", "可以先添加房租、会员费或水电费。")}</p>}
           {data.rules.map((rule) => {
-            const last = rule.latestSettled;
+            const [last, ...earlier] = rule.settled;
             return <div key={rule.id} className="flex flex-wrap items-center justify-between gap-3 p-5">
               <div className="min-w-0 space-y-1">
                 <h3 className="break-words font-black">{rule.name} · {rule.amountMinor ? money(rule.amountMinor) : t("Varies", "金额不定")}</h3>
                 <p className="text-sm font-semibold text-muted">{rule.cadence === "monthly" ? t("Monthly", "每月") : t("Yearly", "每年")} · {rule.pausedAt ? t("Paused", "已暂停") : t("Next due", "下次到期") + " " + rule.nextDueDate}</p>
-                {last && <div className="flex flex-wrap items-center gap-2 text-xs font-bold">
-                  {last.dueDate} · {status[last.status]}
-                  {last.status !== "posted" && <Button size="sm" variant="ghost" disabled={busy} onClick={() => action(last, "reopen")}>{t("Undo", "撤销")}</Button>}
-                </div>}
+                {last && period(last)}
+                {earlier.length > 0 && <details className="space-y-2 text-xs font-bold">
+                  <summary className="cursor-pointer py-2 text-muted">{t("Earlier periods", "更早的记录")}</summary>
+                  {earlier.map(period)}
+                </details>}
               </div>
               <div className="flex flex-wrap gap-2">
                 <Button size="sm" variant="outline" disabled={busy} onClick={() => edit(rule)}>{t("Edit", "编辑")}</Button>
