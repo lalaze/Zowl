@@ -231,3 +231,35 @@ test("mobile capture retries show the latest review and reject stale actions", a
   expect(skipped.status()).toBe(200);
   expect(await upload()).toMatchObject({ reviewStatus: "completed", resultCode: "SKIPPED_BY_USER" });
 });
+
+test("mobile bearer can review and post a due fixed expense", async ({ request }) => {
+  const login = await request.post("/api/auth/token", { data: credentials });
+  const { data: session } = await login.json();
+  const headers = { authorization: `Bearer ${session.accessToken}` };
+  const path = "/api/recurring-expenses";
+  const day = new Intl.DateTimeFormat("en-US", { day: "numeric", timeZone: session.user.timezone }).format(new Date());
+  const created = await request.post(path, {
+    headers,
+    data: {
+      name: "Sample membership", amountMinor: 2345, merchantName: null, categoryId: null,
+      cadence: "monthly", dayOfMonth: Number(day), monthOfYear: null,
+    },
+  });
+  expect(created.status()).toBe(201);
+  const { data: rule } = await created.json();
+  const list = async () => (await (await request.get(path, { headers })).json()).data;
+  const due = (await list()).pending.find((item: { recurringExpenseId: string }) => item.recurringExpenseId === rule.id);
+  expect(due).toMatchObject({ amountMinor: 2345, matches: [], dueDate: rule.nextDueDate });
+  const posted = await request.post(`${path}/occurrences/${due.id}`, {
+    headers,
+    data: {
+      action: "post", version: due.version, amount: "23.45", date: due.dueDate,
+      categoryId: null, acknowledgedTransactionIds: [],
+    },
+  });
+  expect(posted.status()).toBe(200);
+  const updated = (await list()).rules.find((item: { id: string }) => item.id === rule.id);
+  expect(updated.settled).toMatchObject([{ id: due.id, status: "posted", transactionVoided: false }]);
+  const archived = await request.delete(`${path}/${rule.id}`, { headers, data: { version: updated.version } });
+  expect(archived.status()).toBe(200);
+});
