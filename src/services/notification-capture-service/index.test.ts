@@ -5,6 +5,7 @@ import { eq } from "drizzle-orm";
 import { migrate } from "drizzle-orm/better-sqlite3/migrator";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
+import { createRecurringExpenseService } from "@/services/recurring-expense-service";
 import { createDatabase } from "@/db/client";
 import {
   categories,
@@ -146,6 +147,23 @@ describe("notification capture service", () => {
   });
 
   afterEach(() => database.sqlite.close());
+
+  it("holds an authorized payment after a fixed expense was posted", async () => {
+    const recurring = createRecurringExpenseService(database.db);
+    const now = new Date("2026-07-25T05:00Z");
+    const zone = "Asia/Shanghai";
+    recurring.create("user-a", {
+      name: "Reading club", amountMinor: 1880, merchantName: null, categoryId: null,
+      cadence: "monthly", monthOfYear: null, dayOfMonth: 25,
+    }, now, zone);
+    const entry = recurring.list("user-a", now, zone).pending[0];
+    recurring.resolve("user-a", entry.id, { action: "post", date: entry.dueDate, version: 1 }, now, zone);
+    service.updateSettings("user-a", { autoPostAlipay: true });
+    const result = await service.ingest("user-a", { events: [event()] });
+    expect(result.items[0]).toMatchObject({ reviewStatus: "reviewing" });
+    expect(service.list("user-a", {}).items[0].duplicateStatus).toBe("possible_duplicate");
+    expect(database.db.select().from(transactions).all()).toHaveLength(1);
+  });
 
   it("does not auto-post repeated merchantless notifications with different delivery times", async () => {
     service.updateSettings("user-a", { autoPostAlipay: true });

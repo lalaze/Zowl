@@ -32,7 +32,7 @@ function assertTimeZone(timeZone: string) {
   }
 }
 
-function zonedDateTimeToUtc(
+export function zonedDateTimeToUtc(
   value: CalendarMonth & {
     day: number;
     hour?: number;
