@@ -9,6 +9,7 @@ import 'package:zowl_mobile/core/config.dart';
 import 'package:zowl_mobile/core/models.dart';
 import 'package:zowl_mobile/core/payment_capture.dart';
 import 'package:zowl_mobile/core/providers.dart';
+import 'package:zowl_mobile/core/recurring_expenses.dart';
 import 'package:zowl_mobile/core/repository.dart';
 import 'package:zowl_mobile/core/theme.dart';
 import 'package:zowl_mobile/features/auth/login_screen.dart';
@@ -132,6 +133,10 @@ class _GoldenPaymentCaptureBridge implements PaymentCaptureBridge {
 
 class _GoldenRepository extends ZowlRepository {
   _GoldenRepository(super.api, super.tokenStore);
+
+  @override
+  Future<RecurringExpenses> recurringExpenses() async =>
+      const RecurringExpenses(rules: [], pending: []);
 
   @override
   Future<SessionUser> session() async => _user;

@@ -12,6 +12,7 @@ import 'package:zowl_mobile/core/config.dart';
 import 'package:zowl_mobile/core/models.dart';
 import 'package:zowl_mobile/core/payment_capture.dart';
 import 'package:zowl_mobile/core/providers.dart';
+import 'package:zowl_mobile/core/recurring_expenses.dart';
 import 'package:zowl_mobile/core/repository.dart';
 import 'package:zowl_mobile/core/screenshot_picker.dart';
 import 'package:zowl_mobile/core/theme.dart';
@@ -263,6 +264,12 @@ class TransactionRequest {
 
 class FakeZowlRepository extends ZowlRepository {
   FakeZowlRepository(super.api, super.tokenStore);
+
+  Future<RecurringExpenses> Function()? loadExpenses;
+
+  @override
+  Future<RecurringExpenses> recurringExpenses() async =>
+      loadExpenses?.call() ?? const RecurringExpenses(rules: [], pending: []);
 
   SessionUser user = testUser;
   List<Category> categoryItems = const [foodCategory, salaryCategory];

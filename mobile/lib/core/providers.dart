@@ -10,6 +10,7 @@ import 'l10n.dart';
 import 'models.dart';
 import 'native_language.dart';
 import 'payment_capture.dart';
+import 'recurring_expenses.dart';
 import 'repository.dart';
 import 'screenshot_picker.dart';
 import 'theme.dart';
@@ -203,6 +204,11 @@ final recognitionProviderInfoProvider = FutureProvider<RecognitionProviderInfo>(
   (ref) => ref.watch(repositoryProvider).recognitionProvider(),
 );
 
+final recurringExpensesProvider = FutureProvider<RecurringExpenses>(
+  (ref) => ref.watch(repositoryProvider).recurringExpenses(),
+  retry: (_, _) => null,
+);
+
 final notificationCapturePageProvider = FutureProvider<NotificationCapturePage>(
   (ref) => ref.watch(repositoryProvider).notificationCaptures(),
 );
@@ -224,10 +230,17 @@ int pendingScreenshotReviews(List<RecognitionJob> jobs) => jobs
           ),
     );
 
+final dueExpenseCountProvider = recurringExpensesProvider.select(
+  (page) => page.value?.pending.length ?? 0,
+);
+
 final pendingReviewCountProvider = FutureProvider<int>((ref) async {
-  final jobs = await ref.watch(recognitionJobsProvider.future);
-  final captures = await ref.watch(notificationCapturePageProvider.future);
-  return captures.pendingCount + pendingScreenshotReviews(jobs);
+  final due = ref.watch(dueExpenseCountProvider);
+  final (jobs, captures) = await (
+    ref.watch(recognitionJobsProvider.future),
+    ref.watch(notificationCapturePageProvider.future),
+  ).wait;
+  return due + captures.pendingCount + pendingScreenshotReviews(jobs);
 });
 final notificationHistoryProvider = FutureProvider<NotificationCapturePage>(
   (ref) => ref
@@ -253,6 +266,7 @@ final ledgerRefreshProvider = NotifierProvider<LedgerRefreshController, int>(
 void refreshLedger(WidgetRef ref) {
   ref.read(ledgerRefreshProvider.notifier).refresh();
   ref.invalidate(statisticsProvider);
+  ref.invalidate(recurringExpensesProvider);
   ref.invalidate(notificationCapturePageProvider);
   ref.invalidate(notificationCapturePagesProvider);
   ref.invalidate(notificationHistoryProvider);

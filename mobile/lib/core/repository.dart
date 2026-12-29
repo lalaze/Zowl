@@ -3,6 +3,7 @@ import 'package:image_picker/image_picker.dart';
 
 import 'api.dart';
 import 'models.dart';
+import 'recurring_expenses.dart';
 
 Map<String, dynamic> _map(dynamic value) =>
     Map<String, dynamic>.from(value as Map);
@@ -83,6 +84,83 @@ class ZowlRepository {
     data: {'disabled': disabled},
     decode: (json) => AdminAccount.fromJson(_map(json)),
   );
+
+  static const _recurring = '/api/recurring-expenses';
+
+  Future<RecurringExpenses> recurringExpenses() => api.requestData(
+    _recurring,
+    decode: (json) => RecurringExpenses.fromJson(_map(json)),
+  );
+
+  Future<void> saveExpenseRule({
+    ExpenseRule? rule,
+    required String name,
+    required String? merchantName,
+    required int? amountMinor,
+    required String? categoryId,
+    required int day,
+    required int? month,
+  }) => api.requestData<void>(
+    rule == null ? _recurring : '$_recurring/${rule.id}',
+    method: rule == null ? 'POST' : 'PATCH',
+    data: {
+      if (rule != null) 'version': rule.version,
+      'name': name,
+      'merchantName': merchantName,
+      'amountMinor': amountMinor,
+      'categoryId': categoryId,
+      'cadence': month == null ? 'monthly' : 'yearly',
+      'dayOfMonth': day,
+      'monthOfYear': month,
+    },
+  );
+
+  Future<void> setExpensePaused(ExpenseRule rule, bool paused) =>
+      api.requestData<void>(
+        '$_recurring/${rule.id}',
+        method: 'PATCH',
+        data: {'version': rule.version, 'paused': paused},
+      );
+
+  Future<void> deleteExpenseRule(ExpenseRule rule) => api.requestData<void>(
+    '$_recurring/${rule.id}',
+    method: 'DELETE',
+    data: {'version': rule.version},
+  );
+
+  Future<void> _resolveExpense(
+    String id,
+    int version,
+    String action, [
+    Map<String, dynamic> fields = const {},
+  ]) => api.requestData<void>(
+    '$_recurring/occurrences/$id',
+    method: 'POST',
+    data: {'version': version, 'action': action, ...fields},
+  );
+
+  Future<void> postExpense(
+    PendingExpense item, {
+    required String amount,
+    required String date,
+    required String? categoryId,
+  }) => _resolveExpense(item.id, item.version, 'post', {
+    'amount': amount,
+    'date': date,
+    'categoryId': categoryId,
+    'acknowledgedTransactionIds': [for (final match in item.matches) match.id],
+  });
+
+  Future<void> linkExpense(PendingExpense item, ExpenseMatch match) =>
+      _resolveExpense(item.id, item.version, 'link', {
+        'transactionId': match.id,
+      });
+
+  Future<void> skipExpense(PendingExpense item) =>
+      _resolveExpense(item.id, item.version, 'skip');
+
+  Future<void> reopenExpense(SettledExpense item) =>
+      _resolveExpense(item.id, item.version, 'reopen');
 
   Future<List<Category>> categories() => api.requestData<List<Category>>(
     '/api/categories',
