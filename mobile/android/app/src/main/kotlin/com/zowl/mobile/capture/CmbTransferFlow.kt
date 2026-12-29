@@ -5,6 +5,7 @@ internal class CmbTransferFlow(private val now: () -> Long) {
     private class Pending(val owner: String, val amount: Long, val payee: String, val seen: Long) {
         var attempts = 0
         var rereads = 0
+        var nextShotAt = 0L
         var reading: Screenshot? = null
     }
 
@@ -18,7 +19,7 @@ internal class CmbTransferFlow(private val now: () -> Long) {
             listOf("转账成功", amount.toString(), payee), amount, payee,
         )
     }
-    data object Retry : Action
+    data class Retry(val delay: Long) : Action
 
     private var pending: Pending? = null
 
@@ -69,7 +70,8 @@ internal class CmbTransferFlow(private val now: () -> Long) {
             return null
         }
         if (body.isNotEmpty()) return result(transfer, body)
-        if (transfer.reading != null || windowId < 0 || transfer.attempts >= 3) return null
+        if (transfer.reading != null || windowId < 0 || transfer.attempts > RETRY_DELAYS.size ||
+            now() < transfer.nextShotAt) return null
         transfer.attempts++
         return Screenshot(windowId).also { transfer.reading = it }
     }
@@ -120,7 +122,7 @@ internal class CmbTransferFlow(private val now: () -> Long) {
         if (verifying && body.none { amountLabel.matches(it) || recipientLabel.matches(it) }) return true
         val amounts = amounts(body)
         if (differentPayee(transfer, body) || amounts.isNotEmpty() && transfer.amount !in amounts) return false
-        return verifying || transfer.amount in amounts || body.any { it.contains(transfer.payee) }
+        return verifying || transfer.amount in amounts || body.any { names(transfer.payee, it) }
     }
 
     private fun result(transfer: Pending, lines: List<String>): Action? {
@@ -129,8 +131,11 @@ internal class CmbTransferFlow(private val now: () -> Long) {
             return null
         }
         if ("转账成功" !in lines) {
-            if (lines.none { "成功" in it } && transfer.attempts < 3) {
-                return if (transfer.rereads++ < 3) Retry else null
+            // The page may still be loading. Events meanwhile must not use up the screenshots.
+            if (lines.none { "成功" in it } && transfer.attempts <= RETRY_DELAYS.size) {
+                val delay = RETRY_DELAYS.getOrNull(maxOf(transfer.attempts - 1, transfer.rereads++)) ?: return null
+                transfer.nextShotAt = now() + delay
+                return Retry(delay)
             }
             clear()
             return null
@@ -142,10 +147,24 @@ internal class CmbTransferFlow(private val now: () -> Long) {
         return Paid(transfer.amount, transfer.payee)
     }
 
-    private fun differentPayee(transfer: Pending, lines: List<String>) = lines.indices.any { index ->
-        val match = recipientLabel.matchEntire(lines[index]) ?: return@any false
-        val value = match.groupValues[1].ifEmpty { lines.getOrNull(index + 1) }
-        value != transfer.payee
+    /** A label names someone else. OCR may list all labels before their values, so a label proves nothing. */
+    private fun differentPayee(transfer: Pending, lines: List<String>): Boolean {
+        if (lines.any { names(transfer.payee, it) }) return false
+        return lines.indices.any { index ->
+            val match = recipientLabel.matchEntire(lines[index]) ?: return@any false
+            val value = match.groupValues[1].ifEmpty { lines.getOrNull(index + 1).orEmpty() }
+            value.any(Char::isLetter) && !anyLabel.matches(value)
+        }
+    }
+
+    /** Whether [line] shows [payee] in full, or masked as banks do ("*示例", "林**"). */
+    private fun names(payee: String, line: String): Boolean {
+        if (payee in line) return true
+        val shown = recipientLabel.matchEntire(line)?.groupValues?.get(1)?.ifEmpty { null } ?: line
+        val masked = shown.substringBefore('(').substringBefore('（').trim().replace('＊', '*')
+        if ('*' !in masked || masked.none(Char::isLetter)) return false
+        return Regex(masked.split(Regex("\\*+")).joinToString(".+") { if (it.isEmpty()) "" else Regex.escape(it) })
+            .matches(payee)
     }
 
     private fun amounts(lines: List<String>): List<Long?> {
@@ -154,9 +173,9 @@ internal class CmbTransferFlow(private val now: () -> Long) {
         for ((index, line) in lines.withIndex()) {
             val match = amountLabel.matchEntire(line)
             if (match != null) {
-                val value = match.groupValues[1].ifEmpty { lines.getOrNull(index + 1) }
-                labelled.add(value?.let(::parseMoney))
-            } else if (money.matches(line) || ambiguousMoney.matches(line)) {
+                val value = match.groupValues[1].ifEmpty { lines.getOrNull(index + 1).orEmpty() }
+                if (value.any(Char::isDigit) || match.groupValues[1].isNotEmpty()) labelled.add(parseMoney(value))
+            } else if (writtenMoney.matches(line) || ambiguousMoney.matches(line)) {
                 bare.add(parseMoney(line))
             }
         }
@@ -194,9 +213,14 @@ internal class CmbTransferFlow(private val now: () -> Long) {
             "(?:(?:转账|交易)?状态[：:]?)?(?:转账|交易|汇款)?(?:已)?(?:提交|失败|处理中|受理中?|退回|撤销|取消|拒绝|异常|" +
                 "退汇|撤回|退款|退还|不成功|不通过|审核中|转账中|预约|退票|冲正|待确认收款|待对方收款|转入|收款成功|转账收入)(?:[，,！!。].*)?",
         )
-        private val recipientLabel = Regex("""收款人(?:姓名)?[：:\s]*(.*)""")
-        private val amountLabel = Regex("""(?:转账)?金额[：:\s]*(.*)""")
+        // A value needs a separator: "收款人将收到短信" and "金额以到账为准" are notes, not fields.
+        private val recipientLabel = Regex("""收款人(?:姓名)?(?:\s*[：:]\s*|\s+|$)(.*)""")
+        private val amountLabel = Regex("""(?:转账)?金额(?:\s*[：:]\s*|\s+|(?=[\d¥￥])|$)(.*)""")
+        private val anyLabel = Regex("""(?:收款|付款|转账|到账|开户|交易|手续)\S{0,6}[：:]?""")
         private val ambiguousMoney = Regex("""[¥￥][\d,.\s¥￥]+""")
         private val money = Regex("""(?:人民币|[¥￥])?\s*([\d,.]+)\s*元?""")
+        // A lone plain integer is as likely the unread badge as an amount.
+        private val writtenMoney = Regex("""(?:人民币|[¥￥])\s*[\d,.]+\s*元?|[\d,.]+\s*元|\d[\d,]*\.\d+|\d{1,3}(?:,\d{3})+""")
+        private val RETRY_DELAYS = listOf(400L, 800L, 1_500L, 3_000L)
     }
 }

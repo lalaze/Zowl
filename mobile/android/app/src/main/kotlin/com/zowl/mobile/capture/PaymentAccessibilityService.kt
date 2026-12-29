@@ -455,10 +455,10 @@ class PaymentAccessibilityService : AccessibilityService() {
         when (action) {
             is CmbTransferFlow.Paid -> deliverOcr("cmb", owner,
                 action.candidate(preferences.installationId, System.currentTimeMillis()))
-            CmbTransferFlow.Retry -> handler.postDelayed({
+            is CmbTransferFlow.Retry -> handler.postDelayed({
                 val source = PaymentPageParser.CMB_PACKAGE
                 if (connected) look(source, source, "cmb", owner)
-            }, CONFIRMATION_LOOK_INTERVAL)
+            }, action.delay)
             is CmbTransferFlow.Screenshot -> {
                 if (Build.VERSION.SDK_INT < 34 || !getSystemService(PowerManager::class.java).isInteractive) return
                 PaymentPageOcr.readWindow(this, action.windowId, onError = { code ->
@@ -510,6 +510,8 @@ class PaymentAccessibilityService : AccessibilityService() {
         }
         // A payment window stays a payment window even if a later in-window view reports another class.
         if (ocrRole(platform, windowId) != null && !PaymentPageOcrGate.allows(platform, className)) return cashierClosed
+        // So does the bank's web window, whatever dialog or view class it announces later.
+        if (platform == "cmb" && windowClasses[windowId] == CmbTransferFlow.ACTIVITY) return cashierClosed
         if (platform == "wechat") {
             if (!wechatScreen) CaptureTrace.d { "window-state wechat window=$windowId is a dialog or popup" }
             wechatLite.onWindowState(windowId, className, wechatScreen)

@@ -81,7 +81,7 @@ class CmbTransferFlowTest {
 
     @Test fun uncertainOrContradictoryResultsNeverConfirm() {
         for (word in listOf("转账已提交", "失败", "处理中", "已受理", "退回", "撤销", "转入",
-            "待确认收款", "待对方收款", "金额不明", "￥45", "转账金额 44元", "42.55", "42.500", "￥42.50 43")) {
+            "待确认收款", "待对方收款", "金额：不明", "￥45", "转账金额 44元", "42.55", "42.500", "￥42.50 43")) {
             page(form())
             assertNull(page(success + word))
             assertNull(page(success))
@@ -115,11 +115,15 @@ class CmbTransferFlowTest {
 
     @Test fun unreadableResultsHaveABoundedRetryBudget() {
         page(form())
-        repeat(3) { attempt ->
+        for (delay in listOf(400L, 800L, 1_500L, 3_000L)) {
             val shot = page(title) as CmbTransferFlow.Screenshot
-            val result = flow.onOcr("owner", shot, listOf("加载中"))
-            if (attempt < 2) assertEquals(CmbTransferFlow.Retry, result) else assertNull(result)
+            assertEquals(CmbTransferFlow.Retry(delay), flow.onOcr("owner", shot, listOf("加载中")))
+            now += delay - 1
+            assertNull(page(title))
+            now++
         }
+        val last = page(title) as CmbTransferFlow.Screenshot
+        assertNull(flow.onOcr("owner", last, listOf("加载中")))
         assertNull(page(title))
     }
 
@@ -171,13 +175,35 @@ class CmbTransferFlowTest {
             "confirmation" to { page(listOf("确认转账", "林示例")); paid(page(success)) },
             "amount confirmation" to { page(listOf("确认信息", "金额", "￥42.50")); paid(page(success)) },
             "SMS" to { page(listOf("请输入短信验证码")); paid(page(success)) },
-            "loading" to { assertEquals(CmbTransferFlow.Retry, page(title + "正在加载")); paid(page(success)) },
+            "loading" to { assertTrue(page(title + "正在加载") is CmbTransferFlow.Retry); paid(page(success)) },
             "success" to { paid(page(badge + "转账成功" + extras)) },
             "multiple loading events" to {
                 repeat(8) { assertFalse(page(title + "加载中") is CmbTransferFlow.Screenshot) }
                 paid(page(success))
             },
-            "bare integer mismatch" to { assertNull(page(title + "45" + "转账成功")) },
+            "unread badge in the screenshot" to {
+                val shot = page(badge) as CmbTransferFlow.Screenshot
+                paid(flow.onOcr("owner", shot, listOf("转账结果", "99", "转账成功") + extras))
+            },
+            "slow page" to {
+                val shot = page(title) as CmbTransferFlow.Screenshot
+                val retry = flow.onOcr("owner", shot, listOf("转账结果")) as CmbTransferFlow.Retry
+                repeat(9) { assertNull(page(title)) }
+                now += retry.delay
+                ocr(title)
+            },
+            "masked payee" to {
+                page(listOf("确认转账", "收款人", "*示例", "￥42.50"))
+                paid(page(success + listOf("收款人：林**（示例银行 0123）", "￥42.50")))
+            },
+            "another masked payee" to { assertNull(page(success + "收款人：周**")) },
+            "notes that begin like labels" to {
+                paid(page(success + listOf("收款人将收到短信通知", "金额以实际到账为准")))
+            },
+            "labels listed before values" to {
+                paid(page(success + listOf("收款人", "转账金额", "到账时间", "林示例", "￥42.50", "实时")))
+            },
+            "written amount mismatch" to { assertNull(page(title + "45.00" + "转账成功")) },
             "different badge count" to { ocr(listOf("关闭,按钮", "转账结果", "更多，有7条未读消息,按钮", "7", "转账记录")) },
             "submitted" to { assertNull(page(badge + "转账已提交" + extras)); assertNull(page(success)) },
             "conflicting status" to { assertNull(page(success + "转账失败" + extras)); assertNull(page(success)) },
