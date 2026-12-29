@@ -1,3 +1,4 @@
+import { createLedgerTransactionService } from "@/services/ledger-transaction";
 import { migrate } from "drizzle-orm/better-sqlite3/migrator";
 import { afterEach, beforeEach, expect, it } from "vitest";
 import { createDatabase } from "@/db/client";
@@ -130,22 +131,57 @@ it("requires variable amounts, records edits once and keeps provenance", () => {
   expect(list().rules[0]).toMatchObject({ amountMinor: null, categoryId: null });
 });
 
-it("posts distinct same-price rules, rolls back exact conflicts and guards later captures", () => {
-  for (const name of ["Studio", "Garden", "Studio"]) {
-    service.create("a", { ...rule, name, merchantName: null }, now, zone);
-  }
-  const [first, second, third] = list().pending;
-  resolve(first.id, post);
-  resolve(second.id, post);
-  expect(() => resolve(third.id, post)).toThrow(/ledger/);
-  expect(list().pendingCount).toBe(1);
+it("ignores nearby payments already linked to another rule", () => {
+  service.create("a", rule, now, zone);
+  payment("linked", { transactionTime: "2027-01-31T04:02:00.000Z" });
+  expect(list().pendingCount).toBe(0);
+  service.create("a", rule, now, zone);
+  expect(resolve(list().pending[0].id, post).status).toBe("posted");
+});
+
+it("posts and recategorizes two identical bills from different rules", () => {
+  service.create("a", rule, now, zone);
+  service.create("a", rule, now, zone);
+  for (const item of list().pending) expect(resolve(item.id, post).status).toBe("posted");
+  const rows = database.db.select().from(transactionRevisions).all();
+  expect(rows).toHaveLength(2);
+  const first = rows[0];
+  expect(createLedgerTransactionService(database.db).amendTransaction("a", {
+    transactionId: first.transactionId, expectedRevisionId: first.id, operationId: "category",
+    facts: { ...first.factsSnapshot, categoryId: "a" }, learnCategoryRule: false,
+  }).status).toBe("completed");
+});
+
+it.each(["2027-01-31T00:00Z", "2027-01-30T16:01Z"])("checks three local days either side of %s", (at) => {
+  const morning = new Date(at);
+  service.create("a", rule, morning, zone);
+  service.resolve("a", list(morning).pending[0].id, post, morning, zone);
   const check = createDeduplicationService(database.db);
   const facts = { source: "wechat" as const, type: "expense" as const, amountMinor: 1870, currency: "CNY",
-    transactionTime: "2027-02-03T16:00:00.000Z", merchantName: "Elsewhere", description: null, platformTransactionId: null };
+    transactionTime: "2027-02-03T15:59:59.999Z", merchantName: "Elsewhere", description: null, platformTransactionId: null };
   expect(check.checkCaptures("a", [facts])[0].reasonCode).toBe("recurring_expense_near_date");
-  expect(check.check("a", { ...facts, transactionTime: "2027-02-03T16:00:00.001Z" }).status).toBe("unique");
+  expect(check.check("a", { ...facts, transactionTime: "2027-02-03T16:00:00.000Z" }).status).toBe("unique");
+  expect(check.check("a", { ...facts, transactionTime: "2027-01-27T15:59:59.999Z" }).status).toBe("unique");
+  expect(check.check("a", { ...facts, transactionTime: "2027-01-27T16:00:00.000Z" }).status).toBe("possible_duplicate");
   database.db.update(transactions).set({ voidedAt: stamp }).run();
   expect(check.check("a", facts).status).toBe("unique");
+});
+
+it("allows note edits near a fixed expense but reviews a change of time", () => {
+  const ledger = createLedgerTransactionService(database.db);
+  const facts = { type: "expense" as const, currency: "CNY", amountMinor: 1870, merchantName: "Cafe",
+    categoryId: null, description: null, paymentMethod: null, transactionTime: stamp };
+  ledger.confirmPosting("a", { identity: { id: "ordinary", version: 1 }, items: [
+    { sourceItemRef: "ordinary", decision: "post", candidate: { facts, provenance: { kind: "manual" } } },
+  ] });
+  const first = database.db.select().from(transactionRevisions).get()!;
+  service.create("a", rule, now, zone);
+  resolve(list().pending[0].id, { ...post, acknowledgedTransactionIds: [first.transactionId] });
+  const command = { transactionId: first.transactionId, expectedRevisionId: first.id, learnCategoryRule: false };
+  expect(ledger.amendTransaction("a", { ...command, operationId: "time",
+    facts: { ...facts, transactionTime: "2027-01-31T05:00:00.000Z" } }).status).toBe("needs_review");
+  expect(ledger.amendTransaction("a", { ...command, operationId: "note",
+    facts: { ...facts, description: "Lunch" } }).status).toBe("completed");
 });
 
 it("uses now before local noon, and a one-off amount does not edit the rule", () => {
@@ -159,13 +195,15 @@ it("uses now before local noon, and a one-off amount does not edit the rule", ()
   expect(list().rules[0].amountMinor).toBe(1870);
 });
 
-it("keeps a possible ledger duplicate pending even after match acknowledgement", () => {
+it("posts separately only after acknowledging a possible ledger duplicate", () => {
   service.create("a", { ...rule, merchantName: null }, now, zone);
-  payment("near", { merchantName: rule.name, transactionTime: "2027-01-31T04:04:00.000Z" });
+  payment("near", { merchantName: null, transactionTime: "2027-01-31T04:00:20.000Z" });
   const entry = list().pending[0];
-  expect(() => resolve(entry.id, { ...post, acknowledgedTransactionIds: ["near"] })).toThrow(/ledger/);
+  expect(() => resolve(entry.id, post)).toThrow(expect.objectContaining({ status: 409 }));
   expect(list().pendingCount).toBe(1);
-  expect(database.db.select().from(transactions).all()).toHaveLength(1);
+  expect(resolve(entry.id, { ...post, acknowledgedTransactionIds: ["near"] }).status).toBe("posted");
+  expect(database.db.select().from(transactions).all()).toHaveLength(2);
+  expect(database.db.select().from(transactionRevisions).get()?.duplicateOverride?.assessmentDigest).toBeTruthy();
 });
 
 it("does not backfill a new yearly rule and resuming on a skipped day advances to next year", () => {

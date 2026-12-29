@@ -1,13 +1,15 @@
-import { and, eq, gte, inArray, isNull, lte, ne, sql } from "drizzle-orm";
+import { and, eq, gte, inArray, isNull, lte, ne, notExists, sql } from "drizzle-orm";
 import { unionAll } from "drizzle-orm/sqlite-core";
 
 import { db, type Database } from "@/db/client";
 import {
   recurringExpenseOccurrences,
   transactions,
+  users,
   transactionSupplementalEvidence,
   type transactionSources,
 } from "@/db/schema";
+import { calendarDate, shiftDay } from "@/services/recurring-expense-service/calendar";
 import { createTransactionFingerprint } from "@/lib/fingerprint";
 import { normalizeMerchantName } from "@/lib/merchant";
 import { normalizeTransactionTime } from "@/lib/transaction-time";
@@ -21,7 +23,12 @@ export type DeduplicationInput = {
   transactionTime: string;
   source: (typeof transactionSources)[number];
   platformTransactionId: string | null;
-  recurring?: boolean;
+};
+
+type CheckOptions = {
+  excludeTransactionId?: string;
+  fromOccurrence?: boolean;
+  skipRecurringRule?: boolean;
 };
 
 export const deduplicationAlgorithmVersion = 4;
@@ -43,7 +50,7 @@ export function createDeduplicationService(database: Database = db) {
   function check(
     userId: string,
     input: DeduplicationInput,
-    options: { excludeTransactionId?: string } = {},
+    options: CheckOptions = {},
   ) {
     const transactionTime = normalizeTransactionTime(input.transactionTime);
     const fingerprint = createTransactionFingerprint({
@@ -132,11 +139,16 @@ export function createDeduplicationService(database: Database = db) {
       }
     }
 
-    return checkFacts(userId, [{ ...input, transactionTime, fingerprint }], options.excludeTransactionId)[0]!;
+    return checkFacts(userId, [{ ...input, transactionTime, fingerprint }], options)[0]!;
   }
 
   type FactCheck = Omit<DeduplicationInput, "platformTransactionId"> & { fingerprint: string };
-  type Nearby = Pick<typeof transactions.$inferSelect, "id" | "source" | "merchantName" | "transactionTime"> & { occurrenceId: string | null };
+  function unsettled() {
+    return notExists(database.select({ id: recurringExpenseOccurrences.id }).from(recurringExpenseOccurrences)
+      .where(eq(recurringExpenseOccurrences.resultTransactionId, transactions.id)));
+  }
+
+  type Nearby = Pick<typeof transactions.$inferSelect, "id" | "source" | "merchantName" | "transactionTime"> & { occurrenceId: string | null; timezone: string };
 
   function checkCaptures(userId: string, inputs: Omit<DeduplicationInput, "platformTransactionId">[]) {
     return checkFacts(userId, inputs.map((input) => ({
@@ -146,12 +158,13 @@ export function createDeduplicationService(database: Database = db) {
     })));
   }
 
-  function checkFacts(userId: string, inputs: FactCheck[], excludeId?: string) {
+  function checkFacts(userId: string, inputs: FactCheck[], options: CheckOptions = {}) {
     if (!inputs.length) return [];
     const active = and(
       eq(transactions.userId, userId),
       isNull(transactions.voidedAt),
-      excludeId ? ne(transactions.id, excludeId) : undefined,
+      options.fromOccurrence ? unsettled() : undefined,
+      options.excludeTransactionId ? ne(transactions.id, options.excludeTransactionId) : undefined,
     );
     const exact = database
       .select({ id: transactions.id, fingerprint: transactions.fingerprint })
@@ -163,15 +176,17 @@ export function createDeduplicationService(database: Database = db) {
     const queries = inputs.flatMap((input, slot) => {
       if (exactByFingerprint.has(input.fingerprint)) return [];
       const time = Date.parse(input.transactionTime);
-      const windowMs = input.type === "expense" && !input.recurring ? 84 * 3600_000 : 300_000;
+      // Four local dates can span more than 96 hours across a clock change.
+      const windowMs = input.type === "expense" && !options.skipRecurringRule ? 5 * 86400_000 : 300_000;
       return [database.select({
         occurrenceId: recurringExpenseOccurrences.id,
+        timezone: users.timezone,
         slot: sql<number>`${slot}`.as("slot"),
         id: transactions.id,
         merchantName: transactions.merchantName,
         transactionTime: transactions.transactionTime,
         source: transactions.source,
-      }).from(transactions).leftJoin(recurringExpenseOccurrences, and(
+      }).from(transactions).innerJoin(users, eq(users.id, transactions.userId)).leftJoin(recurringExpenseOccurrences, and(
         eq(recurringExpenseOccurrences.resultTransactionId, transactions.id),
         eq(recurringExpenseOccurrences.status, "posted"),
       )).where(and(
@@ -201,11 +216,11 @@ export function createDeduplicationService(database: Database = db) {
           fingerprint: input.fingerprint,
         };
       }
-      return assessNearby(input, nearby[slot]!);
+      return assessNearby(input, nearby[slot]!, options);
     });
   }
 
-  function assessNearby(input: FactCheck, rows: Nearby[]) {
+  function assessNearby(input: FactCheck, rows: Nearby[], options: CheckOptions) {
     const { fingerprint } = input;
     const normalizedMerchant = normalizeMerchantName(input.merchantName);
     const time = Date.parse(input.transactionTime);
@@ -252,12 +267,17 @@ export function createDeduplicationService(database: Database = db) {
       };
     }
 
-    const recurring = !input.recurring && input.type === "expense" && rows.find((row) => row.occurrenceId);
+    const recurring = !options.skipRecurringRule && input.type === "expense" && rows.find((row) => {
+      if (!row.occurrenceId) return false;
+      const date = calendarDate(new Date(time), row.timezone);
+      const posted = calendarDate(new Date(row.transactionTime), row.timezone);
+      return posted >= shiftDay(date, -3) && posted <= shiftDay(date, 3);
+    });
     if (recurring) {
       return {
         status: "possible_duplicate" as const,
         transactionId: recurring.id,
-        reason: "A fixed expense with this amount was posted within 84 hours",
+        reason: "A fixed expense with this amount was posted within 3 days",
         reasonCode: "recurring_expense_near_date" as const,
         algorithmVersion: deduplicationAlgorithmVersion,
         fingerprint,

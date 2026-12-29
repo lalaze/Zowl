@@ -11,7 +11,7 @@ import type { Locale } from "./locale";
  * server-messages.test.ts fails for error messages that are missing.
  */
 const exactMessages: Record<string, string> = {
-  "A fixed expense with this amount was posted within 84 hours": "前后 84 小时内有一笔同金额的固定支出已入账",
+  "A fixed expense with this amount was posted within 3 days": "前后 3 天内有一笔同金额的固定支出已入账",
   "Fixed expense occurrence is unavailable": "这期固定支出不可用",
   "Fixed expense not found": "未找到固定支出",
   "Review the updated expense and try again": "请核对更新后的固定支出并重试",

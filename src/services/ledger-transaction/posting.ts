@@ -156,6 +156,7 @@ export function createPostingCommand(database: Database) {
           ]);
         }
         const source = transactionSource(provenance);
+        const fromOccurrence = provenance.kind === "recurring_expense";
         const assessment = deduplication.check(userId, {
           type: facts.type,
           amountMinor: facts.amountMinor,
@@ -164,9 +165,8 @@ export function createPostingCommand(database: Database) {
           description: facts.description,
           transactionTime: facts.transactionTime,
           source,
-          recurring: provenance.kind === "recurring_expense",
           platformTransactionId: platformTransactionId(provenance),
-        });
+        }, { fromOccurrence, skipRecurringRule: fromOccurrence });
         const matchedCandidateRef =
           cohortSourceByTransactionId.get(assessment.transactionId) ?? null;
         const assessmentSnapshot = {

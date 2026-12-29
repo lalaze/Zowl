@@ -26,7 +26,9 @@ auto-linking for that occurrence. Posting rechecks the matches the user acknowle
 
 When the occurrence comes first, Ledger records its provenance and keeps the manual transaction
 source for older clients. The posting time is local noon or the current instant if earlier that day.
-A later expense of the same amount and currency within 84 hours of the active posting requires
-duplicate review even when the merchant differs. This elapsed-time window spans three days on
-either side of noon. Exact and nearby checks take precedence. Other recurring posts skip this
-extra check so two different bills can cost the same.
+A later expense of the same amount and currency requires review if its date falls within three
+calendar days before or after the active posting in the owner's ledger time zone, even when the
+merchant differs. Exact and nearby checks take precedence. Recurring posts and their amendments
+exclude payments already settling other occurrences. Recording separately overrides only an
+acknowledged possible duplicate. Amending a transaction without changing its type, amount,
+currency or time skips the three-day check and keeps the other duplicate checks.

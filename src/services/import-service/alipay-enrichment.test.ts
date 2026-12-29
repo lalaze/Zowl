@@ -1,3 +1,4 @@
+import { createRecurringExpenseService } from "@/services/recurring-expense-service";
 import { createHash } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -1341,6 +1342,22 @@ describe("Alipay bill enrichment", () => {
           .get(),
       ).toEqual({ status: "reviewing" });
       expect(evidenceRows()).toEqual([]);
+    });
+
+    it("enriches a capture even when a separate fixed expense has the same amount", async () => {
+      const { transactionId } = await postedCaptureTransaction("near-bill");
+      const fixed = createRecurringExpenseService(database.db);
+      const now = new Date("2026-07-16T05:00Z");
+      const zone = "Asia/Shanghai";
+      fixed.create(userId, { name: "Studio", cadence: "monthly", dayOfMonth: 16, monthOfYear: null,
+        amountMinor: 3580, merchantName: null, categoryId: null }, now, zone);
+      const [item] = fixed.list(userId, now, zone).pending;
+      fixed.resolve(userId, item.id, { action: "post", version: item.version, date: item.dueDate,
+        acknowledgedTransactionIds: [transactionId] }, now, zone);
+      const { batchId } = await stage([cafeRow("ALI-NEAR-BILL")]);
+      expect(service.confirm(userId, batchId).items[0]).toMatchObject({
+        resultCode: "ENRICHED_TRANSACTION", resultTransactionId: transactionId,
+      });
     });
 
     it("amends a posted transaction with the chosen values and keeps its provenance", async () => {

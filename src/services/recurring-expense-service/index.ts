@@ -207,10 +207,11 @@ export function createRecurringExpenseService(database: Database = db) {
       const categoryId = input.categoryId === undefined ? rule.categoryId : input.categoryId;
       assertLedgerCategory(source, userId, categoryId, "expense");
       const noon = localTime(input.date, timezone, 12);
-      const result = createLedgerTransactionService(source).confirmPosting(userId, {
+      const ledger = createLedgerTransactionService(source);
+      const confirm = (duplicateOverride?: { assessmentDigest: string }) => ledger.confirmPosting(userId, {
         identity: { id: `recurring:${id}`, version: row.version },
         items: [{
-          sourceItemRef: id, decision: "post",
+          sourceItemRef: id, decision: "post", duplicateOverride,
           candidate: {
             provenance: { kind: "recurring_expense", occurrenceId: id, recurringExpenseId: rule.id },
             facts: {
@@ -221,6 +222,13 @@ export function createRecurringExpenseService(database: Database = db) {
           },
         }],
       });
+      let result = confirm();
+      const review = result.status === "needs_review" ? result.items[0] : null;
+      if (review?.assessment?.status === "possible_duplicate" && review.assessmentDigest &&
+          review.assessment.matchedTransactionId &&
+          input.acknowledgedTransactionIds.includes(review.assessment.matchedTransactionId)) {
+        result = confirm({ assessmentDigest: review.assessmentDigest });
+      }
       if (result.status !== "completed" || result.items[0]?.outcome !== "posted") {
         throw new RecurringExpenseError("LEDGER_CONFLICT", "A payment may already be recorded. Check the ledger", 409, current);
       }

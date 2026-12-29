@@ -124,6 +124,11 @@ export function createAmendmentCommand(database: Database) {
         command.facts.categoryId,
         command.facts.type,
       );
+      const fromOccurrence = currentRevision.provenance.kind === "recurring_expense";
+      const samePayment = current.type === command.facts.type &&
+        current.amountMinor === command.facts.amountMinor &&
+        current.currency === command.facts.currency &&
+        current.transactionTime === command.facts.transactionTime;
       const assessment = createDeduplicationService(
         transactionalDatabase,
       ).check(
@@ -138,7 +143,7 @@ export function createAmendmentCommand(database: Database) {
           source: current.source,
           platformTransactionId: current.platformTransactionId,
         },
-        { excludeTransactionId: current.id },
+        { excludeTransactionId: current.id, fromOccurrence, skipRecurringRule: fromOccurrence || samePayment },
       );
       const assessmentSnapshot = toDuplicateAssessment(assessment);
       const reviewDecision = resolveReviewDecision({
