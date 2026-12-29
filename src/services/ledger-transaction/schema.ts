@@ -34,6 +34,11 @@ export const ledgerFactsSchema = z.object({
 export const sourceProvenanceSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("manual") }),
   z.object({
+    kind: z.literal("recurring_expense"),
+    occurrenceId: z.string().uuid(),
+    recurringExpenseId: z.string().uuid(),
+  }),
+  z.object({
     kind: z.literal("file_import"),
     importItemId: z.string().trim().min(1).max(160),
     batchId: z.string().trim().min(1).max(160),

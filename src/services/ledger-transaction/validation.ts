@@ -52,7 +52,7 @@ export function transactionSource(provenance: SourceProvenance) {
 }
 
 export function platformTransactionId(provenance: SourceProvenance) {
-  return provenance.kind === "manual"
+  return provenance.kind === "manual" || provenance.kind === "recurring_expense"
     ? null
     : provenance.platformTransactionId;
 }

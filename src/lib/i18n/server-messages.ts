@@ -11,6 +11,13 @@ import type { Locale } from "./locale";
  * server-messages.test.ts fails for error messages that are missing.
  */
 const exactMessages: Record<string, string> = {
+  "A fixed expense with this amount was posted within 84 hours": "前后 84 小时内有一笔同金额的固定支出已入账",
+  "Fixed expense occurrence is unavailable": "这期固定支出不可用",
+  "Fixed expense not found": "未找到固定支出",
+  "Review the updated expense and try again": "请核对更新后的固定支出并重试",
+  "A payment may already be recorded. Check the ledger": "可能已经入账，请核对账本",
+  "Enter an amount for this expense": "请输入本次支出金额",
+  "Choose today or an earlier date": "请选择今天或更早的日期",
   // Requests, sessions and sign-in
   "Request body is not valid JSON": "请求内容不是有效的 JSON",
   "Check your entries": "请检查填写的内容",

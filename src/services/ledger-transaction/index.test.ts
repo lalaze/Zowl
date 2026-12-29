@@ -184,7 +184,7 @@ describe("Ledger Transaction", () => {
           assessment: {
             status: "possible_duplicate",
             matchedTransactionId: first.items[0]?.transactionId,
-            algorithmVersion: 3,
+            algorithmVersion: 4,
           },
         },
       ],

@@ -3,6 +3,7 @@ import { unionAll } from "drizzle-orm/sqlite-core";
 
 import { db, type Database } from "@/db/client";
 import {
+  recurringExpenseOccurrences,
   transactions,
   transactionSupplementalEvidence,
   type transactionSources,
@@ -20,9 +21,10 @@ export type DeduplicationInput = {
   transactionTime: string;
   source: (typeof transactionSources)[number];
   platformTransactionId: string | null;
+  recurring?: boolean;
 };
 
-export const deduplicationAlgorithmVersion = 3;
+export const deduplicationAlgorithmVersion = 4;
 
 export function createDeduplicationService(database: Database = db) {
   let supplementalEvidenceTableExists = false;
@@ -134,7 +136,7 @@ export function createDeduplicationService(database: Database = db) {
   }
 
   type FactCheck = Omit<DeduplicationInput, "platformTransactionId"> & { fingerprint: string };
-  type Nearby = Pick<typeof transactions.$inferSelect, "id" | "source" | "merchantName" | "transactionTime">;
+  type Nearby = Pick<typeof transactions.$inferSelect, "id" | "source" | "merchantName" | "transactionTime"> & { occurrenceId: string | null };
 
   function checkCaptures(userId: string, inputs: Omit<DeduplicationInput, "platformTransactionId">[]) {
     return checkFacts(userId, inputs.map((input) => ({
@@ -161,19 +163,24 @@ export function createDeduplicationService(database: Database = db) {
     const queries = inputs.flatMap((input, slot) => {
       if (exactByFingerprint.has(input.fingerprint)) return [];
       const time = Date.parse(input.transactionTime);
+      const windowMs = input.type === "expense" && !input.recurring ? 84 * 3600_000 : 300_000;
       return [database.select({
+        occurrenceId: recurringExpenseOccurrences.id,
         slot: sql<number>`${slot}`.as("slot"),
         id: transactions.id,
         merchantName: transactions.merchantName,
         transactionTime: transactions.transactionTime,
         source: transactions.source,
-      }).from(transactions).where(and(
+      }).from(transactions).leftJoin(recurringExpenseOccurrences, and(
+        eq(recurringExpenseOccurrences.resultTransactionId, transactions.id),
+        eq(recurringExpenseOccurrences.status, "posted"),
+      )).where(and(
         active,
         eq(transactions.type, input.type),
         eq(transactions.amountMinor, input.amountMinor),
         eq(transactions.currency, input.currency),
-        gte(transactions.transactionTime, new Date(time - 300_000).toISOString()),
-        lte(transactions.transactionTime, new Date(time + 300_000).toISOString()),
+        gte(transactions.transactionTime, new Date(time - windowMs).toISOString()),
+        lte(transactions.transactionTime, new Date(time + windowMs).toISOString()),
       ))];
     });
     const nearby: Nearby[][] = inputs.map(() => []);
@@ -198,10 +205,11 @@ export function createDeduplicationService(database: Database = db) {
     });
   }
 
-  function assessNearby(input: FactCheck, candidates: Nearby[]) {
+  function assessNearby(input: FactCheck, rows: Nearby[]) {
     const { fingerprint } = input;
     const normalizedMerchant = normalizeMerchantName(input.merchantName);
     const time = Date.parse(input.transactionTime);
+    const candidates = rows.filter((row) => Math.abs(Date.parse(row.transactionTime) - time) <= 300_000);
     // Missing merchant data is uncertainty, not evidence of a new payment.
     // Never merge on this heuristic: preserve the second candidate for review.
     const possible = candidates.find((candidate) => {
@@ -239,6 +247,18 @@ export function createDeduplicationService(database: Database = db) {
         transactionId: bankPaymentMatch.id,
         reason: "A bank debit and payment-app transaction have the same amount within 5 minutes; merchant labels may differ",
         reasonCode: "bank_payment_near_time" as const,
+        algorithmVersion: deduplicationAlgorithmVersion,
+        fingerprint,
+      };
+    }
+
+    const recurring = !input.recurring && input.type === "expense" && rows.find((row) => row.occurrenceId);
+    if (recurring) {
+      return {
+        status: "possible_duplicate" as const,
+        transactionId: recurring.id,
+        reason: "A fixed expense with this amount was posted within 84 hours",
+        reasonCode: "recurring_expense_near_date" as const,
         algorithmVersion: deduplicationAlgorithmVersion,
         fingerprint,
       };

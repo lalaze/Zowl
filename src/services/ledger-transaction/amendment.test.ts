@@ -218,7 +218,7 @@ describe("Transaction Amendment", () => {
         reasonCode: null,
         matchedTransactionId: null,
         matchedCandidateRef: null,
-        algorithmVersion: 3,
+        algorithmVersion: 4,
       },
       duplicateOverride: null,
       createdAt: AMENDED_AT,
@@ -457,7 +457,7 @@ describe("Transaction Amendment", () => {
           reasonCode: "same_amount_merchant_near_time",
           matchedTransactionId: first.transactionId,
           matchedCandidateRef: null,
-          algorithmVersion: 3,
+          algorithmVersion: 4,
         },
         assessmentDigest: expect.stringMatching(/^[a-f0-9]{64}$/u),
       });

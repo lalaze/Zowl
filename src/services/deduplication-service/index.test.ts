@@ -187,7 +187,7 @@ describe("deduplication service", () => {
       status: "duplicate",
       transactionId: "existing",
       reasonCode: "same_platform_transaction_id",
-      algorithmVersion: 3,
+      algorithmVersion: 4,
       reason: "Identical platform transaction ID",
     });
   });
@@ -374,7 +374,7 @@ describe("deduplication service", () => {
         transactionId: null,
         reason: null,
         reasonCode: null,
-        algorithmVersion: 3,
+        algorithmVersion: 4,
         fingerprint: createHash("sha256").update(material).digest("hex"),
       });
     });
@@ -438,7 +438,7 @@ describe("deduplication service", () => {
         status: "possible_duplicate",
         transactionId: "existing",
         reasonCode: "same_amount_merchant_near_time",
-        algorithmVersion: 3,
+        algorithmVersion: 4,
       });
     });
 
@@ -648,7 +648,7 @@ describe("deduplication service", () => {
         status: "possible_duplicate",
         transactionId: "first",
         reasonCode: "bank_payment_near_time",
-        algorithmVersion: 3,
+        algorithmVersion: 4,
       });
     });
 

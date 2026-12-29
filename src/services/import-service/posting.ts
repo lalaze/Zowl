@@ -87,6 +87,8 @@ function recordNeedsReview(
         : null;
       const duplicateMessage = matchedItem
         ? `May match batch row ${matchedItem.rowNumber} as the same transaction`
+        : review.assessment.reasonCode === "recurring_expense_near_date"
+          ? "A fixed expense with this amount was posted within 84 hours"
         : review.assessment.reasonCode === "same_amount_merchant_near_time"
           ? "Same amount and merchant; transaction times differ by at most 5 minutes"
           : review.assessment.reasonCode ===

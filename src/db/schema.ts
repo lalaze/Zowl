@@ -94,6 +94,7 @@ export const postingConfirmationOutcomes = [
 ] as const;
 
 export const ledgerSourceKinds = [
+  "recurring_expense",
   "manual",
   "file_import",
   "screenshot_recognition",
@@ -993,3 +994,46 @@ export type NotificationCaptureSetting =
   typeof notificationCaptureSettings.$inferSelect;
 export type TransactionSupplementalEvidence =
   typeof transactionSupplementalEvidence.$inferSelect;
+
+export const recurringExpenses = sqliteTable("recurring_expenses", {
+  id: text("id").primaryKey(),
+  userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  name: text("name").notNull(),
+  merchantName: text("merchant_name"),
+  amountMinor: integer("amount_minor"),
+  categoryId: text("category_id").references(() => categories.id, { onDelete: "set null" }),
+  cadence: text("cadence", { enum: ["monthly", "yearly"] }).notNull(),
+  dayOfMonth: integer("day_of_month").notNull(),
+  monthOfYear: integer("month_of_year"),
+  nextDueDate: text("next_due_date").notNull(),
+  pausedAt: text("paused_at"),
+  archivedAt: text("archived_at"),
+  version: integer("version").notNull().default(1),
+  createdAt: text("created_at").notNull(),
+  updatedAt: text("updated_at").notNull(),
+}, (table) => [
+  index("recurring_user_due").on(table.userId, table.nextDueDate),
+  check("recurring_amount", sql`${table.amountMinor} > 0`),
+  check("recurring_day", sql`${table.dayOfMonth} between 1 and 31`),
+  check("recurring_month", sql`
+    (${table.cadence} = 'monthly' and ${table.monthOfYear} is null) or
+    (${table.cadence} = 'yearly' and ${table.monthOfYear} is not null and ${table.monthOfYear} between 1 and 12)
+  `),
+]);
+
+export const recurringExpenseOccurrences = sqliteTable("recurring_expense_occurrences", {
+  id: text("id").primaryKey(),
+  userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  recurringExpenseId: text("recurring_expense_id").notNull().references(() => recurringExpenses.id, { onDelete: "cascade" }),
+  dueDate: text("due_date").notNull(),
+  status: text("status", { enum: ["pending", "posted", "linked", "auto_linked", "skipped"] }).notNull().default("pending"),
+  resultTransactionId: text("result_transaction_id").references(() => transactions.id, { onDelete: "set null" }),
+  autoLinkAllowed: integer("auto_link_allowed", { mode: "boolean" }).notNull().default(true),
+  version: integer("version").notNull().default(1),
+  createdAt: text("created_at").notNull(),
+  updatedAt: text("updated_at").notNull(),
+}, (table) => [
+  uniqueIndex("recurring_rule_due").on(table.recurringExpenseId, table.dueDate),
+  uniqueIndex("recurring_result").on(table.resultTransactionId).where(sql`${table.resultTransactionId} is not null`),
+  index("recurring_user_status").on(table.userId, table.status, table.dueDate),
+]);

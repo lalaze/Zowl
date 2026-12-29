@@ -164,6 +164,7 @@ export function createPostingCommand(database: Database) {
           description: facts.description,
           transactionTime: facts.transactionTime,
           source,
+          recurring: provenance.kind === "recurring_expense",
           platformTransactionId: platformTransactionId(provenance),
         });
         const matchedCandidateRef =
@@ -276,7 +277,7 @@ export function createPostingCommand(database: Database) {
             source,
             platformTransactionId: platformTransactionId(provenance),
             status:
-              provenance.kind === "manual" ? null : provenance.platformStatus,
+              "platformStatus" in provenance ? provenance.platformStatus : null,
             originalFileId:
               provenance.kind === "file_import" ||
               provenance.kind === "screenshot_recognition"

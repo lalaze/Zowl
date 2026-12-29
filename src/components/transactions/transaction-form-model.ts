@@ -114,6 +114,9 @@ export function duplicateReviewMessage(
   reasonCode: string | null,
   t: Translate = translator("en"),
 ) {
+  if (reasonCode === "recurring_expense_near_date") {
+    return t("A fixed expense with this amount was posted within 84 hours", "前后 84 小时内有一笔同金额的固定支出已入账");
+  }
   if (reasonCode === "bank_payment_near_time") {
     return t(
       "A bank debit and payment-app transaction may describe the same payment.",

@@ -3,6 +3,7 @@ import { and, eq } from "drizzle-orm";
 
 import type { Database } from "@/db/client";
 import {
+  recurringExpenseOccurrences,
   importBatches,
   importItems,
   notificationCaptures,
@@ -27,6 +28,19 @@ export function assertSourceReference(
 ) {
   const provenance = item.candidate.provenance;
   if (provenance.kind === "manual") return;
+
+  if (provenance.kind === "recurring_expense") {
+    const occurrence = database.select().from(recurringExpenseOccurrences).where(and(
+      eq(recurringExpenseOccurrences.id, provenance.occurrenceId),
+      eq(recurringExpenseOccurrences.recurringExpenseId, provenance.recurringExpenseId),
+      eq(recurringExpenseOccurrences.userId, userId),
+      eq(recurringExpenseOccurrences.status, "pending"),
+    )).get();
+    if (!occurrence || item.sourceItemRef !== occurrence.id) {
+      invalidSourceReference("Fixed expense occurrence is unavailable");
+    }
+    return;
+  }
 
   if (provenance.kind === "file_import") {
     const storedItem = database
