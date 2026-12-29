@@ -19,6 +19,7 @@ import 'package:zowl_mobile/core/api.dart';
 import 'package:zowl_mobile/core/l10n.dart';
 import 'package:zowl_mobile/core/models.dart';
 import 'package:zowl_mobile/core/providers.dart';
+import 'package:zowl_mobile/core/recurring_expenses.dart';
 import 'package:zowl_mobile/core/day_time.dart';
 import 'package:zowl_mobile/main.dart';
 
@@ -492,6 +493,92 @@ void main() {
       return;
     }
     await tester.pumpAndSettle();
+    if (Platform.environment['ZOWL_PREVIEW_RECURRING'] != null) {
+      final rent = tr('Rent', '房租');
+      final power = tr('Electricity', '电费');
+      final rules = [
+        for (final (index, name) in [
+          rent,
+          power,
+          tr('Membership', '会员费'),
+        ].indexed)
+          ExpenseRule(
+            id: 'r$index',
+            name: name,
+            version: 1,
+            merchantName: null,
+            amountMinor: [260000, null, 19800][index],
+            categoryId: 'home',
+            dayOfMonth: 8,
+            monthOfYear: index == 2 ? 1 : null,
+            pausedAt: index == 2 ? '2026-12-01' : null,
+            nextDueDate: '2027-01-08',
+            settled: [
+              for (final (i, status) in [
+                Settlement.autoLinked,
+                Settlement.posted,
+              ].indexed)
+                SettledExpense(
+                  id: 's$index$i',
+                  version: 2,
+                  dueDate: '2026-${11 - i}-08',
+                  status: index == 1 ? Settlement.skipped : status,
+                  transactionVoided: index == 2 && i == 0,
+                ),
+            ],
+          ),
+      ];
+      final match = PendingExpense(
+        id: 'rent',
+        version: 1,
+        name: rent,
+        merchantName: null,
+        amountMinor: 260000,
+        categoryId: 'home',
+        dueDate: '2026-12-08',
+        matches: [
+          ExpenseMatch(
+            id: 't',
+            merchantName: tr('Valley Apartments', '山谷公寓'),
+            description: null,
+            amountMinor: 260000,
+            transactionTime: '2026-12-07T04:15:00Z',
+          ),
+        ],
+      );
+      final varying = PendingExpense(
+        id: 'power',
+        version: 1,
+        name: power,
+        merchantName: tr('Clear Power', '清风电力'),
+        amountMinor: null,
+        categoryId: null,
+        dueDate: '2026-12-08',
+        matches: const [],
+      );
+      router.push('/recurring');
+      for (final brightness in Brightness.values.reversed) {
+        tester.platformDispatcher.platformBrightnessTestValue = brightness;
+        for (final (name, pending) in <(String, List<PendingExpense>)>[
+          ('match', [match]),
+          ('varying', [varying]),
+          ('list', []),
+          ('empty', []),
+        ]) {
+          harness.repository.loadExpenses = () async => RecurringExpenses(
+            rules: name == 'empty' ? [] : rules,
+            pending: pending,
+          );
+          container.invalidate(recurringExpensesProvider);
+          await capture2('${name}_${brightness.name}');
+        }
+        await tester.tap(find.byIcon(Icons.add_rounded).last);
+        await capture2('add_${brightness.name}');
+        router.pop();
+        await tester.pumpAndSettle();
+      }
+      return;
+    }
     if (Platform.environment['ZOWL_PREVIEW_MORE'] != null) {
       // Sheets and the empty and failed states, light only.
       Future<void> sheet(String name, String route, Finder opener) async {
