@@ -1,5 +1,6 @@
 import {
   ArrowRight,
+  CalendarDays,
   Clock3,
   HardDrive,
   LockKeyhole,
@@ -106,6 +107,12 @@ export default async function SettingsPage({
                 </div>
               ))}
             </div>
+            <Button asChild variant="outline" className="w-full justify-between lg:hidden">
+              <Link href="/recurring">
+                <span className="inline-flex items-center gap-2"><CalendarDays className="size-4" />{t("Fixed expenses", "固定支出")}</span>
+                <ArrowRight className="size-4" />
+              </Link>
+            </Button>
             <Button asChild variant="outline" className="w-full justify-between">
               <Link href="/categories">
                 <span className="inline-flex items-center gap-2"><Tags className="size-4" />{t("Manage categories and learning rules", "管理分类和学习规则")}</span>

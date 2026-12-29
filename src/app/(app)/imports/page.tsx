@@ -1,4 +1,4 @@
-import { BellRing, Camera, ChevronRight, FileSpreadsheet, History } from "lucide-react";
+import { BellRing, CalendarDays, Camera, ChevronRight, FileSpreadsheet, History } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 
@@ -13,6 +13,7 @@ import { importSourceLabel, importStatusLabel } from "@/lib/import-display";
 import { formatTransactionDate } from "@/lib/transaction-display";
 import { cn } from "@/lib/utils";
 import { importService } from "@/services/import-service";
+import { recurringExpenseService } from "@/services/recurring-expense-service";
 import { notificationCaptureService } from "@/services/notification-capture-service";
 import { screenshotRecognitionService } from "@/services/screenshot-recognition-service";
 
@@ -29,6 +30,7 @@ export default async function ImportsPage() {
   const locale = await getLocaleForRender();
   const t = translator(locale);
   const notificationCount = notificationCaptureService.pendingCount(user.id);
+  const recurringCount = recurringExpenseService.sync(user.id, new Date(), user.timezone);
   const batches = importService.listBatches(user.id);
   const recognitionJobs = screenshotRecognitionService.listJobs(user.id, 10);
   // 待确认前置：复核中的批次/识别任务置顶为可行动的队列
@@ -69,8 +71,16 @@ export default async function ImportsPage() {
         : t("Up to date", "已处理完"),
       attention: notificationCount > 0,
     },
+    {
+      href: "/recurring",
+      icon: CalendarDays,
+      title: t("Fixed expenses", "固定支出"),
+      description: t("Monthly and yearly payments", "管理每月和每年的支出"),
+      stage: recurringCount ? t(`${recurringCount} due`, `${recurringCount} 笔待确认`) : t("Up to date", "已处理完"),
+      attention: recurringCount > 0,
+    },
   ];
-  const tints = ["bg-tint-sky", "bg-tint-amber", "bg-tint-berry"];
+  const tints = ["bg-tint-sky", "bg-tint-amber", "bg-tint-berry", "bg-tint-leaf"];
 
   return (
     <div className="space-y-6">
@@ -82,11 +92,12 @@ export default async function ImportsPage() {
         )}
       />
       <ReviewReminderCard
+        recurringCount={recurringCount}
         importBatches={reviewingBatches}
         locale={locale}
         screenshotJobs={reviewingJobs}
       />
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+      <div className="grid gap-4 sm:grid-cols-2">
         {options.map((item, index) => (
           <Link key={item.href} href={item.href}>
             <Card className={cn("group flex h-full items-center gap-4 p-5 transition", tints[index])}>

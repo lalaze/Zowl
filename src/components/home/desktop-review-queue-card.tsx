@@ -1,5 +1,6 @@
 import {
   BellRing,
+  CalendarDays,
   ChevronRight,
   CircleDollarSign,
   FileSpreadsheet,
@@ -15,12 +16,14 @@ import { translator, type Locale } from "@/lib/i18n/locale";
 
 export function DesktopReviewQueueCard({
   locale,
+  recurringCount,
   notificationCount,
   pendingCount,
   reminderBatches,
   reminderJobs,
 }: {
   locale: Locale;
+  recurringCount: number;
   notificationCount: number;
   pendingCount: number;
   reminderBatches: ReminderItem[];
@@ -48,6 +51,16 @@ export function DesktopReviewQueueCard({
       <div className="mt-2 min-h-0 flex-1 space-y-2 overflow-y-auto">
         {pendingCount ? (
           <>
+            {recurringCount ? (
+              <Link href="/recurring" className="flex h-[60px] items-center gap-3 rounded-[18px] bg-tint-amber px-3 hover:brightness-[0.98]">
+                <span className="grid size-9 shrink-0 place-items-center rounded-[12px] bg-surface"><CalendarDays className="size-4" /></span>
+                <span className="flex-1 text-[11px] font-black">
+                  {t("Fixed expenses", "固定支出")}
+                  <span className="mt-1 block text-[9px] font-bold text-muted">{t(`${recurringCount} due`, `${recurringCount} 笔待确认`)}</span>
+                </span>
+                <ChevronRight className="size-3.5 text-muted" />
+              </Link>
+            ) : null}
             {notificationCount ? (
               <Link
                 className="flex h-[60px] items-center gap-3 rounded-[18px] bg-tint-berry px-3 transition hover:brightness-[0.98]"

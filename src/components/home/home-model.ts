@@ -83,6 +83,7 @@ export type HomeModel = {
   expenseComparison: string;
   balanceImproved: boolean;
   balanceChangeText: string;
+  recurringCount: number;
   pendingCount: number;
 };
 
@@ -94,6 +95,7 @@ export function buildHomeModel({
   locale = "en",
   reminderJobsCount,
   reminderBatchesCount,
+  recurringCount = 0,
   notificationCount,
 }: {
   overview: StatisticsOverview;
@@ -103,6 +105,7 @@ export function buildHomeModel({
   locale?: Locale;
   reminderJobsCount: number;
   reminderBatchesCount: number;
+  recurringCount?: number;
   notificationCount: number;
 }): HomeModel {
   const t = translator(locale);
@@ -162,7 +165,7 @@ export function buildHomeModel({
   const balanceChangeText = balanceChangeLabel(balanceChange, t);
 
   const pendingCount =
-    reminderJobsCount + reminderBatchesCount + notificationCount;
+    reminderJobsCount + reminderBatchesCount + notificationCount + recurringCount;
 
   return {
     hour,
@@ -181,6 +184,7 @@ export function buildHomeModel({
     expenseComparison,
     balanceImproved,
     balanceChangeText,
+    recurringCount,
     pendingCount,
   };
 }

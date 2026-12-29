@@ -172,6 +172,7 @@ export function MobileHome({
 
         <ReviewReminderCard
           importBatches={reminderBatches}
+          recurringCount={model.recurringCount}
           notificationCount={notificationCount}
           screenshotJobs={reminderJobs}
           locale={locale}

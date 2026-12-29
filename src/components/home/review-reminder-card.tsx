@@ -17,11 +17,13 @@ export type ReminderItem = {
 export function ReviewReminderCard({
   screenshotJobs,
   importBatches,
+  recurringCount = 0,
   notificationCount = 0,
   locale = "en",
 }: {
   screenshotJobs: ReminderItem[];
   importBatches: ReminderItem[];
+  recurringCount?: number;
   notificationCount?: number;
   locale?: Locale;
 }) {
@@ -29,6 +31,7 @@ export function ReviewReminderCard({
   if (
     screenshotJobs.length === 0 &&
     importBatches.length === 0 &&
+    recurringCount === 0 &&
     notificationCount === 0
   ) {
     return null;
@@ -59,6 +62,12 @@ export function ReviewReminderCard({
         </div>
       </div>
       <div className="mt-3 grid gap-2 sm:grid-cols-2">
+        {recurringCount ? (
+          <Link href="/recurring" className="flex items-center justify-between gap-3 rounded-[18px] bg-surface px-4 py-3 text-sm font-black hover:bg-surface-raised">
+            {t(`Fixed expenses · ${recurringCount} due`, `固定支出 · ${recurringCount} 笔待确认`)}
+            <ArrowRight className="size-4 text-muted" />
+          </Link>
+        ) : null}
         {screenshotJobs.length ? (
           <Link
             href={`/imports/screenshots/${screenshotJobs[0].id}/review`}

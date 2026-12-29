@@ -5,6 +5,7 @@ import { requireCurrentUserForRender } from "@/lib/auth/session";
 import { getLocaleForRender } from "@/lib/i18n/server";
 import { localizeServerData } from "@/lib/i18n/server-messages";
 import { importService } from "@/services/import-service";
+import { recurringExpenseService } from "@/services/recurring-expense-service";
 import { notificationCaptureService } from "@/services/notification-capture-service";
 import { screenshotRecognitionService } from "@/services/screenshot-recognition-service";
 import {
@@ -47,6 +48,7 @@ export default async function HomePage() {
     locale,
     reminderJobsCount: reviewingJobs.length,
     reminderBatchesCount: reviewingBatches.length,
+    recurringCount: recurringExpenseService.sync(user.id, now, user.timezone),
     notificationCount,
   });
 

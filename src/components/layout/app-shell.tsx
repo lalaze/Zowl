@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  CalendarDays,
   CloudCheck,
   FileInput,
   House,
@@ -31,6 +32,7 @@ const desktopNavigation = [
   { name: "Home", nameZh: "首页", href: "/", icon: House },
   { name: "Activity", nameZh: "明细", href: "/transactions", icon: ReceiptText },
   { name: "Import", nameZh: "导入", href: "/imports", icon: FileInput },
+  { name: "Fixed expenses", nameZh: "固定支出", href: "/recurring", icon: CalendarDays },
   { name: "Insights", nameZh: "统计", href: "/statistics", icon: PieChart },
   { name: "Categories", nameZh: "分类", href: "/categories", icon: Tags },
   { name: "Settings", nameZh: "设置", href: "/settings", icon: Settings },

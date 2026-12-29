@@ -56,6 +56,7 @@ export function DesktopDashboard({
 
         <DesktopReviewQueueCard
           locale={locale}
+          recurringCount={model.recurringCount}
           notificationCount={notificationCount}
           pendingCount={model.pendingCount}
           reminderBatches={reminderBatches}
