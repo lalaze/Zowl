@@ -138,7 +138,10 @@ void main() {
       );
       expect(find.text('Accessibility access'), findsOneWidget);
       expect(find.text('Notification access'), findsNothing);
-      expect(find.text('China Merchants Bank'), findsNothing);
+      expect(
+        find.textContaining('Zowl reads the amount and payee'),
+        findsOneWidget,
+      );
       // Full privacy disclosure is expanded above the master switch before enabling.
       expect(
         find.textContaining(
@@ -323,6 +326,12 @@ void main() {
       await tester.tap(find.widgetWithText(SwitchListTile, 'Xianyu'));
       await tester.pumpAndSettle();
       expect(harness.capture.status.xianyuEnabled, isTrue);
+      expect(harness.capture.status.cmbEnabled, isFalse);
+      await tester.tap(
+        find.widgetWithText(SwitchListTile, 'China Merchants Bank'),
+      );
+      await tester.pumpAndSettle();
+      expect(harness.capture.status.cmbEnabled, isTrue);
       expect(harness.capture.status.taobaoEnabled, isFalse);
       expect(find.widgetWithText(SwitchListTile, 'Taobao'), findsOneWidget);
       expect(find.widgetWithText(SwitchListTile, 'Pinduoduo'), findsOneWidget);
@@ -592,7 +601,8 @@ void main() {
       160,
       scrollable: scroll,
     );
-    expect(find.textContaining('默认关闭。'), findsOneWidget);
+    expect(find.textContaining('招商银行转账默认关闭。'), findsOneWidget);
+    expect(find.textContaining('订单文字。默认关闭。'), findsOneWidget);
     await tester.scrollUntilVisible(
       find.text('本地解析诊断'),
       160,

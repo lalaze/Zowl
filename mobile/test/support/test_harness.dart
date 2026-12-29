@@ -96,6 +96,7 @@ class FakePaymentCaptureBridge implements PaymentCaptureBridge {
     bool? jdEnabled,
     bool? pupuEnabled,
     bool? xianyuEnabled,
+    bool? cmbEnabled,
     bool? orderDetailsEnabled,
     List<PaymentCaptureDiagnostic>? diagnostics,
   }) => PaymentCaptureStatus(
@@ -110,6 +111,7 @@ class FakePaymentCaptureBridge implements PaymentCaptureBridge {
     jdEnabled: jdEnabled ?? status.jdEnabled,
     pupuEnabled: pupuEnabled ?? status.pupuEnabled,
     xianyuEnabled: xianyuEnabled ?? status.xianyuEnabled,
+    cmbEnabled: cmbEnabled ?? status.cmbEnabled,
     orderDetailsEnabled: orderDetailsEnabled ?? status.orderDetailsEnabled,
     queuedCount: status.queuedCount,
     authPaused: status.authPaused,
@@ -153,6 +155,7 @@ class FakePaymentCaptureBridge implements PaymentCaptureBridge {
       'jd' => _updated(jdEnabled: enabled),
       'pupu' => _updated(pupuEnabled: enabled),
       'xianyu' => _updated(xianyuEnabled: enabled),
+      'cmb' => _updated(cmbEnabled: enabled),
       _ => status,
     };
     return status;
@@ -208,6 +211,7 @@ class FakePaymentCaptureBridge implements PaymentCaptureBridge {
       jdEnabled: status.jdEnabled,
       pupuEnabled: status.pupuEnabled,
       xianyuEnabled: status.xianyuEnabled,
+      cmbEnabled: status.cmbEnabled,
       orderDetailsEnabled: status.orderDetailsEnabled,
       queuedCount: status.queuedCount,
       authPaused: status.authPaused,

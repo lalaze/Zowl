@@ -18,6 +18,7 @@ void main() {
       'jdEnabled': true,
       'pupuEnabled': true,
       'xianyuEnabled': true,
+      'cmbEnabled': true,
       'queuedCount': 3,
       'authPaused': true,
       'lastCaptureAt': 1_722_000_000_000,
@@ -40,6 +41,7 @@ void main() {
     expect(status.jdEnabled, isTrue);
     expect(status.pupuEnabled, isTrue);
     expect(status.xianyuEnabled, isTrue);
+    expect(status.cmbEnabled, isTrue);
     expect(status.taobaoEnabled, isFalse);
     expect(status.pinduoduoEnabled, isFalse);
     // Builds from before the goods switch do not report it.

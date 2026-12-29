@@ -44,6 +44,7 @@ class PaymentCaptureStatus {
     this.jdEnabled = false,
     this.pupuEnabled = false,
     this.xianyuEnabled = false,
+    this.cmbEnabled = false,
     this.orderDetailsEnabled = false,
     this.accessibilityAccessGranted = false,
     this.accessibilityConnected = false,
@@ -64,6 +65,7 @@ class PaymentCaptureStatus {
       jdEnabled = false,
       pupuEnabled = false,
       xianyuEnabled = false,
+      cmbEnabled = false,
       orderDetailsEnabled = false,
       queuedCount = 0,
       authPaused = false,
@@ -83,6 +85,7 @@ class PaymentCaptureStatus {
   final bool jdEnabled;
   final bool pupuEnabled;
   final bool xianyuEnabled;
+  final bool cmbEnabled;
 
   /// Whether order-page text is uploaded so the server can list the goods.
   final bool orderDetailsEnabled;
@@ -108,6 +111,7 @@ class PaymentCaptureStatus {
         jdEnabled: map['jdEnabled'] == true,
         pupuEnabled: map['pupuEnabled'] == true,
         xianyuEnabled: map['xianyuEnabled'] == true,
+        cmbEnabled: map['cmbEnabled'] == true,
         orderDetailsEnabled: map['orderDetailsEnabled'] == true,
         queuedCount: (map['queuedCount'] as num?)?.toInt() ?? 0,
         authPaused: map['authPaused'] == true,
