@@ -72,6 +72,9 @@ export function captureDescription(
       `${label}支付成功页（本地识别）`,
     );
   }
+  if (event.parserId === "cmb_payment_page_v1") {
+    return t("China Merchants Bank transfer", "招商银行转账");
+  }
   if (isPaymentPageParser(event.parserId)) {
     return t(`${label} payment success page`, `${label}支付成功页`);
   }
@@ -110,7 +113,7 @@ export const knownParserIdentities = {
     "wechat_payment_page_v1:1",
     "wechat_payment_page_ocr_v1:1",
   ]),
-  cmb: new Set(["cmb_debit_v1:1"]),
+  cmb: new Set(["cmb_debit_v1:1", "cmb_payment_page_v1:1"]),
   // Node text of the embedded cashier, or its amount confirmed by OCR of the result page.
   taobao: new Set(["taobao_payment_page_v1:1", "taobao_payment_page_ocr_v1:1"]),
   pinduoduo: new Set(["pinduoduo_payment_page_v1:1"]),

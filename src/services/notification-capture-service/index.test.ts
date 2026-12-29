@@ -474,6 +474,42 @@ describe("notification capture service", () => {
     });
   });
 
+  it("uses page authorization and the amount limit for CMB transfers", async () => {
+    const transfer = event({ platform: "cmb", parserId: "cmb_payment_page_v1", merchantName: "Lin Example" });
+    service.updateSettings("user-a", { autoPostCmb: true });
+    const held = (await service.ingest("user-a", { events: [transfer] })).items[0]!;
+    expect(held).toMatchObject({ status: "accepted", reviewStatus: "reviewing" });
+    if (!("captureId" in held)) throw new Error("Missing transfer");
+    expect(service.get("user-a", held.captureId)).toMatchObject({
+      captureMethod: "payment_page", description: "China Merchants Bank transfer",
+      paymentMethod: "China Merchants Bank", merchantName: "Lin Example",
+    });
+
+    service.updateSettings("user-a", { autoPostCmb: false, autoPostPaymentPages: true, autoPostMaxAmountMinor: 2000 });
+    const result = await service.ingest("user-a", { events: [2000, 2001].map((amountMinor, index) => ({
+      ...transfer, idempotencyKey: String(index).repeat(64), facts: { ...transfer.facts, amountMinor },
+    })) }, "zh");
+    expect(result.items).toMatchObject([
+      { status: "accepted", reviewStatus: "completed" },
+      { status: "accepted", reviewStatus: "reviewing" },
+    ]);
+    expect(database.db.select().from(transactions).all()).toMatchObject([
+      { source: "cmb", description: "招商银行转账", paymentMethod: "招商银行", amountMinor: 2000 },
+    ]);
+  });
+
+  it.each(["wechat", "alipay"] as const)("holds a CMB transfer five minutes after %s", async (platform) => {
+    service.updateSettings("user-a", { autoPostPaymentPages: true });
+    await service.ingest("user-a", { events: [event({ platform, parserId: `${platform}_payment_page_v1` })] });
+    const item = (await service.ingest("user-a", { events: [event({
+      platform: "cmb", parserId: "cmb_payment_page_v1", merchantName: "Lin Example",
+      idempotencyKey: "c".repeat(64), postedAt: "2026-07-27T04:35:00.000Z",
+    })] })).items[0]!;
+    if (!("captureId" in item)) throw new Error("Missing transfer");
+    expect(service.get("user-a", item.captureId)).toMatchObject({ duplicateStatus: "possible_duplicate" });
+    expect(item.reviewStatus).toBe("reviewing");
+  });
+
   it("accepts a CMB event with bank-specific normalized facts and source", async () => {
     const accepted = (await service.ingest("user-a", {
       events: [

@@ -230,6 +230,7 @@ describe("reviewing notification capture candidates", () => {
       ["wechat", "com.tencent.mm", "wechat_payment_page_v1", 1, "payment_page"],
       ["wechat", "com.tencent.mm", "wechat_payment_page_ocr_v1", 1, "payment_page"],
       ["cmb", "cmb.pb", "cmb_debit_v1", 1, "notification"],
+      ["cmb", "cmb.pb", "cmb_payment_page_v1", 1, "payment_page"],
       ["taobao", "com.taobao.taobao", "taobao_payment_page_v1", 1, "payment_page"],
       ["taobao", "com.taobao.taobao", "taobao_payment_page_ocr_v1", 1, "payment_page"],
       ["pinduoduo", "com.xunmeng.pinduoduo", "pinduoduo_payment_page_v1", 1, "payment_page"],

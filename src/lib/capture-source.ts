@@ -2,6 +2,7 @@
 const nodePageParsers = new Set([
   "alipay_payment_page_v1",
   "wechat_payment_page_v1",
+  "cmb_payment_page_v1",
   "taobao_payment_page_v1",
   "pinduoduo_payment_page_v1",
   "jd_payment_page_v1",
