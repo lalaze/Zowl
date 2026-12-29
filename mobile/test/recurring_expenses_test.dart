@@ -360,6 +360,25 @@ void main() {
     expect(find.byType(CalendarDatePicker), findsOneWidget);
   });
 
+  testWidgets('screen readers hear the date and the row menu as buttons', (
+    tester,
+  ) async {
+    final handle = tester.ensureSemantics();
+    await open(tester);
+    for (final finder in [
+      find.bySemanticsLabel(RegExp('Date')),
+      find.byTooltip('Manage Rent'),
+    ]) {
+      await tester.ensureVisible(finder);
+      await tester.pumpAndSettle();
+      expect(
+        tester.getSemantics(finder),
+        containsSemantics(isButton: true, isEnabled: true, hasTapAction: true),
+      );
+    }
+    handle.dispose();
+  });
+
   test('a settlement this build does not know keeps the page readable', () {
     (page['rules'] as List).single['settled'][0]['status'] = 'reversed';
     final settled = RecurringExpenses.fromJson(page).rules.single.settled;

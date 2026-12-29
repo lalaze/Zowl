@@ -254,7 +254,7 @@ int pendingScreenshotReviews(List<RecognitionJob> jobs) => jobs
           ),
     );
 
-final pendingReviewCountProvider = FutureProvider<int>((ref) async {
+final pendingReviewCountProvider = FutureProvider.autoDispose<int>((ref) async {
   final userId = ref.watch(_userId);
   final due = userId == null
       ? 0

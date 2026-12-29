@@ -116,12 +116,16 @@ class _PendingCardState extends ConsumerState<_PendingCard> {
               onChanged: (id) => setState(() => _category = id),
             ),
             const SizedBox(height: 12),
-            InkWell(
-              onTap: run == null ? null : _pickDate,
-              borderRadius: BorderRadius.circular(18),
-              child: InputDecorator(
-                decoration: InputDecoration(labelText: tr('Date', '日期')),
-                child: Text(date, style: theme.bodyLarge),
+            Semantics(
+              button: true,
+              enabled: run != null,
+              child: InkWell(
+                onTap: run == null ? null : _pickDate,
+                borderRadius: BorderRadius.circular(18),
+                child: InputDecorator(
+                  decoration: InputDecoration(labelText: tr('Date', '日期')),
+                  child: Text(date, style: theme.bodyLarge),
+                ),
               ),
             ),
             const SizedBox(height: 14),

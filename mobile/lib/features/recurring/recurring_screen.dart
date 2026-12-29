@@ -62,7 +62,10 @@ class _RecurringScreenState extends ConsumerState<RecurringScreen> {
       if (!mounted) return refreshLedgerIn(container);
       await _refresh();
     } on ApiException catch (error) {
-      if (!mounted) return;
+      if (!mounted) {
+        if (error.statusCode == 409) refreshLedgerIn(container);
+        return;
+      }
       context.showMessage(error.message);
       if (error.statusCode == 409) await _refresh();
     } finally {
@@ -297,13 +300,17 @@ class _RuleRowState extends State<_RuleRow> {
                 enabled: widget.run != null,
                 tooltip: tr('Manage ${rule.name}', '管理${rule.name}'),
                 // The glyph's own blank space would leave it short of the edge.
-                child: SizedBox.square(
-                  dimension: 48,
-                  child: Align(
-                    alignment: AlignmentDirectional.centerEnd,
-                    child: Transform.translate(
-                      offset: const Offset(4, 0),
-                      child: const Icon(Icons.more_horiz_rounded),
+                child: Semantics(
+                  button: true,
+                  enabled: widget.run != null,
+                  child: SizedBox.square(
+                    dimension: 48,
+                    child: Align(
+                      alignment: AlignmentDirectional.centerEnd,
+                      child: Transform.translate(
+                        offset: const Offset(4, 0),
+                        child: const Icon(Icons.more_horiz_rounded),
+                      ),
                     ),
                   ),
                 ),
