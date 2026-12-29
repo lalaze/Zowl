@@ -569,7 +569,7 @@ void main() {
             rules: name == 'empty' ? [] : rules,
             pending: pending,
           );
-          container.invalidate(recurringExpensesProvider);
+          container.invalidate(accountExpensesProvider);
           await capture2('${name}_${brightness.name}');
         }
         await tester.tap(find.byIcon(Icons.add_rounded).last);

@@ -316,7 +316,7 @@ class _NotificationCaptureScreenState
     });
     final page = ref.watch(pageProvider);
     final jobs = ref.watch(recognitionJobsProvider);
-    final due = ref.watch(dueExpenseCountProvider);
+    final due = watchDueExpenseCount(ref);
     final history = ref.watch(notificationHistoryProvider);
     final categories =
         ref.watch(categoriesProvider).value ?? const <Category>[];

@@ -16,12 +16,15 @@ class _PendingCardState extends ConsumerState<_PendingCard> {
   String? _category;
 
   Future<void> _pickDate() async {
-    final today = tz.TZDateTime.now(ref.read(_ledgerZone));
+    final now = tz.TZDateTime.now(ref.read(_ledgerZone));
+    final today = DateTime(now.year, now.month, now.day);
+    final chosen = DateTime.parse(_date ?? widget.item.dueDate);
     final date = await showDatePicker(
       context: context,
-      initialDate: DateTime.parse(_date ?? widget.item.dueDate),
+      // A phone clock behind the server's puts the due date after today.
+      initialDate: chosen.isAfter(today) ? today : chosen,
       firstDate: DateTime(1900),
-      lastDate: DateTime(today.year, today.month, today.day),
+      lastDate: today,
     );
     if (date != null && mounted) {
       setState(() => _date = DateFormat('yyyy-MM-dd').format(date));

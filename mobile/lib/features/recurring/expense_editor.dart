@@ -126,11 +126,17 @@ class _ExpenseEditorState extends ConsumerState<_ExpenseEditor> {
       Navigator.pop(context);
     } on ApiException catch (error) {
       if (!mounted) return;
-      if (error.statusCode == 409) refreshLedger(ref);
-      setState(() {
-        _error = error.message;
-        _busy = false;
-      });
+      if (error.statusCode == 409) {
+        // This draft is based on a version that is gone. Saving it again would
+        // fail again, or undo a change the user has not seen.
+        refreshLedger(ref);
+        context.showMessage(error.message);
+        Navigator.pop(context);
+        return;
+      }
+      setState(() => _error = error.message);
+    } finally {
+      if (mounted) setState(() => _busy = false);
     }
   }
 

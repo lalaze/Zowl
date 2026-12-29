@@ -3,7 +3,7 @@ import 'package:json_annotation/json_annotation.dart';
 part 'recurring_expenses.g.dart';
 
 @JsonEnum(fieldRename: FieldRename.snake)
-enum Settlement { posted, linked, autoLinked, skipped }
+enum Settlement { posted, linked, autoLinked, skipped, unknown }
 
 @JsonSerializable(createToJson: false)
 class RecurringExpenses {
@@ -98,6 +98,7 @@ class SettledExpense {
   final String id;
   final int version;
   final String dueDate;
+  @JsonKey(unknownEnumValue: Settlement.unknown)
   final Settlement status;
   final bool transactionVoided;
   factory SettledExpense.fromJson(Map<String, dynamic> json) =>

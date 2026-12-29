@@ -44,7 +44,10 @@ class _RecurringScreenState extends ConsumerState<RecurringScreen> {
   Future<void> _refresh() async {
     refreshLedger(ref);
     try {
-      await ref.read(recurringExpensesProvider.future);
+      final userId = ref.read(authControllerProvider).value?.id;
+      if (userId != null) {
+        await ref.read(accountExpensesProvider(userId).future);
+      }
     } catch (_) {
       // The provider exposes the error and retry action in the page.
     }
@@ -53,9 +56,11 @@ class _RecurringScreenState extends ConsumerState<RecurringScreen> {
   Future<void> _run(_Mutation action) async {
     if (_busy) return;
     setState(() => _busy = true);
+    final container = ProviderScope.containerOf(context, listen: false);
     try {
       await action(ref.read(repositoryProvider));
-      if (mounted) await _refresh();
+      if (!mounted) return refreshLedgerIn(container);
+      await _refresh();
     } on ApiException catch (error) {
       if (!mounted) return;
       context.showMessage(error.message);
@@ -89,7 +94,7 @@ class _RecurringScreenState extends ConsumerState<RecurringScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final page = ref.watch(recurringExpensesProvider);
+    final page = watchRecurringExpenses(ref);
     final data = page.value;
     final disabled = _busy || page.isLoading;
     return Scaffold(
@@ -218,6 +223,7 @@ class _RuleRowState extends State<_RuleRow> {
       Settlement.linked => tr('Linked', '已关联'),
       Settlement.autoLinked => tr('Auto-linked', '已自动关联'),
       Settlement.skipped => tr('Skipped', '已跳过'),
+      Settlement.unknown => tr('Settled', '已处理'),
     };
     return Row(
       children: [
@@ -237,7 +243,10 @@ class _RuleRowState extends State<_RuleRow> {
             ],
           ),
         ),
-        if (period.status != Settlement.posted)
+        if (period.status
+            case Settlement.linked ||
+                Settlement.autoLinked ||
+                Settlement.skipped)
           TextButton(
             // Ends on the page margin, under the amounts and badges above.
             style: TextButton.styleFrom(

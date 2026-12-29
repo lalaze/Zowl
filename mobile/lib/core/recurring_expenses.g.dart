@@ -59,7 +59,11 @@ SettledExpense _$SettledExpenseFromJson(Map<String, dynamic> json) =>
       id: json['id'] as String,
       version: (json['version'] as num).toInt(),
       dueDate: json['dueDate'] as String,
-      status: $enumDecode(_$SettlementEnumMap, json['status']),
+      status: $enumDecode(
+        _$SettlementEnumMap,
+        json['status'],
+        unknownValue: Settlement.unknown,
+      ),
       transactionVoided: json['transactionVoided'] as bool,
     );
 
@@ -68,4 +72,5 @@ const _$SettlementEnumMap = {
   Settlement.linked: 'linked',
   Settlement.autoLinked: 'auto_linked',
   Settlement.skipped: 'skipped',
+  Settlement.unknown: 'unknown',
 };

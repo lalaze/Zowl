@@ -204,10 +204,34 @@ final recognitionProviderInfoProvider = FutureProvider<RecognitionProviderInfo>(
   (ref) => ref.watch(repositoryProvider).recognitionProvider(),
 );
 
-final recurringExpensesProvider = FutureProvider<RecurringExpenses>(
-  (ref) => ref.watch(repositoryProvider).recurringExpenses(),
-  retry: (_, _) => null,
-);
+/// Keyed by account: a reload keeps showing its last value, which must never
+/// be another account's.
+final accountExpensesProvider =
+    FutureProvider.family<RecurringExpenses, String>(
+      (ref, userId) => ref.watch(repositoryProvider).recurringExpenses(),
+      retry: (_, _) => null,
+    );
+
+final _userId = authControllerProvider.select((session) => session.value?.id);
+
+int _dueCount(AsyncValue<RecurringExpenses> page) =>
+    page.value?.pending.length ?? 0;
+
+// Read straight from the page rather than through another provider: a derived
+// provider would notify Home while it builds, when its tab is shown again.
+AsyncValue<RecurringExpenses> watchRecurringExpenses(WidgetRef ref) {
+  final userId = ref.watch(_userId);
+  return userId == null
+      ? const AsyncLoading()
+      : ref.watch(accountExpensesProvider(userId));
+}
+
+int watchDueExpenseCount(WidgetRef ref) {
+  final userId = ref.watch(_userId);
+  return userId == null
+      ? 0
+      : ref.watch(accountExpensesProvider(userId).select(_dueCount));
+}
 
 final notificationCapturePageProvider = FutureProvider<NotificationCapturePage>(
   (ref) => ref.watch(repositoryProvider).notificationCaptures(),
@@ -230,12 +254,11 @@ int pendingScreenshotReviews(List<RecognitionJob> jobs) => jobs
           ),
     );
 
-final dueExpenseCountProvider = recurringExpensesProvider.select(
-  (page) => page.value?.pending.length ?? 0,
-);
-
 final pendingReviewCountProvider = FutureProvider<int>((ref) async {
-  final due = ref.watch(dueExpenseCountProvider);
+  final userId = ref.watch(_userId);
+  final due = userId == null
+      ? 0
+      : ref.watch(accountExpensesProvider(userId).select(_dueCount));
   final (jobs, captures) = await (
     ref.watch(recognitionJobsProvider.future),
     ref.watch(notificationCapturePageProvider.future),
@@ -263,15 +286,20 @@ final ledgerRefreshProvider = NotifierProvider<LedgerRefreshController, int>(
   LedgerRefreshController.new,
 );
 
-void refreshLedger(WidgetRef ref) {
-  ref.read(ledgerRefreshProvider.notifier).refresh();
-  ref.invalidate(statisticsProvider);
-  ref.invalidate(recurringExpensesProvider);
-  ref.invalidate(notificationCapturePageProvider);
-  ref.invalidate(notificationCapturePagesProvider);
-  ref.invalidate(notificationHistoryProvider);
-  ref.invalidate(recognitionJobsProvider);
-  ref.invalidate(pendingReviewCountProvider);
+void refreshLedger(WidgetRef ref) =>
+    refreshLedgerIn(ProviderScope.containerOf(ref.context, listen: false));
+
+/// For a request that can outlive the screen that sent it: take the container
+/// before awaiting.
+void refreshLedgerIn(ProviderContainer container) {
+  container.read(ledgerRefreshProvider.notifier).refresh();
+  container.invalidate(statisticsProvider);
+  container.invalidate(accountExpensesProvider);
+  container.invalidate(notificationCapturePageProvider);
+  container.invalidate(notificationCapturePagesProvider);
+  container.invalidate(notificationHistoryProvider);
+  container.invalidate(recognitionJobsProvider);
+  container.invalidate(pendingReviewCountProvider);
 }
 
 final recentEntryTemplatesProvider = FutureProvider<List<TransactionItem>>((

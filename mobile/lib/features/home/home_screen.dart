@@ -37,7 +37,7 @@ class HomeScreen extends ConsumerWidget {
       await ref.read(statisticsProvider('$month|CNY').future);
     }
 
-    final due = ref.watch(dueExpenseCountProvider);
+    final due = watchDueExpenseCount(ref);
     final pending = screenshots + captures + due;
     void openReview() => context.push(
       due > 0 && pending == due ? '/recurring' : '/imports/notifications',

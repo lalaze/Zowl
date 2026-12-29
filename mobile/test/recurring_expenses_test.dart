@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:zowl_mobile/core/api.dart';
 import 'package:zowl_mobile/core/l10n.dart';
 import 'package:zowl_mobile/core/models.dart';
+import 'package:zowl_mobile/core/providers.dart';
 import 'package:zowl_mobile/core/recurring_expenses.dart';
 import 'package:zowl_mobile/core/repository.dart';
 import 'package:zowl_mobile/features/recurring/recurring_screen.dart';
@@ -118,6 +119,23 @@ void main() {
         const RecurringScreen(),
         brightness: Brightness.dark,
         textScale: scale,
+      ),
+    );
+    await tester.pumpAndSettle();
+  }
+
+  // The whole app, with one due expense as the only thing to review.
+  Future<void> openApp(WidgetTester tester) async {
+    harness.repository.notificationCapturePage = const NotificationCapturePage(
+      items: [],
+      pagination: Pagination(page: 1, limit: 20, total: 0, totalPages: 1),
+      pendingCount: 0,
+    );
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: harness.overrides,
+        retry: (_, _) => null,
+        child: const ZowlApp(),
       ),
     );
     await tester.pumpAndSettle();
@@ -315,6 +333,92 @@ void main() {
     expect(requests, hasLength(2));
   });
 
+  testWidgets('a rule changed elsewhere closes the stale editor', (
+    tester,
+  ) async {
+    page = _page(pending: false);
+    await open(tester);
+    status = 409;
+    await tap(tester, find.byTooltip('Manage Rent'));
+    await tester.tap(find.text('Edit'));
+    await tester.pumpAndSettle();
+    await tap(tester, find.text('Save'));
+    expect(find.text('Edit fixed expense'), findsNothing);
+    expect(
+      find.text('Review the updated expense and try again'),
+      findsOneWidget,
+    );
+    expect(requests.map((r) => r.method), ['GET', 'PATCH', 'GET']);
+  });
+
+  testWidgets('a due date after the phone\'s today still opens the calendar', (
+    tester,
+  ) async {
+    (page['pending'] as List).single['dueDate'] = '2999-12-31';
+    await open(tester);
+    await tap(tester, find.text('2999-12-31'));
+    expect(find.byType(CalendarDatePicker), findsOneWidget);
+  });
+
+  test('a settlement this build does not know keeps the page readable', () {
+    (page['rules'] as List).single['settled'][0]['status'] = 'reversed';
+    final settled = RecurringExpenses.fromJson(page).rules.single.settled;
+    expect(settled.first.status, Settlement.unknown);
+    expect(settled.last.status, Settlement.posted);
+  });
+
+  testWidgets('leaving while a post is on its way still refreshes the ledger', (
+    tester,
+  ) async {
+    hold = Completer<void>();
+    await openApp(tester);
+    await tester.tap(find.text('1 to review'));
+    await tester.pumpAndSettle();
+    await tap(tester, find.text('Confirm and post'));
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.text('1 to review'), findsOneWidget);
+    page = _page(pending: false);
+    hold!.complete();
+    await tester.pumpAndSettle();
+    expect(find.text('1 to review'), findsNothing);
+  });
+
+  testWidgets('another account never sees the last one\'s expenses', (
+    tester,
+  ) async {
+    await openApp(tester);
+    expect(find.text('1 to review'), findsOneWidget);
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(ZowlApp)),
+    );
+    await container.read(authControllerProvider.notifier).logout();
+    await tester.pumpAndSettle();
+    harness.repository
+      ..user = const SessionUser(
+        id: 'other-user',
+        email: 'other@example.com',
+        displayName: 'Other',
+        avatarPreset: 'owl',
+        timezone: 'Asia/Shanghai',
+      )
+      ..loadExpenses = () async => throw const ApiException(
+        statusCode: 500,
+        code: 'INTERNAL_ERROR',
+        message: 'Unavailable',
+      );
+    await container
+        .read(authControllerProvider.notifier)
+        .login('other@example.com', 'made-up-password');
+    await tester.pumpAndSettle();
+    expect(find.text('1 to review'), findsNothing);
+    await tester.tap(find.text('Me').last);
+    await tester.pumpAndSettle();
+    await tap(tester, find.text('Fixed expenses'));
+    expect(find.text('Unavailable'), findsOneWidget);
+    expect(find.textContaining('Rent'), findsNothing);
+  });
+
   testWidgets('date picker uses the ledger day and category can be cleared', (
     tester,
   ) async {
@@ -373,19 +477,7 @@ void main() {
   testWidgets('Home opens the only due item directly and Me opens the list', (
     tester,
   ) async {
-    harness.repository.notificationCapturePage = const NotificationCapturePage(
-      items: [],
-      pagination: Pagination(page: 1, limit: 20, total: 0, totalPages: 1),
-      pendingCount: 0,
-    );
-    await tester.pumpWidget(
-      ProviderScope(
-        overrides: harness.overrides,
-        retry: (_, _) => null,
-        child: const ZowlApp(),
-      ),
-    );
-    await tester.pumpAndSettle();
+    await openApp(tester);
     await tester.tap(find.text('1 to review'));
     await tester.pumpAndSettle();
     expect(find.byType(RecurringScreen), findsOneWidget);
