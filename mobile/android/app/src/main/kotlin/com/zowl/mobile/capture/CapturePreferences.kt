@@ -1,6 +1,7 @@
 package com.zowl.mobile.capture
 
 import android.content.Context
+import android.content.SharedPreferences
 import com.zowl.mobile.NativeLanguage
 import org.json.JSONObject
 import java.util.UUID
@@ -47,6 +48,14 @@ class CapturePreferences(context: Context) {
 
     // An old notification opt-in must never authorize reading bank pages.
     private fun sourceKey(platform: String) = if (platform == "cmb") "source_cmb_transfer" else "source_$platform"
+
+    fun observeTransferAccess(onChange: () -> Unit): () -> Unit {
+        val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+            if (key == "enabled" || key == sourceKey("cmb") || key == QUEUE_OWNER_USER_ID || key == null) onChange()
+        }
+        preferences.registerOnSharedPreferenceChangeListener(listener)
+        return { preferences.unregisterOnSharedPreferenceChangeListener(listener) }
+    }
 
     fun isSourceEnabled(platform: String): Boolean =
         preferences.getBoolean(sourceKey(platform), platform == "alipay")

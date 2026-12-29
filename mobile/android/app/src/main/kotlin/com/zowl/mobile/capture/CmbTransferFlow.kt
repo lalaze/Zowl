@@ -4,6 +4,7 @@ package com.zowl.mobile.capture
 internal class CmbTransferFlow(private val now: () -> Long) {
     private class Pending(val owner: String, val amount: Long, val payee: String, val seen: Long) {
         var attempts = 0
+        var rereads = 0
         var reading: Screenshot? = null
     }
 
@@ -34,18 +35,41 @@ internal class CmbTransferFlow(private val now: () -> Long) {
         return transfer
     }
 
-    fun onPage(owner: String, windowId: Int, lines: List<String>, firstCut: Int? = null): Action? {
-        if ("转账结果" !in lines) {
+    fun onWindow(packageName: String?, activity: String?): Boolean {
+        if (packageName != PaymentPageParser.CMB_PACKAGE) return false
+        if (activity == MAIN_ACTIVITY) clear()
+        return activity == ACTIVITY || pending != null
+    }
+
+    fun onPage(
+        owner: String,
+        windowId: Int,
+        lines: List<String>,
+        firstCut: Int? = null,
+        activity: String? = ACTIVITY,
+    ): Action? {
+        val transfer = waiting(owner)
+        if (activity != ACTIVITY) {
+            if (transfer != null && ("下一步" in lines || !continues(transfer, body(lines)))) clear()
+            return null
+        }
+        val formFields = "付款卡" in lines && "转账金额" in lines && "收款人" in lines
+        if ("下一步" in lines || (formFields && "转账结果" !in lines)) {
             pending = if (firstCut != null && firstCut <= lines.indexOf("下一步")) null else form(owner, lines)
             return null
         }
-        val transfer = waiting(owner) ?: return null
-        if (firstCut != null || "下一步" in lines || "招商银行安全输入" in lines) {
+        if (transfer == null) return null
+        val body = body(lines)
+        if ("转账结果" !in lines) {
+            if (!continues(transfer, body)) clear()
+            return null
+        }
+        if (firstCut != null || "招商银行安全输入" in lines) {
             clear()
             return null
         }
-        if (lines.any { it !in titleBar }) return settle(transfer, lines)
-        if (transfer.reading != null || windowId < 0) return null
+        if (body.isNotEmpty()) return result(transfer, body)
+        if (transfer.reading != null || windowId < 0 || transfer.attempts >= 3) return null
         transfer.attempts++
         return Screenshot(windowId).also { transfer.reading = it }
     }
@@ -54,42 +78,97 @@ internal class CmbTransferFlow(private val now: () -> Long) {
         val transfer = waiting(owner) ?: return null
         if (transfer.reading !== request) return null
         transfer.reading = null
-        if (transfer.attempts < 3 && "转账成功" !in lines && !negative.containsMatchIn(compact(lines))) return Retry
-        return settle(transfer, lines)
+        return result(transfer, body(lines))
+    }
+
+    private fun body(lines: List<String>) = lines.filterIndexed { index, line ->
+        val previous = lines.getOrNull(index - 1)
+        val unread = previous?.let { titleBar.matchEntire(it)?.groups?.get(1)?.value }
+        !titleBar.matches(line) && line != unread
     }
 
     private fun form(owner: String, lines: List<String>): Pending? {
         val label = lines.indexOf("转账金额")
         val recipient = lines.indexOf("收款人")
         val next = lines.indexOf("下一步")
+        val card = lines.indexOf("付款卡")
         // The long notice may be clipped. The native title follows it, after the button.
-        if (recipient < 0 || label <= recipient + 1 || next <= label + 1 || lines.lastIndexOf("转账") <= next ||
-            lines.lastIndexOf("转账金额") != label || lines.lastIndexOf("收款人") != recipient ||
-            lines[label + 2] != "付款卡" || lines.take(next).any { excluded.containsMatchIn(it) }) return null
-        for (index in 0 until next) {
-            val line = lines[index]
-            if (index == label + 1 || line.startsWith("可用余额")) continue
-            if (resultAmount.matches(line) || PaymentParserSupport.amountTokens(line).isNotEmpty()) return null
-        }
+        if (recipient < 0 || label <= recipient + 1 || card <= label + 1 || next <= card ||
+            lines.lastIndexOf("转账") <= next || lines.lastIndexOf("转账金额") != label ||
+            lines.lastIndexOf("收款人") != recipient || lines.lastIndexOf("付款卡") != card) return null
         val payee = lines[recipient + 1]
         if (!name.matches(payee) || payee.contains("银行") || payee.endsWith("卡") || payee.none(Char::isLetter)) return null
-        val amount = minor(lines[label + 1]) ?: return null
+        val memo = lines.indexOf("转账附言")
+        if (lines.drop(next).any(otherTransfer::containsMatchIn)) return null
+        for (index in 0 until next) {
+            val line = lines[index]
+            if (index == recipient + 1 || index in (label + 1) until card || memo > card && index == memo + 1) continue
+            if (excluded.containsMatchIn(line) || otherTransfer.containsMatchIn(line)) return null
+            if (!line.startsWith("可用余额") && (money.matches(line) || PaymentParserSupport.amountTokens(line).isNotEmpty())) return null
+        }
+        val field = lines.subList(label + 1, card)
+        if (field.any { excluded.containsMatchIn(it) }) return null
+        val value = field.singleOrNull { it.any(Char::isDigit) } ?: return null
+        val amount = parseMoney(value) ?: return null
         return Pending(owner, amount, payee, now())
     }
 
-    private fun settle(transfer: Pending, lines: List<String>): Paid? {
-        clear()
-        val text = compact(lines)
-        if ("转账成功" !in lines || negative.containsMatchIn(text)) return null
-        if ("金额" in text && lines.none { resultAmount.matches(it) }) return null
-        // Even an unlabelled or malformed number could be a conflicting amount. Ignore the status-bar clock.
-        for (line in lines) {
-            if (clock.matches(line) || line.none { it.isDigit() || it == '¥' || it == '￥' }) continue
-            val token = resultAmount.matchEntire(line)?.groupValues?.get(1) ?: return null
-            if (minor(token) != transfer.amount) return null
+    private fun continues(transfer: Pending, body: List<String>): Boolean {
+        if (body.isEmpty()) return true
+        if (body.any { otherTransfer.containsMatchIn(it) }) return false
+        val verifying = body.any { verification.containsMatchIn(it) }
+        if (verifying && body.none { amountLabel.matches(it) || recipientLabel.matches(it) }) return true
+        val amounts = amounts(body)
+        if (differentPayee(transfer, body) || amounts.isNotEmpty() && transfer.amount !in amounts) return false
+        return verifying || transfer.amount in amounts || body.any { it.contains(transfer.payee) }
+    }
+
+    private fun result(transfer: Pending, lines: List<String>): Action? {
+        if (lines.any(::negativeHeading)) {
+            clear()
+            return null
         }
+        if ("转账成功" !in lines) {
+            if (lines.none { "成功" in it } && transfer.attempts < 3) {
+                return if (transfer.rereads++ < 3) Retry else null
+            }
+            clear()
+            return null
+        }
+        clear()
+        if (differentPayee(transfer, lines)) return null
+        val amounts = amounts(lines)
+        if (amounts.isNotEmpty() && transfer.amount !in amounts) return null
         return Paid(transfer.amount, transfer.payee)
     }
+
+    private fun differentPayee(transfer: Pending, lines: List<String>) = lines.indices.any { index ->
+        val match = recipientLabel.matchEntire(lines[index]) ?: return@any false
+        val value = match.groupValues[1].ifEmpty { lines.getOrNull(index + 1) }
+        value != transfer.payee
+    }
+
+    private fun amounts(lines: List<String>): List<Long?> {
+        val labelled = mutableListOf<Long?>()
+        val bare = mutableListOf<Long?>()
+        for ((index, line) in lines.withIndex()) {
+            val match = amountLabel.matchEntire(line)
+            if (match != null) {
+                val value = match.groupValues[1].ifEmpty { lines.getOrNull(index + 1) }
+                labelled.add(value?.let(::parseMoney))
+            } else if (money.matches(line) || ambiguousMoney.matches(line)) {
+                bare.add(parseMoney(line))
+            }
+        }
+        return labelled.ifEmpty { bare }
+    }
+
+    private fun parseMoney(line: String): Long? {
+        val value = money.matchEntire(line)?.groupValues?.get(1) ?: return null
+        return (PaymentParserSupport.evaluateAmounts(listOf(value)) as? AmountEvaluation.Valid)?.amountMinor
+    }
+
+    private fun negativeHeading(line: String) = negative.matches(line.filterNot(Char::isWhitespace))
 
     fun shape(lines: List<String>): String {
         val kind = when {
@@ -98,27 +177,26 @@ internal class CmbTransferFlow(private val now: () -> Long) {
             "转账金额" in lines -> "form"
             else -> "other"
         }
-        val text = compact(lines)
-        return "kind=$kind waiting=${pending != null} lines=${lines.size} amounts=${lines.count { resultAmount.matches(it) }} " +
-            "successLine=${"转账成功" in lines} successWord=${"成功" in text} submitted=${"已提交" in text} " +
-            "negative=${negative.containsMatchIn(text)} done=${"完成" in lines}"
+        return "kind=$kind waiting=${pending != null} lines=${lines.size} amounts=${amounts(lines).size} " +
+            "successLine=${"转账成功" in lines} successWord=${lines.any { "成功" in it }} submitted=${lines.any { "已提交" in it }} " +
+            "negative=${lines.any(::negativeHeading)} done=${"完成" in lines}"
     }
-
-    private fun compact(lines: List<String>) = lines.joinToString("").filterNot(Char::isWhitespace)
-
-    private fun minor(value: String) =
-        (PaymentParserSupport.evaluateAmounts(listOf(value)) as? AmountEvaluation.Valid)?.amountMinor
 
     companion object {
         const val ACTIVITY = "cmb.pb.app.h5container.webviewcontainer.PBWebContainerActivity"
-        private val titleBar = setOf("转账结果", "返回", "返回，按钮", "关闭", "关闭，按钮", "更多，按钮", "转账记录", "转账记录，按钮")
-        private val name = Regex("""[\p{L}·•* ]{2,60}""")
+        private const val MAIN_ACTIVITY = "cmb.pb.app.mainframe.container.PBMainActivity"
+        private val titleBar = Regex("""(?:转账结果|转账|返回|关闭|转账记录|更多(?:[,，]有(\d+\+?)条未读消息)?)(?:[,，]按钮)?""")
+        private val name = Regex("""[\p{L}\p{N}\p{P}·•*＆& ]{2,60}""")
         private val excluded = Regex("转入|转账收入|收到转账|收款到账|收款通知|收款成功|到账通知|理财|基金|还款|招商银行安全输入|美元|港币|日元|外币")
+        private val otherTransfer = Regex("手机号转账|转账到手机号|转到手机号")
+        private val verification = Regex("安全输入|密码|验证码|人脸|刷脸|指纹|加载中|正在加载|请稍候|请稍后")
         private val negative = Regex(
-            "${excluded.pattern}|失败|处理中|受理|退回|撤销|提交|待|确认收款|通知收款人|取消|未|拒绝|异常|" +
-                "退汇|撤回|退款|退还|正在|不成功|不通过|审核中|转账中|预约|已退|退票|冲正",
+            "(?:(?:转账|交易)?状态[：:]?)?(?:转账|交易|汇款)?(?:已)?(?:提交|失败|处理中|受理中?|退回|撤销|取消|拒绝|异常|" +
+                "退汇|撤回|退款|退还|不成功|不通过|审核中|转账中|预约|退票|冲正|待确认收款|待对方收款|转入|收款成功|转账收入)(?:[，,！!。].*)?",
         )
-        private val resultAmount = Regex("""(?:转账金额|金额)?[：:\s]*(?:人民币|[¥￥])?\s*([\d,.]+)\s*元?""")
-        private val clock = Regex("""\d{1,2}:\d{2}""")
+        private val recipientLabel = Regex("""收款人(?:姓名)?[：:\s]*(.*)""")
+        private val amountLabel = Regex("""(?:转账)?金额[：:\s]*(.*)""")
+        private val ambiguousMoney = Regex("""[¥￥][\d,.\s¥￥]+""")
+        private val money = Regex("""(?:人民币|[¥￥])?\s*([\d,.]+)\s*元?""")
     }
 }

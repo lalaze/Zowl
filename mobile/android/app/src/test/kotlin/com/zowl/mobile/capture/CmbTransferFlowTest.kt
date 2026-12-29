@@ -23,8 +23,8 @@ class CmbTransferFlowTest {
         assertNull(PaymentPageParser.evaluate("cmb.pb", listOf("支付成功", "¥42", "完成"), 0, "s", "i"))
         assertNull(page(title))
         assertNull(page(success))
-        for (other in listOf(emptyList(), listOf("账户余额"), listOf("理财"), listOf("基金"), listOf("信用卡还款"),
-            listOf("招商银行安全输入", "完成", "1", "转账"), listOf("转入", "转账成功"))) {
+        for (other in listOf(listOf("账户余额"), listOf("理财"), listOf("基金"), listOf("信用卡还款"),
+            listOf("转入", "转账成功"))) {
             assertNull(page(form()))
             assertNull(page(other))
             assertNull(page(title))
@@ -80,7 +80,7 @@ class CmbTransferFlowTest {
     }
 
     @Test fun uncertainOrContradictoryResultsNeverConfirm() {
-        for (word in listOf("转账已提交", "失败", "处理中", "已受理", "退回", "撤销", "转入", "理财", "基金", "信用卡还款",
+        for (word in listOf("转账已提交", "失败", "处理中", "已受理", "退回", "撤销", "转入",
             "待确认收款", "待对方收款", "金额不明", "￥45", "转账金额 44元", "42.55", "42.500", "￥42.50 43")) {
             page(form())
             assertNull(page(success + word))
@@ -121,5 +121,90 @@ class CmbTransferFlowTest {
             if (attempt < 2) assertEquals(CmbTransferFlow.Retry, result) else assertNull(result)
         }
         assertNull(page(title))
+    }
+
+    @Test fun transferSequences() {
+        val badge = listOf("返回，按钮", "转账结果", "更多,有99条未读消息，按钮", "99")
+        val extras = listOf("微信通知收款人", "理财基金推荐", "信用卡还款优惠", "付款卡尾号 0123",
+            "2026-01-02 12:34", "具体到账时间以对方银行为准", "如未到账，请查询是否退回")
+        val keypad = listOf("招商银行安全输入", "完成", "1", "2", "删除", "转账")
+        fun paid(action: CmbTransferFlow.Action?, amount: Long = 4250, name: String = "林示例") {
+            assertTrue(action is CmbTransferFlow.Paid)
+            action as CmbTransferFlow.Paid
+            assertEquals(amount, action.amount)
+            assertEquals(name, action.payee)
+            assertNull(page(success))
+        }
+        fun ocr(bar: List<String>) {
+            val shot = page(bar) as CmbTransferFlow.Screenshot
+            paid(flow.onOcr("owner", shot, success + extras))
+        }
+        val cases = listOf<Pair<String, () -> Unit>>(
+            "fingerprint" to { assertFalse(flow.onWindow("com.android.systemui", "Prompt")); paid(page(success)) },
+            "notification" to { assertFalse(flow.onWindow("example.app", "Toast")); paid(page(success)) },
+            "face check" to {
+                assertTrue(flow.onWindow("cmb.pb", "cmb.pb.FaceActivity"))
+                assertNull(flow.onPage("owner", 8, listOf("请完成人脸验证"), activity = "cmb.pb.FaceActivity"))
+                paid(page(success))
+            },
+            "other activity cannot request OCR" to {
+                assertNull(flow.onPage("owner", 8, title, activity = "cmb.pb.OtherActivity"))
+            },
+            "other activity with a new form" to {
+                flow.onPage("owner", 8, form("90"), activity = "cmb.pb.OtherActivity")
+                assertNull(page(success))
+            },
+            "no root or another window" to {
+                assertFalse(flow.onWindow(null, null))
+                assertFalse(flow.onWindow("example.app", CmbTransferFlow.ACTIVITY))
+                assertTrue(flow.onWindow("cmb.pb", CmbTransferFlow.ACTIVITY))
+                paid(page(success))
+            },
+            "main screen" to {
+                assertFalse(flow.onWindow("cmb.pb", "cmb.pb.app.mainframe.container.PBMainActivity"))
+                assertNull(page(title))
+                assertNull(page(success))
+            },
+            "secure keypad" to { assertNull(page(keypad)); ocr(title) },
+            "unread messages" to { ocr(badge) },
+            "empty and title only" to { page(emptyList()); page(listOf("返回,按钮", "转账")); paid(page(success)) },
+            "confirmation" to { page(listOf("确认转账", "林示例")); paid(page(success)) },
+            "amount confirmation" to { page(listOf("确认信息", "金额", "￥42.50")); paid(page(success)) },
+            "SMS" to { page(listOf("请输入短信验证码")); paid(page(success)) },
+            "loading" to { assertEquals(CmbTransferFlow.Retry, page(title + "正在加载")); paid(page(success)) },
+            "success" to { paid(page(badge + "转账成功" + extras)) },
+            "multiple loading events" to {
+                repeat(8) { assertFalse(page(title + "加载中") is CmbTransferFlow.Screenshot) }
+                paid(page(success))
+            },
+            "bare integer mismatch" to { assertNull(page(title + "45" + "转账成功")) },
+            "different badge count" to { ocr(listOf("关闭,按钮", "转账结果", "更多，有7条未读消息,按钮", "7", "转账记录")) },
+            "submitted" to { assertNull(page(badge + "转账已提交" + extras)); assertNull(page(success)) },
+            "conflicting status" to { assertNull(page(success + "转账失败" + extras)); assertNull(page(success)) },
+            "another payee" to { assertNull(page(success + "收款人：周示例")) },
+            "label takes priority" to { assertNull(page(success + listOf("42.50", "金额", "45.00"))) },
+            "bare alternatives" to { paid(page(success + listOf("45.00", "42.50"))) },
+            "labelled alternatives" to { paid(page(success + listOf("金额45", "转账金额：42.50", "99.00"))) },
+            "phone transfer" to {
+                page(listOf("手机号转账", "收款人", "周示例", "金额", "42.50", "下一步"))
+                assertNull(page(success))
+            },
+            "different amount" to { page(listOf("林示例", "转账金额：99")); assertNull(page(success)) },
+            "company and memo" to {
+                page(form("4,500.00").toMutableList().apply {
+                    add(7, "千"); add(8, "肆仟伍佰元整")
+                    this[1] = "示例（2）有限公司"; this[indexOf("转账附言") + 1] = "还款"
+                })
+                paid(page(success + "金额4,500"), 450000, "示例（2）有限公司")
+            },
+            "typed digits" to { for (n in listOf("4", "45", "450", "4,500")) page(form(n)); paid(page(success), 450000) },
+            "equal transfers" to { paid(page(success)); page(form()); paid(page(success)) },
+            "expiry" to { now += 299999; page(keypad); now++; assertNull(page(title)) },
+        )
+        for ((name, run) in cases) {
+            flow.clear()
+            assertNull(page(form()))
+            try { run() } catch (failure: AssertionError) { throw AssertionError(name, failure) }
+        }
     }
 }

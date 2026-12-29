@@ -44,6 +44,8 @@ class PaymentAccessibilityService : AccessibilityService() {
     // The same over Alipay's own cashier, when no result page follows it. Window ids only, in memory only.
     private val alipayDialogs = CashierOverlayDialogs("alipay", SystemClock::elapsedRealtime)
     private val cmb = CmbTransferFlow(SystemClock::elapsedRealtime)
+    private var stopTransferObserver: (() -> Unit)? = null
+    private var lastTransferTrace: String? = null
     private val wechatPayment = WechatPaymentFlow(SystemClock::elapsedRealtime)
     private val paymentCode = PaymentCodeWatch(SystemClock::elapsedRealtime)
     private val missedPayment = MissingPaymentWatch(SystemClock::elapsedRealtime)
@@ -66,6 +68,8 @@ class PaymentAccessibilityService : AccessibilityService() {
         connected = true
         CaptureTrace.d { "service connected" }
         val preferences = CapturePreferences(this)
+        stopTransferObserver?.invoke()
+        stopTransferObserver = preferences.observeTransferAccess(cmb::clear)
         if (preferences.enabled && preferences.queueOwnerUserId != null) {
             NotificationCaptureWorker.enqueue(this)
         }
@@ -80,7 +84,7 @@ class PaymentAccessibilityService : AccessibilityService() {
         val sourcePackage = sourcePackage(eventPackage)
         val platform = sourcePackage?.let(PaymentPageParser::platform)
         if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
-            if (platform != "cmb") cmb.clear()
+            cmb.onWindow(eventPackage, event.className?.toString())
             cashierCaller.onWindowState(eventPackage, platform)
             if (platform == null) wechatLite.onExternalWindow(eventPackage, event.className?.toString(), event.windowId)
         }
@@ -198,7 +202,6 @@ class PaymentAccessibilityService : AccessibilityService() {
         if (!eligible(preferences, platform) || preferences.queueOwnerUserId != owner) return Look.DONE
         val diagnostics = CaptureDiagnosticsStore(this)
         fun reject(reason: PaymentNotificationRejectionReason) {
-            if (platform == "cmb") cmb.clear()
             diagnostics.record(PaymentNotificationEvaluation.Rejected(platform, "${platform}_payment_page_v1", 1, reason))
         }
         val root = try { rootInActiveWindow } catch (_: Exception) {
@@ -225,10 +228,7 @@ class PaymentAccessibilityService : AccessibilityService() {
                 reject(PaymentNotificationRejectionReason.PAGE_WINDOW_CHANGED)
                 return Look.TRANSIENT
             }
-            if (platform == "cmb" && windowClasses[windowId] != CmbTransferFlow.ACTIVITY) {
-                cmb.clear()
-                return Look.DONE
-            }
+            if (platform == "cmb" && !cmb.onWindow(root.packageName?.toString(), windowClasses[windowId])) return Look.DONE
             collect(root, texts, 0, budget, allowance.depth)
         } catch (_: Exception) {
             CaptureTrace.d { "look $platform window=$windowId read failed" }
@@ -240,8 +240,13 @@ class PaymentAccessibilityService : AccessibilityService() {
         }
         val partial = budget[2] != 0
         if (platform == "cmb") {
-            val action = cmb.onPage(owner, windowId, texts, firstCut = if (partial) budget[2] - 1 else null)
-            CaptureTrace.d { "page cmb window=$windowId partial=$partial ${cmb.shape(texts)}" }
+            val action = cmb.onPage(owner, windowId, texts, firstCut = if (partial) budget[2] - 1 else null,
+                activity = windowClasses[windowId])
+            val trace = "page cmb window=$windowId partial=$partial ${cmb.shape(texts)}"
+            if (trace != lastTransferTrace) {
+                lastTransferTrace = trace
+                CaptureTrace.d { trace }
+            }
             handleTransfer(owner, action)
             return Look.DONE
         }
@@ -770,6 +775,8 @@ class PaymentAccessibilityService : AccessibilityService() {
         orderContext.clear()
         cashierCaller.clear()
         wechatPayment.clear()
+        stopTransferObserver?.invoke()
+        stopTransferObserver = null
         cmb.clear()
         pending?.let(handler::removeCallbacks)
         handler.removeCallbacks(paymentCodeCheck)
@@ -782,6 +789,8 @@ class PaymentAccessibilityService : AccessibilityService() {
         orderContext.clear()
         cashierCaller.clear()
         wechatPayment.clear()
+        stopTransferObserver?.invoke()
+        stopTransferObserver = null
         cmb.clear()
         handler.removeCallbacksAndMessages(null)
         super.onDestroy()
