@@ -1,4 +1,4 @@
-import { and, eq, gte, isNull, lte, ne, sql } from "drizzle-orm";
+import { and, eq, gte, isNull, lte, sql } from "drizzle-orm";
 
 import type { Database } from "@/db/client";
 import {
@@ -35,6 +35,8 @@ type Candidate = {
   targetVersion: string;
   facts: LedgerFacts;
   origins: Record<BillEnrichmentField, string>;
+  /** An earlier statement completed this transaction, perhaps with another payment. */
+  unclear?: boolean;
 };
 
 function isSameInstantWithinFiveMinutes(left: string, right: string) {
@@ -87,13 +89,13 @@ export function ambiguousEnrichment(
 export function createAlipayBillEnrichmentMatcher(database: Database) {
   const categorization = createCategorizationService(database);
 
-  /** An earlier statement already said which payment this transaction is. */
-  function isLinkedToAnotherPayment(
-    transactionId: string,
-    platformTransactionId: string,
-    transactionTime: string | null,
-  ) {
-    return database
+  /**
+   * Whether the payment that an earlier statement completed this transaction
+   * with is the one in `data`. Without two full IDs only an equal time says so:
+   * a spreadsheet that shortens IDs also drops the seconds.
+   */
+  function linkToEarlierStatement(transactionId: string, data: NormalizedImportTransaction) {
+    const links = database
       .select({
         id: transactionSupplementalEvidence.platformTransactionId,
         time: sql<string | null>`json_extract(${importItems.normalizedData}, '$.transactionTime')`,
@@ -104,12 +106,17 @@ export function createAlipayBillEnrichmentMatcher(database: Database) {
         and(
           eq(transactionSupplementalEvidence.transactionId, transactionId),
           eq(transactionSupplementalEvidence.source, "alipay"),
-          ne(transactionSupplementalEvidence.platformTransactionId, platformTransactionId),
         ),
       )
       .all()
-      // A shortened ID says nothing, but the row it came from has the payment's time.
-      .some(({ id, time }) => id !== null && (!isShortenedId(id) || time !== transactionTime));
+      .map(({ id, time }) => {
+        if (id && !isShortenedId(id) && data.platformTransactionId) {
+          return id === data.platformTransactionId ? "same" : "other";
+        }
+        return time === data.transactionTime ? "same" : "unclear";
+      });
+    if (links.includes("other")) return "other" as const;
+    return links.includes("unclear") ? ("unclear" as const) : ("same" as const);
   }
 
   function candidates(
@@ -191,9 +198,8 @@ export function createAlipayBillEnrichmentMatcher(database: Database) {
       ) {
         return [];
       }
-      if (data.platformTransactionId && isLinkedToAnotherPayment(transaction.id, data.platformTransactionId, data.transactionTime)) {
-        return [];
-      }
+      const link = linkToEarlierStatement(transaction.id, data);
+      if (link === "other") return [];
       const facts = ledgerFactsSchema.parse(transaction);
       const originalFacts = parsedCapture.data;
       const origins = resolvedFieldOrigins(capture);
@@ -211,6 +217,7 @@ export function createAlipayBillEnrichmentMatcher(database: Database) {
             transaction.currentRevisionId ?? `legacy:${transaction.revisionNumber}`,
           facts,
           origins,
+          unclear: link === "unclear",
         },
       ];
     });
@@ -239,7 +246,9 @@ export function createAlipayBillEnrichmentMatcher(database: Database) {
     ) {
       return null;
     }
-    const matches = candidates(userId, data);
+    const possible = candidates(userId, data);
+    const clear = possible.filter((candidate) => !candidate.unclear);
+    const matches = clear.length ? clear : possible;
     const proposed: BillEnrichmentValues = {
       merchantName: data.merchantName,
       description: data.description,
@@ -252,7 +261,7 @@ export function createAlipayBillEnrichmentMatcher(database: Database) {
       }).categoryId,
     };
     if (matches.length === 0) return null;
-    if (matches.length > 1) {
+    if (matches.length > 1 || matches[0]!.unclear) {
       return ambiguousEnrichment(
         proposed,
         matches.map((candidate) => candidate.targetId),

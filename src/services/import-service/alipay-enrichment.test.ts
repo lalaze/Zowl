@@ -370,9 +370,28 @@ describe("Alipay bill enrichment", () => {
 
       const { items } = await stage([cafeRow("ALI-FIRST")]);
       expect(items[0]!.enrichmentData).toMatchObject({ targetId: transactionId });
+    });
 
-      const other = await stage([cafeRow("ALI-SECOND", { time: "2026-07-15 12:33:00" })]);
-      expect(other.items[0]!.enrichmentData).toBeNull();
+    // A spreadsheet that shortens the IDs also drops the seconds, so another time proves nothing.
+    it.each([
+      ["2.02607E+27", "ALI-FIRST", "2026-07-15 12:30:45"],
+      ["2.02607E+27", "ALI-SECOND", "2026-07-15 12:33:00"],
+      [null, "ALI-SECOND", "2026-07-15 12:33:00"],
+      ["ALI-FIRST", "2.02607E+27", "2026-07-15 12:33:00"],
+    ])("asks when the IDs %s and %s cannot tell whether a row is the payment completed before", async (earlier, id, time) => {
+      const { transactionId } = postedCaptureTransaction("enriched-unclear");
+      service.confirm(userId, (await stage([cafeRow("ALI-FIRST")])).batchId);
+      database.db.update(transactionSupplementalEvidence).set({ platformTransactionId: earlier }).run();
+      amend(transactionId, { merchantName: "My Cafe" });
+
+      const { batchId, items } = await stage([cafeRow(id, { time })]);
+      expect(items[0]).toMatchObject({
+        decision: "pending",
+        enrichmentData: { status: "ambiguous", candidateTargetIds: [transactionId] },
+      });
+      service.setItemDecision(userId, batchId, items[0]!.id, "import_anyway");
+      service.confirm(userId, batchId);
+      expect(database.db.select().from(transactions).all()).toHaveLength(2);
     });
 
     it("posts a payment that a later statement lists next to an enriched one", async () => {
