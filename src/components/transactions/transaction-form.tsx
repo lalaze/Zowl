@@ -125,6 +125,12 @@ export function TransactionForm({
     };
   }
 
+  function startNewConfirmation() {
+    confirmationIdRef.current = null;
+    confirmationVersionRef.current = 1;
+    overrideAttemptRef.current = null;
+  }
+
   function amendmentOperation(assessmentDigest?: string) {
     if (
       !amendmentOperationRef.current ||
@@ -228,13 +234,23 @@ export function TransactionForm({
       return;
     }
 
+    if (payload.data.postingConfirmation?.outcome.outcome === "duplicate") {
+      startNewConfirmation();
+      setExpanded(true);
+      setServerError(
+        t(
+          "Nothing was posted: this amount, merchant, and time are already in the ledger. If it is another payment, change the time and post again.",
+          "没有入账：账本里已有金额、商户和时间都相同的交易。如果是另一笔，请改一下时间再入账。",
+        ),
+      );
+      return;
+    }
+
     if (mode === "create" && postAnother) {
       setPostedId(payload.data.id);
       const defaults = transactionFormDefaultValues();
       reset({ ...defaults, currency: values.currency, categoryId: values.categoryId, type: values.type });
-      confirmationIdRef.current = null;
-      confirmationVersionRef.current = 1;
-      overrideAttemptRef.current = null;
+      startNewConfirmation();
       router.refresh();
       document.getElementById("amount")?.focus();
       return;

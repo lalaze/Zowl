@@ -240,6 +240,43 @@ describe("QuickTransactionEntry", () => {
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
     );
   });
+  it("says that an exact copy was not posted and lets the user post it at another time", async () => {
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(
+        response(201, {
+          id: "transaction-1",
+          postingConfirmation: { id: "c", outcome: { outcome: "duplicate" } },
+        }),
+      )
+      .mockResolvedValue(response(201, { id: "transaction-2" }));
+    vi.stubGlobal("fetch", fetchMock);
+    render(
+      <QuickTransactionEntry
+        categories={categories}
+        recognitionProvider={recognitionProvider}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: /Add transaction/u }));
+    fireEvent.click(screen.getByRole("tab", { name: "Manual entry" }));
+    fireEvent.change(screen.getByLabelText("Amount"), { target: { value: "2.00" } });
+    fireEvent.click(screen.getByRole("button", { name: "Confirm and post" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("Nothing was posted");
+    expect(screen.getByLabelText("Amount")).toHaveValue("2.00");
+    fireEvent.change(screen.getByLabelText("Transaction time"), {
+      target: { value: "2026-07-15T12:31" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Confirm and post" }));
+
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Transaction posted"));
+    const [first, second] = fetchMock.mock.calls.map(
+      ([, request]) =>
+        (JSON.parse(String(request?.body)) as { confirmation: { id: string } }).confirmation.id,
+    );
+    expect(second).not.toBe(first);
+  });
+
   it('preserves amount when expanding details or switching entry modes', () => {
     render(<QuickTransactionEntry categories={categories} recognitionProvider={recognitionProvider} />);
     fireEvent.click(screen.getByRole('button', { name: /Add transaction/u }));

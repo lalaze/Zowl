@@ -91,7 +91,7 @@ type RevisionConflict = {
 
 export type TransactionMutationPayload = {
   data?:
-    | { id: string }
+    | { id: string; postingConfirmation?: { outcome: { outcome: string } } }
     | ManualPostingReview
     | AmendmentReview
     | RevisionConflict;
