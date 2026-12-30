@@ -488,7 +488,7 @@ describe("import posting confirmation", () => {
         validRow("ALI-PAIR-1", "2026-07-16 09:00:00", "Cedar Coffee", "18.00"),
         validRow("ALI-PAIR-2", "2026-07-16 09:02:00", "Cedar Coffee", "18.00"),
       ]);
-      expect(items.map((item) => item.duplicateStatus)).toEqual(["unique", "unique"]);
+      expect(items.map((item) => item.duplicateStatus)).toEqual(["unique", "possible_duplicate"]);
 
       expect(confirmError(batchId).code).toBe("UNRESOLVED_DUPLICATES");
       const reviewed = service.getReview(userId, batchId).items;

@@ -5,21 +5,15 @@ import { and, eq } from "drizzle-orm";
 import type { Database } from "@/db/client";
 import { importBatches, importItems } from "@/db/schema";
 import { createCategorizationService } from "@/services/categorization-service";
-import { createDeduplicationService } from "@/services/deduplication-service";
 import {
-  AMBIGUOUS_ROWS_REASON,
-  AMBIGUOUS_TARGETS_REASON,
   ambiguousEnrichment,
   createAlipayBillEnrichmentMatcher,
   isTargetEnrichment,
 } from "@/services/import-service/alipay-enrichment";
-import {
-  duplicateAssessmentDigest,
-  toDuplicateAssessment,
-} from "@/services/ledger-transaction/review-decision";
 import type { FileStorage } from "@/services/file-storage-service";
 import { cleanParsedTransaction } from "@/services/import-service/cleaner";
 import { ImportServiceError } from "@/services/import-service/error";
+import { createFileDuplicateReview } from "@/services/import-service/file-duplicates";
 import { GenericCsvBillParser } from "@/services/import-service/parsers/generic-csv-bill-parser";
 import { resolveBillParser } from "@/services/import-service/parsers";
 import {
@@ -52,7 +46,6 @@ export function createImportStagingWorkflow(
   storage: FileStorage,
 ) {
   const categorization = createCategorizationService(database);
-  const deduplication = createDeduplicationService(database);
   const enrichmentMatcher = createAlipayBillEnrichmentMatcher(database);
 
   function stageItems(
@@ -62,8 +55,7 @@ export function createImportStagingWorkflow(
     parsedItems: ParsedTransaction[],
   ) {
     const now = new Date().toISOString();
-    const seenPlatformIds = new Set<string>();
-    const seenFingerprints = new Set<string>();
+    const duplicates = createFileDuplicateReview(source, userId);
 
     const rows = parsedItems.map((parsed) => {
       const cleaned = cleanParsedTransaction(parsed);
@@ -80,7 +72,6 @@ export function createImportStagingWorkflow(
             }
           : null;
       let enrichmentData: BillEnrichmentData | null = null;
-      let ambiguityReason: string | null = null;
       if (requiredFacts) {
         const suggestion = categorization.suggest({
           userId,
@@ -93,11 +84,8 @@ export function createImportStagingWorkflow(
         enrichmentData = cleaned.shouldSkip
           ? null
           : enrichmentMatcher.match(userId, data);
-        if (enrichmentData?.status === "ambiguous") {
-          ambiguityReason = AMBIGUOUS_TARGETS_REASON;
-        }
       }
-      return { parsed, cleaned, data, requiredFacts, enrichmentData, ambiguityReason };
+      return { parsed, cleaned, data, requiredFacts, enrichmentData };
     });
 
     const enrichmentClaims = new Map<string, typeof rows>();
@@ -115,86 +103,41 @@ export function createImportStagingWorkflow(
         row.enrichmentData = ambiguousEnrichment(row.enrichmentData!.proposed, [
           targetId,
         ]);
-        row.ambiguityReason = AMBIGUOUS_ROWS_REASON;
       }
     }
 
-    const values = rows.map(({ parsed, cleaned, data, requiredFacts, enrichmentData, ambiguityReason }) => {
-      let duplicateStatus: "unique" | "possible_duplicate" | "duplicate" =
-        "unique";
-      let duplicateTransactionId: string | null = null;
-      let duplicateReason: string | null = null;
-      let assessmentDigest: string | null = null;
-
-      if (requiredFacts && !isTargetEnrichment(enrichmentData)) {
-        const result = deduplication.check(userId, {
-          ...requiredFacts,
-          currency: data.currency,
-          merchantName: data.merchantName,
-          description: data.description,
-          source: data.source,
-          platformTransactionId: data.platformTransactionId,
-        });
-        duplicateStatus = result.status;
-        duplicateTransactionId = result.transactionId;
-        duplicateReason = result.reason;
-        assessmentDigest =
-          result.status === "possible_duplicate"
-            ? duplicateAssessmentDigest(toDuplicateAssessment(result))
-            : null;
-
-        if (!cleaned.shouldSkip) {
-          const platformKey = data.platformTransactionId
-            ? `${data.source}|${data.platformTransactionId}`
-            : null;
-          if (
-            duplicateStatus === "unique" &&
-            ((platformKey && seenPlatformIds.has(platformKey)) ||
-              seenFingerprints.has(result.fingerprint))
-          ) {
-            duplicateStatus = "duplicate";
-            duplicateReason = "Identical to an earlier record in this batch";
-          }
-          if (platformKey) seenPlatformIds.add(platformKey);
-          seenFingerprints.add(result.fingerprint);
-        }
-        if (ambiguityReason && duplicateStatus === "unique") {
-          duplicateStatus = "possible_duplicate";
-          duplicateReason = ambiguityReason;
-        }
-      }
-
-      const warnings = [...cleaned.warnings];
-      if (duplicateReason) {
-        warnings.push({ code: "DUPLICATE_MATCH", message: duplicateReason });
-      }
-
-      const decision: ImportDecision = cleaned.errors.length
-        ? "pending"
-        : cleaned.shouldSkip
-          ? "skip"
-          : enrichmentData?.status === "conflict"
-            ? "pending"
-            : duplicateStatus === "duplicate"
-              ? "skip"
-              : duplicateStatus === "possible_duplicate"
-                ? "pending"
-                : "import";
+    const values = rows.map(({ parsed, cleaned, data, requiredFacts, enrichmentData }) => {
+      const row = {
+        id: randomUUID(),
+        rowNumber: parsed.rowNumber,
+        enrichmentData,
+        warnings: cleaned.warnings,
+        duplicateAssessmentDigest: null,
+      };
+      const facts =
+        requiredFacts && !isTargetEnrichment(enrichmentData)
+          ? { ...row, data: { ...data, ...requiredFacts } }
+          : null;
+      const unassessedDecision: ImportDecision =
+        cleaned.errors.length || enrichmentData?.status === "conflict" ? "pending" : "import";
+      const review = facts
+        ? duplicates.assess(facts, cleaned.shouldSkip ? "skip" : "none", !cleaned.shouldSkip)
+        : {
+            duplicateStatus: "unique" as const,
+            duplicateTransactionId: null,
+            warnings: cleaned.warnings,
+            decision: unassessedDecision,
+          };
+      if (facts) duplicates.include(facts, review.decision);
 
       return {
-        id: randomUUID(),
+        ...row,
+        ...review,
         userId,
         batchId,
-        rowNumber: parsed.rowNumber,
         rawData: parsed.rawData,
         normalizedData: data as unknown as Record<string, unknown>,
-        enrichmentData,
         validationErrors: cleaned.errors,
-        warnings,
-        duplicateStatus,
-        duplicateTransactionId,
-        duplicateAssessmentDigest: assessmentDigest,
-        decision,
         resultTransactionId: null,
         resultCode: null,
         createdAt: now,

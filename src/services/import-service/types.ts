@@ -86,6 +86,8 @@ export type ImportWarning = {
   message: string;
   matchedItemId?: string;
   matchedRowNumber?: number;
+  /** The row was skipped as an exact duplicate, not by the user. */
+  autoSkipped?: boolean;
 };
 
 export const billEnrichmentFields = [

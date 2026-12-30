@@ -325,6 +325,26 @@ describe("Ledger Transaction", () => {
     );
   });
 
+  it("returns every item that needs review in one attempt", () => {
+    const ledger = createLedgerTransactionService(database.db);
+    const command = manualConfirmation();
+    for (const [index, minute] of ["32", "33"].entries()) {
+      const item = manualConfirmation("unused", `manual-item-${index + 2}`).items[0]!;
+      item.candidate.facts.transactionTime = `2026-07-16T04:${minute}:00.000Z`;
+      command.items.push(item);
+    }
+
+    const review = ledger.confirmPosting("user-a", command);
+    if (review.status !== "needs_review") throw new Error("expected review");
+    expect(
+      review.items.map((item) => [item.sourceItemRef, item.assessment?.matchedCandidateRef]),
+    ).toEqual([
+      ["manual-item-2", "manual-item-1"],
+      ["manual-item-3", "manual-item-2"],
+    ]);
+    expect(createTransactionService(database.db).list("user-a")).toEqual([]);
+  });
+
   it("rejects a file candidate that no longer matches its persisted Review item", () => {
     const now = "2026-07-16T00:00:00.000Z";
     database.db

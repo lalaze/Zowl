@@ -14,10 +14,14 @@ type DeduplicationAssessment = {
   fingerprint: string;
   reasonCode: string | null;
   transactionId: string | null;
+  matchedCandidateRef?: string | null;
   algorithmVersion: number;
 };
 
-type DuplicateOverride = { assessmentDigest: string };
+type DuplicateOverride = {
+  assessmentDigest: string;
+  coversCohort?: boolean;
+};
 
 export function duplicateAssessmentDigest(assessment: DuplicateAssessment) {
   return ledgerCommandDigest(assessment);
@@ -31,9 +35,27 @@ export function toDuplicateAssessment(
     fingerprint: assessment.fingerprint,
     reasonCode: assessment.reasonCode,
     matchedTransactionId: assessment.transactionId,
-    matchedCandidateRef: null,
+    matchedCandidateRef: assessment.matchedCandidateRef ?? null,
     algorithmVersion: assessment.algorithmVersion,
   };
+}
+
+/**
+ * Whether a decision to post anyway still holds for a new assessment. One that
+ * covers the cohort holds for any of its candidates, but a repeated platform ID
+ * can never be posted twice. A posted match must be the one that was reviewed.
+ */
+export function overrideHolds(
+  override: { assessmentDigest: string | null; coversCohort?: boolean },
+  assessment: DuplicateAssessment,
+) {
+  if (override.coversCohort && assessment.matchedCandidateRef) {
+    return assessment.status !== "duplicate" || assessment.reasonCode === "exact_fingerprint";
+  }
+  return (
+    assessment.status !== "duplicate" &&
+    override.assessmentDigest === duplicateAssessmentDigest(assessment)
+  );
 }
 
 export function resolveReviewDecision(input: {
@@ -43,11 +65,8 @@ export function resolveReviewDecision(input: {
   override: DuplicateOverride | null;
 }): "pending" | "duplicate" | "skipped" | "post" {
   if (!input.valid) return "pending";
-  if (input.assessment.status === "duplicate") return "duplicate";
+  const overridden = input.override !== null && overrideHolds(input.override, input.assessment);
+  if (input.assessment.status === "duplicate" && !overridden) return "duplicate";
   if (input.choice === "skip") return "skipped";
-  if (input.assessment.status === "unique") return "post";
-  return input.override?.assessmentDigest ===
-    duplicateAssessmentDigest(input.assessment)
-    ? "post"
-    : "pending";
+  return input.assessment.status === "unique" || overridden ? "post" : "pending";
 }

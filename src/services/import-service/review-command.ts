@@ -6,14 +6,18 @@ import { categoryKindSupportsTransaction } from "@/lib/category-kind";
 import { decimalToMinor, minorToDecimal } from "@/lib/money";
 import { normalizeTransactionTime } from "@/lib/transaction-time";
 import { createCategorizationService } from "@/services/categorization-service";
-import { createDeduplicationService } from "@/services/deduplication-service";
+import { createTransactionFingerprint } from "@/lib/fingerprint";
 import {
-  AMBIGUOUS_TARGETS_REASON,
   createAlipayBillEnrichmentMatcher,
   isTargetEnrichment,
 } from "@/services/import-service/alipay-enrichment";
 import type { ImportItemEditInput } from "@/services/import-service/cleaner";
 import { ImportServiceError } from "@/services/import-service/error";
+import {
+  duplicateWarning,
+  refreshFileDuplicates,
+  type RowChoice,
+} from "@/services/import-service/file-duplicates";
 import { storedNormalizedSchema } from "@/services/import-service/schema";
 import {
   assertBatchReviewing,
@@ -27,14 +31,20 @@ import type {
   BillEnrichmentField,
   BillEnrichmentResolution,
 } from "@/services/import-service/types";
-import {
-  duplicateAssessmentDigest,
-  toDuplicateAssessment,
-} from "@/services/ledger-transaction/review-decision";
+
+function identity(data: NormalizedImportTransaction) {
+  return data.type && data.amountMinor && data.transactionTime
+    ? createTransactionFingerprint({
+        ...data,
+        type: data.type,
+        amountMinor: data.amountMinor,
+        transactionTime: data.transactionTime,
+      })
+    : null;
+}
 
 export function createImportReviewCommands(database: Database) {
   const categorization = createCategorizationService(database);
-  const deduplication = createDeduplicationService(database);
   const enrichmentMatcher = createAlipayBillEnrichmentMatcher(database);
 
   /** A missing batch reads as a missing item here, unlike in updateItem. */
@@ -112,66 +122,52 @@ export function createImportReviewCommands(database: Database) {
       status: input.status,
     };
     const enrichmentData = enrichmentMatcher.match(userId, data);
-    const ambiguous = enrichmentData?.status === "ambiguous";
-    const duplicate = isTargetEnrichment(enrichmentData)
-      ? null
-      : deduplication.check(userId, {
-          type: input.type,
-          amountMinor,
-          currency: data.currency,
-          merchantName: data.merchantName,
-          description: data.description,
-          transactionTime,
-          source: data.source,
-          platformTransactionId: data.platformTransactionId,
-        });
-    const duplicateStatus = !duplicate
-      ? "unique"
-      : ambiguous && duplicate.status === "unique"
-        ? "possible_duplicate"
-        : duplicate.status;
-    const duplicateReason = !duplicate
-      ? null
-      : ambiguous && duplicate.status === "unique"
-        ? AMBIGUOUS_TARGETS_REASON
-        : duplicate.reason;
-    const warnings = duplicateReason
-      ? [{ code: "DUPLICATE_MATCH", message: duplicateReason }]
-      : [];
-    const decision =
+    const choice: RowChoice =
       input.decision === "skip"
         ? "skip"
-        : enrichmentData?.status === "conflict"
-          ? "pending"
-          : duplicateStatus === "duplicate"
-            ? "skip"
-            : duplicateStatus === "possible_duplicate"
-              ? input.decision === "import_anyway"
-                ? "import_anyway"
-                : "pending"
-              : "import";
+        : input.decision === "import_anyway"
+          ? "keep"
+          : item.decision === "import_anyway" &&
+              !enrichmentData &&
+              identity(current.data) === identity(data)
+            ? "kept"
+            : "none";
 
-    database
-      .update(importItems)
-      .set({
-        normalizedData: data as unknown as Record<string, unknown>,
-        enrichmentData,
-        validationErrors: [],
-        warnings,
-        duplicateStatus,
-        duplicateTransactionId: duplicate?.transactionId ?? null,
-        duplicateAssessmentDigest:
-          duplicate?.status === "possible_duplicate"
-            ? duplicateAssessmentDigest(toDuplicateAssessment(duplicate))
-            : null,
-        decision,
-        resultCode: null,
-        resultTransactionId: null,
-        updatedAt: new Date().toISOString(),
-      })
-      .where(ownedImportItem(userId, batchId, itemId))
-      .run();
-    refreshImportBatchCounts(database, userId, batchId);
+    database.transaction((tx) => {
+      tx.update(importItems)
+        .set({
+          normalizedData: data as unknown as Record<string, unknown>,
+          enrichmentData,
+          validationErrors: [],
+          warnings: [],
+          resultCode: null,
+          resultTransactionId: null,
+          updatedAt: new Date().toISOString(),
+          ...(isTargetEnrichment(enrichmentData)
+            ? {
+                duplicateStatus: "unique" as const,
+                duplicateTransactionId: null,
+                duplicateAssessmentDigest: null,
+                decision:
+                  choice === "skip"
+                    ? ("skip" as const)
+                    : enrichmentData.status === "conflict"
+                      ? ("pending" as const)
+                      : ("import" as const),
+              }
+            : {}),
+        })
+        .where(ownedImportItem(userId, batchId, itemId))
+        .run();
+      refreshFileDuplicates(
+        tx,
+        userId,
+        batchId,
+        [current.data, data],
+        isTargetEnrichment(enrichmentData) ? undefined : { itemId, choice },
+      );
+      refreshImportBatchCounts(tx, userId, batchId);
+    });
     return requireImportItem(database, userId, batchId, itemId);
   }
 
@@ -195,6 +191,9 @@ export function createImportReviewCommands(database: Database) {
     if (item.validationErrors.length && decision !== "skip") {
       throw new ImportServiceError("ITEM_HAS_ERRORS", "Correct invalid fields first", 422);
     }
+    const data = item.normalizedData as NormalizedImportTransaction;
+    const comesBack =
+      item.decision === "skip" && decision !== "skip" && !isTargetEnrichment(item.enrichmentData);
     const resolvedDecision =
       item.duplicateStatus === "duplicate"
         ? "skip"
@@ -203,13 +202,33 @@ export function createImportReviewCommands(database: Database) {
           : decision === "import_anyway" && item.duplicateStatus === "unique"
             ? "import"
             : decision;
-    database
-      .update(importItems)
-      .set({ decision: resolvedDecision, updatedAt: new Date().toISOString() })
-      .where(ownedImportItem(userId, batchId, itemId))
-      .run();
-    refreshImportBatchCounts(database, userId, batchId);
-    return resolvedDecision;
+    return database.transaction((tx) => {
+      if (comesBack) {
+        const kept =
+          decision === "import_anyway" && item.duplicateStatus === "possible_duplicate";
+        refreshFileDuplicates(tx, userId, batchId, [data], {
+          itemId,
+          choice: kept ? "kept" : "none",
+        });
+      } else {
+        tx.update(importItems)
+          .set({
+            decision: resolvedDecision,
+            warnings:
+              decision === "skip" && duplicateWarning(item.warnings)?.autoSkipped
+                ? item.warnings.map((warning) => ({ ...warning, autoSkipped: undefined }))
+                : item.warnings,
+            updatedAt: new Date().toISOString(),
+          })
+          .where(ownedImportItem(userId, batchId, itemId))
+          .run();
+        if (decision === "skip" && item.decision !== "skip") {
+          refreshFileDuplicates(tx, userId, batchId, [data]);
+        }
+      }
+      refreshImportBatchCounts(tx, userId, batchId);
+      return requireImportItem(tx, userId, batchId, itemId).decision;
+    });
   }
 
   function setEnrichmentResolution(

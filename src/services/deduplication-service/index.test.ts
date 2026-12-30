@@ -14,9 +14,11 @@ import {
 import { createTransactionFingerprint } from "@/lib/fingerprint";
 import { localizeServerMessage } from "@/lib/i18n/server-messages";
 import {
+  cohortCandidate,
   createDeduplicationService,
   type DeduplicationInput,
 } from "@/services/deduplication-service";
+import { createCandidateCohort } from "@/services/deduplication-service/cohort";
 import { createTestDatabase, insertUser, type TestDatabase } from "@/test/database";
 
 describe("deduplication service", () => {
@@ -687,6 +689,42 @@ describe("deduplication service", () => {
         status: "unique",
         transactionId: null,
       });
+    });
+  });
+
+  describe("candidates of the same confirmation", () => {
+    it("reaches the same verdict as if the earlier candidates were already posted", () => {
+      let state = 48_271;
+      const pick = <T,>(values: readonly T[]) => {
+        state = (state * 48_271) % 2_147_483_647;
+        return values[state % values.length]!;
+      };
+      const seconds = Array.from({ length: 1_800 }, (_, index) => index);
+      const cohort = createCandidateCohort();
+      const verdicts = new Map<string, number>();
+
+      for (let index = 0; index < 400; index += 1) {
+        const candidate: DeduplicationInput = {
+          ...base,
+          type: pick(["expense", "expense", "income"]),
+          amountMinor: pick([1_000, 2_000, 3_000]),
+          merchantName: pick(["Cedar Coffee", "CEDAR coffee", "Pine Diner", "Harbor Bakery", null]),
+          transactionTime: new Date(Date.UTC(2026, 7, 1) + pick(seconds) * 1_000).toISOString(),
+          source: pick(["alipay", "wechat", "cmb", "other"]),
+          platformTransactionId: null,
+        };
+        const inCohort = service.check("nobody", candidate, { cohort });
+        const inLedger = service.check("dedupe-user", candidate);
+        expect(inCohort.status).toBe(inLedger.status);
+
+        verdicts.set(inLedger.status, (verdicts.get(inLedger.status) ?? 0) + 1);
+        if (index % 4 === 0) {
+          cohort.add(cohortCandidate(`row-${index}`, candidate));
+          insertTransaction(`row-${index}`, candidate);
+        }
+      }
+      expect(verdicts.get("possible_duplicate")).toBeGreaterThan(50);
+      expect(verdicts.get("unique")).toBeGreaterThan(50);
     });
   });
 });

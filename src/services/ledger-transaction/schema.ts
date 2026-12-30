@@ -85,6 +85,7 @@ export const sourceProvenanceSchema = z.discriminatedUnion("kind", [
 
 export const possibleDuplicateOverrideSchema = z.object({
   assessmentDigest: z.string().trim().min(1).max(128),
+  coversCohort: z.literal(true).optional(),
 });
 
 export const postingConfirmationCommandSchema = z.object({

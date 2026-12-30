@@ -118,11 +118,17 @@ describe("possible duplicates inside one statement", () => {
       .update(importItems)
       .set({
         duplicateStatus: "unique",
+        duplicateTransactionId: null,
         duplicateAssessmentDigest: null,
         warnings: [],
         decision: "import",
       })
-      .where(eq(importItems.batchId, batchId))
+      .where(
+        and(
+          eq(importItems.batchId, batchId),
+          eq(importItems.duplicateStatus, "possible_duplicate"),
+        ),
+      )
       .run();
   }
 
@@ -391,7 +397,6 @@ describe("possible duplicates inside one statement", () => {
       expect(uploaded.some(([, status]) => status === "unique")).toBe(true);
 
       forgetFileMatches(file.batchId);
-      database.db.update(importItems).set({ duplicateTransactionId: null }).run();
       expect(file.refused()).toBe("UNRESOLVED_DUPLICATES");
       expect(matches()).toEqual(uploaded);
     });
@@ -505,6 +510,16 @@ describe("possible duplicates inside one statement", () => {
 
       file.confirm();
       expect(postedPlatformIds()).toEqual(["A", "B"]);
+    });
+
+    it("cannot post a kept row whose platform ID another row takes over", async () => {
+      const file = await stage([coffee("A", "00:00"), coffee("B", "01:00")]);
+      file.decide(1, "import_anyway");
+      file.edit(0, { platformTransactionId: "B" });
+      expect(file.rows()[1]).toEqual(["duplicate", "skip", 0]);
+
+      file.confirm();
+      expect(postedPlatformIds()).toEqual(["B"]);
     });
 
     it("keeps a decision when the kept row is saved without changing what identifies it", async () => {

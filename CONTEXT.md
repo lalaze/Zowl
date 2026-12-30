@@ -103,7 +103,7 @@ A factual assessment of a candidate against existing transactions and candidates
 _Avoid_: review decision, posting authorization
 
 **Possible Duplicate Override**:
-Explicit authorization to post despite a specific possible-duplicate assessment. It binds the candidate's deduplication identity, matched transaction, reason, and algorithm version, and becomes invalid immediately if those facts change.
+Explicit authorization to post despite a specific possible-duplicate assessment. It binds the candidate's deduplication identity, matched transaction, reason, and algorithm version, and becomes invalid immediately if those facts change. For a statement row it also covers the other rows of that statement, so a match that moves between them does not reopen the decision; a newly matched posted transaction does.
 _Avoid_: permanently ignore duplicates, generic confirmation flag
 
 **Category Rule Learning**:

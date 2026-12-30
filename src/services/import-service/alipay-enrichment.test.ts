@@ -636,12 +636,15 @@ describe("Alipay bill enrichment", () => {
         cafeRow("ALI-SINGLE", { time: "2026-07-15 14:00:00", amount: "12.00" }),
       ]);
 
-      for (const item of items.slice(0, 2)) {
+      for (const [item, digest, message] of [
+        [items[0]!, null, "多条账单记录匹配同一条通知记录，无法自动补全"],
+        [items[1]!, expect.any(String), "可能与本批次第 3 行是同一笔交易"],
+      ] as const) {
         expect(item).toMatchObject({
           decision: "pending",
           duplicateStatus: "possible_duplicate",
           duplicateTransactionId: null,
-          duplicateAssessmentDigest: null,
+          duplicateAssessmentDigest: digest,
           enrichmentData: {
             status: "ambiguous",
             targetId: null,
@@ -655,9 +658,7 @@ describe("Alipay bill enrichment", () => {
             warning.code,
             localizeServerMessage(warning.message, "zh"),
           ]),
-        ).toEqual([
-          ["DUPLICATE_MATCH", "多条账单记录匹配同一条通知记录，无法自动补全"],
-        ]);
+        ).toEqual([["DUPLICATE_MATCH", message]]);
       }
       expect(items[2]).toMatchObject({
         decision: "import",
@@ -809,12 +810,28 @@ describe("Alipay bill enrichment", () => {
       expect(items[1]).toMatchObject({
         duplicateStatus: "possible_duplicate",
         duplicateTransactionId: null,
-        duplicateAssessmentDigest: null,
+        duplicateAssessmentDigest: expect.stringMatching(/^[a-f0-9]{64}$/u),
         enrichmentData: { status: "ambiguous", candidateTargetIds: [posted.transactionId] },
       });
       expect(
         items[1]!.warnings.map((warning) => localizeServerMessage(warning.message, "zh")),
-      ).toEqual(["多条账单记录匹配同一条通知记录，无法自动补全"]);
+      ).toEqual(["可能与本批次第 3 行是同一笔交易"]);
+    });
+
+    it("does not match a row against one that only completes a captured payment", async () => {
+      insertCapture("capture-completed");
+
+      const { items } = await stage([
+        cafeRow("ALI-COMPLETES", { time: "2026-07-15 12:34:00" }),
+        cafeRow("ALI-SEPARATE", { time: "2026-07-15 12:36:00" }),
+      ]);
+
+      expect(items[0]).toMatchObject({ enrichmentData: { targetId: "capture-completed" } });
+      expect(items[1]).toMatchObject({
+        enrichmentData: null,
+        duplicateStatus: "unique",
+        decision: "import",
+      });
     });
 
     it("does not look for a target for a closed statement row", async () => {

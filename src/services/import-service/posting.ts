@@ -238,6 +238,7 @@ function buildImportCommandItems(
         );
       }
       const data = normalized.data;
+      const duplicateOverride = stagedDuplicateOverride(item);
       return {
         sourceItemRef: item.id,
         decision:
@@ -254,7 +255,10 @@ function buildImportCommandItems(
             platformStatus: data.status,
           },
         },
-        duplicateOverride: stagedDuplicateOverride(item),
+        duplicateOverride: duplicateOverride && {
+          ...duplicateOverride,
+          coversCohort: true as const,
+        },
       };
     });
 }
@@ -523,19 +527,21 @@ export function createImportPostingWorkflow(
       const invalidReviews = error.items.filter(
         (review) => review.validationIssues.length > 0,
       );
+      if (error.items.length > invalidReviews.length) {
+        recordNeedsReview(
+          database,
+          userId,
+          batchId,
+          batch.confirmationVersion,
+          stagedItems,
+          error.items,
+        );
+      }
       if (invalidReviews.length) {
         throw unresolvedInvalidItemsError(
           recordValidationIssues(database, userId, batchId, stagedItems, invalidReviews),
         );
       }
-      recordNeedsReview(
-        database,
-        userId,
-        batchId,
-        batch.confirmationVersion,
-        stagedItems,
-        error.items,
-      );
       throw new ImportServiceError(
         "UNRESOLVED_DUPLICATES",
         "Final review found new possible duplicates. Choose an action again",

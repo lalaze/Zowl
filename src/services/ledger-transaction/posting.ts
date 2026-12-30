@@ -9,7 +9,8 @@ import {
   transactionRevisions,
   transactions,
 } from "@/db/schema";
-import { createDeduplicationService } from "@/services/deduplication-service";
+import { cohortCandidate, createDeduplicationService } from "@/services/deduplication-service";
+import { createCandidateCohort } from "@/services/deduplication-service/cohort";
 import { ledgerCommandDigest } from "@/services/ledger-transaction/digest";
 import { LedgerTransactionError } from "@/services/ledger-transaction/error";
 import {
@@ -130,11 +131,31 @@ export function createPostingCommand(database: Database) {
         .run();
 
       const deduplication = createDeduplicationService(transaction);
-      const outcomes: ConfirmationOutcomeItem[] = [];
-      const cohortSourceByTransactionId = new Map<string | null, string>();
-      for (const [index, item] of command.items.entries()) {
+      const cohort = createCandidateCohort();
+      const reviews: NeedsReviewItem[] = [];
+      // Every item is assessed before any is written: the ledger then holds only
+      // earlier transactions, and one attempt reports all that need review.
+      const assessedItems = command.items.map((item) => {
         assertSourceReference(transaction, userId, item);
         const { facts, provenance } = item.candidate;
+        const source = transactionSource(provenance);
+        const fromOccurrence = provenance.kind === "recurring_expense";
+        const candidate = {
+          type: facts.type,
+          amountMinor: facts.amountMinor,
+          currency: facts.currency,
+          merchantName: facts.merchantName,
+          description: facts.description,
+          transactionTime: facts.transactionTime,
+          source,
+          platformTransactionId: platformTransactionId(provenance),
+        };
+        const assessment = deduplication.check(userId, candidate, {
+          fromOccurrence,
+          skipRecurringRule: fromOccurrence,
+          cohort,
+        });
+        const assessmentSnapshot = toDuplicateAssessment(assessment);
         const categoryIssue =
           item.decision === "skip"
             ? null
@@ -144,57 +165,34 @@ export function createPostingCommand(database: Database) {
                 facts.categoryId,
                 facts.type,
               );
-        if (categoryIssue) {
-          throw new NeedsReviewSignal([
-            {
-              sourceItemRef: item.sourceItemRef,
-              assessment: null,
-              assessmentDigest: null,
-              validationIssues: [categoryIssue],
-            },
-          ]);
-        }
-        const source = transactionSource(provenance);
-        const fromOccurrence = provenance.kind === "recurring_expense";
-        const assessment = deduplication.check(userId, {
-          type: facts.type,
-          amountMinor: facts.amountMinor,
-          currency: facts.currency,
-          merchantName: facts.merchantName,
-          description: facts.description,
-          transactionTime: facts.transactionTime,
-          source,
-          platformTransactionId: platformTransactionId(provenance),
-        }, { fromOccurrence, skipRecurringRule: fromOccurrence });
-        const matchedCandidateRef =
-          cohortSourceByTransactionId.get(assessment.transactionId) ?? null;
-        const assessmentSnapshot = {
-          ...toDuplicateAssessment(assessment),
-          // A cohort transaction only exists inside this transaction until the
-          // whole confirmation commits. Candidate refs remain stable across a
-          // needs-review rollback; the temporary transaction id does not.
-          matchedTransactionId: matchedCandidateRef
-            ? null
-            : assessment.transactionId,
-          matchedCandidateRef,
-        };
         const reviewDecision = resolveReviewDecision({
-          valid: true,
+          valid: !categoryIssue,
           assessment: assessmentSnapshot,
           choice: item.decision,
           override: item.duplicateOverride ?? null,
         });
         if (reviewDecision === "pending") {
-          throw new NeedsReviewSignal([
-            {
-              sourceItemRef: item.sourceItemRef,
-              assessment: assessmentSnapshot,
-              assessmentDigest: duplicateAssessmentDigest(assessmentSnapshot),
-              validationIssues: [],
-            },
-          ]);
+          reviews.push({
+            sourceItemRef: item.sourceItemRef,
+            assessment: categoryIssue ? null : assessmentSnapshot,
+            assessmentDigest: categoryIssue
+              ? null
+              : duplicateAssessmentDigest(assessmentSnapshot),
+            validationIssues: categoryIssue ? [categoryIssue] : [],
+          });
         }
+        if (reviewDecision === "pending" || reviewDecision === "post") {
+          cohort.add(cohortCandidate(item.sourceItemRef, candidate));
+        }
+        return { item, source, assessment, assessmentSnapshot, reviewDecision };
+      });
+      if (reviews.length) throw new NeedsReviewSignal(reviews);
 
+      const outcomes: ConfirmationOutcomeItem[] = [];
+      const transactionIdByCandidateRef = new Map<string | null, string>();
+      for (const [index, assessed] of assessedItems.entries()) {
+        const { item, source, assessment, assessmentSnapshot, reviewDecision } = assessed;
+        const { facts, provenance } = item.candidate;
         const record = (
           outcome: ConfirmationOutcomeItem["outcome"],
           posted: { transactionId: string; revisionId: string } | null = null,
@@ -230,12 +228,13 @@ export function createPostingCommand(database: Database) {
             outcome,
             transactionId:
               outcome === "duplicate"
-                ? assessment.transactionId
+                ? (transactionIdByCandidateRef.get(assessmentSnapshot.matchedCandidateRef) ??
+                  assessment.transactionId)
                 : (posted?.transactionId ?? null),
             revisionId: posted?.revisionId ?? null,
           });
         };
-        if (reviewDecision !== "post") {
+        if (reviewDecision === "duplicate" || reviewDecision === "skipped") {
           record(reviewDecision);
           continue;
         }
@@ -295,7 +294,7 @@ export function createPostingCommand(database: Database) {
           })
           .run();
         record("posted", { transactionId, revisionId });
-        cohortSourceByTransactionId.set(transactionId, item.sourceItemRef);
+        transactionIdByCandidateRef.set(item.sourceItemRef, transactionId);
       }
 
       transaction

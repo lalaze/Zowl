@@ -13,6 +13,12 @@ import { calendarDate, shiftDay } from "@/services/recurring-expense-service/cal
 import { createTransactionFingerprint } from "@/lib/fingerprint";
 import { normalizeMerchantName } from "@/lib/merchant";
 import { normalizeTransactionTime } from "@/lib/transaction-time";
+import {
+  SAME_MERCHANT_WINDOW_MS,
+  UNCERTAIN_MERCHANT_WINDOW_MS,
+  type CandidateCohort,
+  type CohortCandidate,
+} from "@/services/deduplication-service/cohort";
 
 export type DeduplicationInput = {
   type: "expense" | "income" | "transfer" | "refund";
@@ -29,9 +35,28 @@ type CheckOptions = {
   excludeTransactionId?: string;
   fromOccurrence?: boolean;
   skipRecurringRule?: boolean;
+  /** Earlier candidates of the same confirmation, compared under the same rule. */
+  cohort?: CandidateCohort;
 };
 
 const deduplicationAlgorithmVersion = 4;
+
+/** The normalized form of a candidate that the cohort indexes and compares. */
+export function cohortCandidate(ref: string, input: DeduplicationInput): CohortCandidate {
+  const transactionTime = normalizeTransactionTime(input.transactionTime);
+  return {
+    ref,
+    type: input.type,
+    amountMinor: input.amountMinor,
+    currency: input.currency,
+    merchantName: input.merchantName,
+    normalizedMerchant: normalizeMerchantName(input.merchantName),
+    transactionTime,
+    source: input.source,
+    platformTransactionId: input.platformTransactionId,
+    fingerprint: createTransactionFingerprint({ ...input, transactionTime }),
+  };
+}
 
 export function createDeduplicationService(database: Database) {
   function check(
@@ -39,11 +64,9 @@ export function createDeduplicationService(database: Database) {
     input: DeduplicationInput,
     options: CheckOptions = {},
   ) {
-    const transactionTime = normalizeTransactionTime(input.transactionTime);
-    const fingerprint = createTransactionFingerprint({
-      ...input,
-      transactionTime,
-    });
+    const candidate = cohortCandidate("", input);
+    const { transactionTime, fingerprint } = candidate;
+    const inCohort = options.cohort ? checkCohort(candidate, options.cohort) : null;
 
     if (input.platformTransactionId) {
       const supplementalMatch = database
@@ -99,10 +122,17 @@ export function createDeduplicationService(database: Database) {
             eq(transactions.platformTransactionId, input.platformTransactionId),
           ),
         )
+        .orderBy(transactions.id)
         .all();
       const exactPlatform =
         platformMatches.find((match) => match.source === input.source) ??
         platformMatches[0];
+      if (
+        inCohort?.reasonCode === "same_platform_transaction_id" &&
+        exactPlatform?.source !== input.source
+      ) {
+        return inCohort;
+      }
       if (exactPlatform) {
         return {
           status:
@@ -124,10 +154,58 @@ export function createDeduplicationService(database: Database) {
       }
     }
 
-    return checkFacts(userId, [{ ...input, transactionTime, fingerprint }], options)[0]!;
+    const posted = checkFacts(userId, [{ ...input, transactionTime, fingerprint }], options)[0]!;
+    // A posted match outranks a possible one in the cohort: whoever keeps the
+    // candidate must have seen it.
+    if (!inCohort || posted.status === "duplicate") return posted;
+    return inCohort.status === "duplicate" || posted.status === "unique" ? inCohort : posted;
   }
 
-  type FactCheck = Omit<DeduplicationInput, "platformTransactionId"> & { fingerprint: string };
+  /** Assesses a candidate against the cohort alone, without reading the ledger. */
+  function checkCohort(candidate: CohortCandidate, cohort: CandidateCohort) {
+    const { fingerprint } = candidate;
+    const samePlatformId = cohort.samePlatformId(candidate);
+    if (samePlatformId) {
+      const sameSource = samePlatformId.source === candidate.source;
+      return {
+        status: sameSource ? ("duplicate" as const) : ("possible_duplicate" as const),
+        transactionId: null,
+        matchedCandidateRef: samePlatformId.ref,
+        reason: sameSource
+          ? "Identical platform transaction ID"
+          : "Same platform transaction ID from different import sources",
+        reasonCode: sameSource
+          ? ("same_platform_transaction_id" as const)
+          : ("cross_source_platform_transaction_id" as const),
+        algorithmVersion: deduplicationAlgorithmVersion,
+        fingerprint,
+      };
+    }
+    const sameFingerprint = cohort.sameFingerprint(candidate);
+    if (sameFingerprint) {
+      return {
+        status: "duplicate" as const,
+        transactionId: null,
+        matchedCandidateRef: sameFingerprint.ref,
+        reason: "Identical source, amount, merchant, and time",
+        reasonCode: "exact_fingerprint" as const,
+        algorithmVersion: deduplicationAlgorithmVersion,
+        fingerprint,
+      };
+    }
+    const nearby = cohort.nearby(candidate).map((entry) => ({
+      id: entry.ref,
+      source: entry.source,
+      merchantName: entry.merchantName,
+      transactionTime: entry.transactionTime,
+      occurrenceId: null,
+      timezone: "UTC",
+    }));
+    const { transactionId: matchedCandidateRef, ...assessment } = assessNearby(candidate, nearby);
+    return { ...assessment, transactionId: null, matchedCandidateRef };
+  }
+
+  type FactCheck = Omit<DeduplicationInput, "platformTransactionId" | "description"> & { fingerprint: string };
   function unsettled() {
     return notExists(database.select({ id: recurringExpenseOccurrences.id }).from(recurringExpenseOccurrences)
       .where(eq(recurringExpenseOccurrences.resultTransactionId, transactions.id)));
@@ -162,7 +240,7 @@ export function createDeduplicationService(database: Database) {
       if (exactByFingerprint.has(input.fingerprint)) return [];
       const time = Date.parse(input.transactionTime);
       // Four local dates can span more than 96 hours across a clock change.
-      const windowMs = input.type === "expense" && !options.skipRecurringRule ? 5 * 86400_000 : 300_000;
+      const windowMs = input.type === "expense" && !options.skipRecurringRule ? 5 * 86400_000 : SAME_MERCHANT_WINDOW_MS;
       return [database.select({
         occurrenceId: recurringExpenseOccurrences.id,
         timezone: users.timezone,
@@ -171,6 +249,7 @@ export function createDeduplicationService(database: Database) {
         merchantName: transactions.merchantName,
         transactionTime: transactions.transactionTime,
         source: transactions.source,
+        updatedAt: transactions.updatedAt,
       }).from(transactions).innerJoin(users, eq(users.id, transactions.userId)).leftJoin(recurringExpenseOccurrences, and(
         eq(recurringExpenseOccurrences.resultTransactionId, transactions.id),
         eq(recurringExpenseOccurrences.status, "posted"),
@@ -187,7 +266,11 @@ export function createDeduplicationService(database: Database) {
     if (queries.length) {
       const [first, second, ...rest] = queries;
       const query = second ? unionAll(first!, second, ...rest) : first!;
-      for (const row of query.all()) nearby[row.slot]!.push(row);
+      // Newest first, so a payment recorded after a review replaces the match
+      // that was reviewed instead of hiding behind it.
+      const rows = query.all().sort((left, right) =>
+        right.updatedAt.localeCompare(left.updatedAt) || left.id.localeCompare(right.id));
+      for (const row of rows) nearby[row.slot]!.push(row);
     }
     return inputs.map((input, slot) => {
       const match = exactByFingerprint.get(input.fingerprint);
@@ -205,18 +288,18 @@ export function createDeduplicationService(database: Database) {
     });
   }
 
-  function assessNearby(input: FactCheck, rows: Nearby[], options: CheckOptions) {
+  function assessNearby(input: FactCheck, rows: Nearby[], options: CheckOptions = {}) {
     const { fingerprint } = input;
     const normalizedMerchant = normalizeMerchantName(input.merchantName);
     const time = Date.parse(input.transactionTime);
-    const candidates = rows.filter((row) => Math.abs(Date.parse(row.transactionTime) - time) <= 300_000);
+    const candidates = rows.filter((row) => Math.abs(Date.parse(row.transactionTime) - time) <= SAME_MERCHANT_WINDOW_MS);
     // Missing merchant data is uncertainty, not evidence of a new payment.
     // Never merge on this heuristic: preserve the second candidate for review.
     const possible = candidates.find((candidate) => {
       const otherMerchant = normalizeMerchantName(candidate.merchantName);
       if (normalizedMerchant && otherMerchant === normalizedMerchant) return true;
       const captureSources = ["alipay", "wechat", "cmb", "taobao", "pinduoduo", "jd", "pupu", "xianyu"];
-      const near = Math.abs(new Date(candidate.transactionTime).getTime() - time) <= 30_000;
+      const near = Math.abs(new Date(candidate.transactionTime).getTime() - time) <= UNCERTAIN_MERCHANT_WINDOW_MS;
       return near && (
         !normalizedMerchant || !otherMerchant ||
         (input.source !== candidate.source && captureSources.includes(input.source) &&
@@ -279,5 +362,5 @@ export function createDeduplicationService(database: Database) {
     };
   }
 
-  return { check, checkCaptures };
+  return { check, checkCohort, checkCaptures };
 }

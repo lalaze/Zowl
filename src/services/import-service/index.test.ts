@@ -756,7 +756,7 @@ describe("import service", () => {
     });
   });
 
-  it("surfaces a possible duplicate discovered inside the confirmation cohort", async () => {
+  it("surfaces a possible duplicate inside the file before confirmation", async () => {
     const csv = [
       "Alipay transaction details",
       "Alipay transaction ID,Transaction creation time,Counterparty,Item name,Amount (CNY),Income/Expense,Transaction status",
@@ -769,7 +769,7 @@ describe("import service", () => {
     );
     expect(service.getReview("import-user", staged.batchId).items).toMatchObject([
       { rowNumber: 3, decision: "import", duplicateStatus: "unique" },
-      { rowNumber: 4, decision: "import", duplicateStatus: "unique" },
+      { rowNumber: 4, decision: "pending", duplicateStatus: "possible_duplicate" },
     ]);
 
     expect(() => service.confirm("import-user", staged.batchId)).toThrowError(
