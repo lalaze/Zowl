@@ -428,7 +428,7 @@ export const transactions = sqliteTable(
     ),
     uniqueIndex("transactions_user_source_platform_id_unique")
       .on(table.userId, table.source, table.platformTransactionId)
-      .where(sql`${table.platformTransactionId} is not null`),
+      .where(sql`${table.platformTransactionId} is not null and ${table.voidedAt} is null`),
     index("transactions_user_platform_id_idx")
       .on(table.userId, table.platformTransactionId)
       .where(sql`${table.platformTransactionId} is not null`),

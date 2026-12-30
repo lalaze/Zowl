@@ -432,6 +432,30 @@ describe("Alipay bill enrichment", () => {
       expect(skipped.items[0]!.enrichmentData).toBeNull();
     });
 
+    it("posts a row as its own transaction after the capture it enriched was voided", async () => {
+      const { transactionId } = postedCaptureTransaction("enriched-then-voided");
+      service.confirm(userId, (await stage([cafeRow("ALI-ENRICHED")])).batchId);
+      const enriched = database.db.select().from(transactions).where(eq(transactions.id, transactionId)).get()!;
+      createLedgerTransactionService(database.db).voidTransaction(userId, {
+        operationId: "void-enriched",
+        targets: [{ transactionId, expectedRevisionId: enriched.currentRevisionId! }],
+      });
+
+      const { batchId, items } = await stage([cafeRow("ALI-ENRICHED")]);
+      expect(items[0]).toMatchObject({
+        enrichmentData: null,
+        duplicateStatus: "unique",
+        decision: "import",
+        warnings: [{ code: "VOIDED_BEFORE" }],
+      });
+      expect(service.confirm(userId, batchId).batch.createdCount).toBe(1);
+      expect(evidenceRows()).toHaveLength(1);
+      expect((await stage([cafeRow("ALI-ENRICHED")])).items[0]).toMatchObject({
+        duplicateStatus: "duplicate",
+        decision: "skip",
+      });
+    });
+
     it("ignores posted targets that were voided or amended away from the statement type, amount or currency", async () => {
       const voided = postedCaptureTransaction("voided-target");
       expect(

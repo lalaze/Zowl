@@ -291,7 +291,7 @@ interface FileStorage {
 | `recognitionConfidence` | integer nullable | 0–10000, avoiding floating point |
 | `needsReview` | integer boolean not null | Whether further review is required |
 
-Indexes cover `(userId, transactionTime)`, `(userId, categoryId, transactionTime)`, `(userId, source, platformTransactionId)`, and `(userId, fingerprint)`. Service checks and a unique database index prevent concurrent duplicates when platform IDs are present.
+Indexes cover `(userId, transactionTime)`, `(userId, categoryId, transactionTime)`, `(userId, source, platformTransactionId)`, and `(userId, fingerprint)`. Service checks and a unique database index over transactions that are not voided prevent concurrent duplicates when platform IDs are present.
 
 #### `stored_files`
 

@@ -148,6 +148,8 @@ const exactMessages: Record<string, string> = {
     "30 秒内金额相同，但商户或支付渠道不同或缺失",
   "A bank debit and payment-app transaction have the same amount within 5 minutes; merchant labels may differ":
     "银行扣款与支付 App 交易在 5 分钟内金额相同，商户名称可能不同",
+  "Posted before and then voided. Importing posts it again":
+    "这笔交易之前记过账，后来作废了。导入会重新记账",
   "Final review found possible duplicates": "最终核对发现疑似重复",
 
   // Categories and merchant rules
