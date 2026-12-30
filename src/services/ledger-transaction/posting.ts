@@ -154,6 +154,7 @@ export function createPostingCommand(database: Database) {
           fromOccurrence,
           skipRecurringRule: fromOccurrence,
           cohort,
+          kept: item.duplicateOverride !== undefined,
         });
         const assessmentSnapshot = toDuplicateAssessment(assessment);
         const categoryIssue =

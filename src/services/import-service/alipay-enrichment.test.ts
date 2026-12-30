@@ -834,6 +834,31 @@ describe("Alipay bill enrichment", () => {
       });
     });
 
+    it("keeps the copy of a row skipped when an edit turns that row into an enrichment", async () => {
+      const { batchId, items } = await stage([cafeRow("ALI-COPY"), cafeRow("ALI-COPY")]);
+      expect(items[1]).toMatchObject({ duplicateStatus: "duplicate", decision: "skip" });
+      insertCapture("capture-late");
+
+      const edited = service.updateItem(userId, batchId, items[0]!.id, {
+        type: "expense",
+        amount: "35.80",
+        currency: "CNY",
+        merchantName: "Mountain Cafe on the hill",
+        description: "Latte coffee",
+        categoryId: null,
+        transactionTime: "2026-07-15T04:30:00.000Z",
+        paymentMethod: "Alipay balance",
+        platformTransactionId: "ALI-COPY",
+        status: "Transaction successful",
+        decision: "import",
+      });
+      expect(edited.enrichmentData).toMatchObject({ targetId: "capture-late" });
+      expect(service.getReview(userId, batchId).items[1]).toMatchObject({ decision: "skip" });
+
+      service.confirm(userId, batchId);
+      expect(database.db.select().from(transactions).all()).toHaveLength(1);
+    });
+
     it("does not look for a target for a closed statement row", async () => {
       insertCapture("capture-closed");
 

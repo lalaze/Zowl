@@ -54,12 +54,12 @@ export function duplicateWarning(warnings: ImportWarning[]) {
   return warnings.find((warning) => warning.code === "DUPLICATE_MATCH");
 }
 
-/** Skipping a row also answers for its exact copies: neither is wanted. */
-function choiceOf(row: StoredRow, skippedItemId?: string): RowChoice {
+/** An exact copy of the settled row stays skipped although that row left the comparison. */
+function choiceOf(row: StoredRow, settledItemId?: string): RowChoice {
   if (row.decision === "import_anyway") return "kept";
   if (row.decision !== "skip") return "none";
   const match = duplicateWarning(row.warnings);
-  return match?.autoSkipped && (!skippedItemId || match.matchedItemId !== skippedItemId)
+  return match?.autoSkipped && (!settledItemId || match.matchedItemId !== settledItemId)
     ? "none"
     : "skip";
 }
@@ -94,7 +94,7 @@ export function createFileDuplicateReview(database: Database, userId: string) {
     const result = deduplication.check(
       userId,
       row.data,
-      compareWithFile ? { cohort } : {},
+      compareWithFile ? { cohort, kept: choice === "kept" } : {},
     );
     const assessment = toDuplicateAssessment(result);
     const digest = reviewDigest(assessment);
@@ -229,16 +229,17 @@ function affectedRows(
  * Brings the duplicate results of a batch up to date after one row changed.
  * `seeds` holds the row's data before and after the change. `reassess` names a
  * row whose own result is recomputed for a choice the user just made, and
- * `skippedItemId` the row the user just skipped.
+ * `settledItemId` a row that will not post on its own any more but still stands
+ * for its exact copies: the user skipped it, or it now completes a captured payment.
  */
 export function refreshFileDuplicates(
   database: Database,
   userId: string,
   batchId: string,
   seeds: NormalizedImportTransaction[],
-  { reassess, skippedItemId }: {
+  { reassess, settledItemId }: {
     reassess?: { itemId: string; choice: RowChoice };
-    skippedItemId?: string;
+    settledItemId?: string;
   } = {},
 ) {
   const review = createFileDuplicateReview(database, userId);
@@ -247,7 +248,7 @@ export function refreshFileDuplicates(
     let decision = row.decision;
     const requested = reassess?.itemId === row.id;
     if (requested || review.isStale(row)) {
-      const result = review.assess(row, requested ? reassess.choice : choiceOf(row, skippedItemId));
+      const result = review.assess(row, requested ? reassess.choice : choiceOf(row, settledItemId));
       database
         .update(importItems)
         .set({ ...result, updatedAt })

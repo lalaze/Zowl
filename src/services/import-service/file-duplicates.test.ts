@@ -313,6 +313,30 @@ describe("possible duplicates inside one statement", () => {
       });
     });
 
+    it("asks again about a kept row that became a copy when a transaction is posted nearby", async () => {
+      const file = await stage([coffee("A", "00:00"), coffee("B", "01:00")]);
+      file.decide(1, "import_anyway");
+      file.edit(0, { transactionTime: "2026-07-16T01:01:00.000Z" });
+      postNearby("posted-later", "2026-07-16T01:03:00.000Z");
+
+      expect(file.refused()).toBe("UNRESOLVED_DUPLICATES");
+      for (const item of service.getReview(userId, file.batchId).items) {
+        expect(item).toMatchObject({
+          decision: "pending",
+          duplicateTransactionId: "posted-later",
+        });
+      }
+    });
+
+    it("keeps a decision about a posted transaction while another row passes through as a copy", async () => {
+      postNearby("seen", "2026-07-16T01:03:00.000Z");
+      const file = await stage([coffee("A", "00:00"), coffee("B", "01:00")]);
+      file.decide(1, "import_anyway");
+      file.edit(0, { transactionTime: "2026-07-16T01:01:00.000Z" });
+      file.edit(0, { transactionTime: "2026-07-16T01:00:00.000Z" });
+      expect(file.rows()[1]).toEqual(["possible_duplicate", "import_anyway", null]);
+    });
+
     it("reports every unresolved row in one attempt", async () => {
       const file = await stage([
         coffee("A", "00:00"),

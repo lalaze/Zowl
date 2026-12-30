@@ -37,6 +37,8 @@ type CheckOptions = {
   skipRecurringRule?: boolean;
   /** Earlier candidates of the same confirmation, compared under the same rule. */
   cohort?: CandidateCohort;
+  /** The user chose to post this candidate despite an earlier assessment. */
+  kept?: boolean;
 };
 
 const deduplicationAlgorithmVersion = 4;
@@ -156,9 +158,13 @@ export function createDeduplicationService(database: Database) {
 
     const posted = checkFacts(userId, [{ ...input, transactionTime, fingerprint }], options)[0]!;
     // A posted match outranks a possible one in the cohort: whoever keeps the
-    // candidate must have seen it.
+    // candidate must have seen it. An exact copy is skipped without a question,
+    // unless the candidate is kept and would post.
     if (!inCohort || posted.status === "duplicate") return posted;
-    return inCohort.status === "duplicate" || posted.status === "unique" ? inCohort : posted;
+    const copyIsSkipped =
+      inCohort.status === "duplicate" &&
+      !(options.kept && inCohort.reasonCode === "exact_fingerprint");
+    return copyIsSkipped || posted.status === "unique" ? inCohort : posted;
   }
 
   /** Assesses a candidate against the cohort alone, without reading the ledger. */
@@ -266,8 +272,8 @@ export function createDeduplicationService(database: Database) {
     if (queries.length) {
       const [first, second, ...rest] = queries;
       const query = second ? unionAll(first!, second, ...rest) : first!;
-      // Newest first, so a payment recorded after a review replaces the match
-      // that was reviewed instead of hiding behind it.
+      // Newest first, so a payment recorded after a review usually replaces the
+      // match that was reviewed. Only one match is reported per candidate.
       const rows = query.all().sort((left, right) =>
         right.updatedAt.localeCompare(left.updatedAt) || left.id.localeCompare(right.id));
       for (const row of rows) nearby[row.slot]!.push(row);

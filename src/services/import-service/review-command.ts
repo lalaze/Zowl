@@ -133,6 +133,11 @@ export function createImportReviewCommands(database: Database) {
             ? "kept"
             : "none";
 
+    const samePayment =
+      identity(current.data) === identity(data) ||
+      (data.platformTransactionId !== null &&
+        data.platformTransactionId === current.data.platformTransactionId);
+
     database.transaction((tx) => {
       tx.update(importItems)
         .set({
@@ -166,7 +171,10 @@ export function createImportReviewCommands(database: Database) {
         [current.data, data],
         {
           reassess: isTargetEnrichment(enrichmentData) ? undefined : { itemId, choice },
-          skippedItemId: choice === "skip" ? itemId : undefined,
+          settledItemId:
+            choice === "skip" || (isTargetEnrichment(enrichmentData) && samePayment)
+              ? itemId
+              : undefined,
         },
       );
       refreshImportBatchCounts(tx, userId, batchId);
@@ -225,7 +233,7 @@ export function createImportReviewCommands(database: Database) {
           .where(ownedImportItem(userId, batchId, itemId))
           .run();
         if (decision === "skip" && item.decision !== "skip") {
-          refreshFileDuplicates(tx, userId, batchId, [data], { skippedItemId: itemId });
+          refreshFileDuplicates(tx, userId, batchId, [data], { settledItemId: itemId });
         }
       }
       refreshImportBatchCounts(tx, userId, batchId);
