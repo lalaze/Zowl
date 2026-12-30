@@ -13,9 +13,11 @@ import {
   duplicateColumns,
   getCaptureRow,
   notFound,
+  ownCapture,
   parseFacts,
   project,
   resolvedFieldOrigins,
+  reviewingCapture,
   type DeduplicateCapture,
 } from "@/services/notification-capture-service/projection";
 import {
@@ -61,13 +63,7 @@ export function createNotificationCaptureConfirmation(
       source
         .update(notificationCaptures)
         .set({ decision, updatedAt: new Date().toISOString() })
-        .where(
-          and(
-            eq(notificationCaptures.id, captureId),
-            eq(notificationCaptures.userId, userId),
-            eq(notificationCaptures.status, "reviewing"),
-          ),
-        )
+        .where(and(ownCapture(userId, captureId), eq(notificationCaptures.status, "reviewing")))
         .run();
 
       const confirmation = createLedgerTransactionService(source).confirmPosting(
@@ -120,12 +116,7 @@ export function createNotificationCaptureConfirmation(
             confirmationVersion: current.confirmationVersion + 1,
             updatedAt: new Date().toISOString(),
           })
-          .where(
-            and(
-              eq(notificationCaptures.id, captureId),
-              eq(notificationCaptures.userId, userId),
-            ),
-          )
+          .where(ownCapture(userId, captureId))
           .run();
         return {
           status: "needs_review" as const,
@@ -167,12 +158,7 @@ export function createNotificationCaptureConfirmation(
           completedAt: now,
           updatedAt: now,
         })
-        .where(
-          and(
-            eq(notificationCaptures.id, captureId),
-            eq(notificationCaptures.userId, userId),
-          ),
-        )
+        .where(ownCapture(userId, captureId))
         .run();
       return {
         status: "completed" as const,
@@ -274,13 +260,7 @@ export function createNotificationCaptureConfirmation(
           decision: "pending",
           updatedAt: new Date().toISOString(),
         })
-        .where(
-          and(
-            eq(notificationCaptures.id, captureId),
-            eq(notificationCaptures.userId, userId),
-            eq(notificationCaptures.status, "reviewing"),
-          ),
-        )
+        .where(and(ownCapture(userId, captureId), eq(notificationCaptures.status, "reviewing")))
         .run();
 
       return confirmParsedOn(source, userId, captureId, { decision: "post", version: input.version });
@@ -353,17 +333,7 @@ export function createNotificationCaptureConfirmation(
           decision: "pending",
           updatedAt: new Date().toISOString(),
         })
-        .where(
-          and(
-            eq(notificationCaptures.id, captureId),
-            eq(notificationCaptures.userId, userId),
-            eq(notificationCaptures.status, "reviewing"),
-            eq(
-              notificationCaptures.confirmationVersion,
-              input.expectedConfirmationVersion,
-            ),
-          ),
-        )
+        .where(reviewingCapture(userId, captureId, input.expectedConfirmationVersion))
         .run();
       return confirmParsedOn(source, userId, captureId, { decision: "post", version: input.expectedConfirmationVersion });
     });

@@ -8,6 +8,7 @@ import {
   duplicateColumns,
   getCaptureRow,
   parseFacts,
+  reviewingCapture,
   type DeduplicateCapture,
 } from "@/services/notification-capture-service/projection";
 import type { NotificationCaptureSettings } from "@/services/notification-capture-service/settings";
@@ -93,14 +94,7 @@ export function createNotificationCaptureAutomation(
             confirmationVersion: capture.confirmationVersion + 1,
             updatedAt: new Date().toISOString(),
           })
-          .where(
-            and(
-              eq(notificationCaptures.id, captureId),
-              eq(notificationCaptures.userId, userId),
-              eq(notificationCaptures.status, "reviewing"),
-              eq(notificationCaptures.confirmationVersion, version),
-            ),
-          )
+          .where(reviewingCapture(userId, captureId, version))
           .run();
       }
       return;

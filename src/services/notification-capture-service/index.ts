@@ -34,6 +34,7 @@ import {
   notFound,
   parseFacts,
   project,
+  reviewingCapture,
   type FieldOrigins,
   type StagedCapture,
 } from "@/services/notification-capture-service/projection";
@@ -435,14 +436,7 @@ export function createNotificationCaptureService(
         confirmationVersion: current.confirmationVersion + 1,
         updatedAt: new Date().toISOString(),
       })
-      .where(
-        and(
-          eq(notificationCaptures.id, captureId),
-          eq(notificationCaptures.userId, userId),
-          eq(notificationCaptures.status, "reviewing"),
-          eq(notificationCaptures.confirmationVersion, input.version),
-        ),
-      )
+      .where(reviewingCapture(userId, captureId, input.version))
       .returning()
       .get();
     if (!updated) captureChanged();

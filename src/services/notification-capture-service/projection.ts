@@ -62,6 +62,22 @@ export function notFound(): never {
   );
 }
 
+export function ownCapture(userId: string, captureId: string) {
+  return and(
+    eq(notificationCaptures.id, captureId),
+    eq(notificationCaptures.userId, userId),
+  );
+}
+
+/** Still under review at the version the caller read, so a concurrent change makes the update miss. */
+export function reviewingCapture(userId: string, captureId: string, version: number) {
+  return and(
+    ownCapture(userId, captureId),
+    eq(notificationCaptures.status, "reviewing"),
+    eq(notificationCaptures.confirmationVersion, version),
+  );
+}
+
 export function getCaptureRow(
   source: Database,
   userId: string,
@@ -70,12 +86,7 @@ export function getCaptureRow(
   return source
     .select()
     .from(notificationCaptures)
-    .where(
-      and(
-        eq(notificationCaptures.id, captureId),
-        eq(notificationCaptures.userId, userId),
-      ),
-    )
+    .where(ownCapture(userId, captureId))
     .get();
 }
 
