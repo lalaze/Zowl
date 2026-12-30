@@ -4,7 +4,6 @@ import { and, count, desc, eq } from "drizzle-orm";
 
 import { db, type Database } from "@/db/client";
 import { notificationCaptures } from "@/db/schema";
-import { isPaymentPageParser } from "@/lib/capture-source";
 import { defaultLocale, type Locale } from "@/lib/i18n/locale";
 import {
   createAiCategorizationSettingsService,
@@ -35,6 +34,7 @@ import {
   notFound,
   parseFacts,
   project,
+  reviewingCapture,
   type FieldOrigins,
   type StagedCapture,
 } from "@/services/notification-capture-service/projection";
@@ -260,9 +260,7 @@ export function createNotificationCaptureService(
         facts,
         categoryRuleSource,
         duplicateStatus: duplicate.status,
-        orderContext: isPaymentPageParser(event.parserId)
-          ? (event.orderContext?.pages ?? null)
-          : null,
+        orderContext: event.orderContext?.pages ?? null,
         orderDetailsAttempted: false,
       },
     };
@@ -438,14 +436,7 @@ export function createNotificationCaptureService(
         confirmationVersion: current.confirmationVersion + 1,
         updatedAt: new Date().toISOString(),
       })
-      .where(
-        and(
-          eq(notificationCaptures.id, captureId),
-          eq(notificationCaptures.userId, userId),
-          eq(notificationCaptures.status, "reviewing"),
-          eq(notificationCaptures.confirmationVersion, input.version),
-        ),
-      )
+      .where(reviewingCapture(userId, captureId, input.version))
       .returning()
       .get();
     if (!updated) captureChanged();
@@ -468,14 +459,3 @@ export function createNotificationCaptureService(
 }
 
 export const notificationCaptureService = createNotificationCaptureService();
-export type { NotificationCaptureSettings } from "@/services/notification-capture-service/settings";
-export { NotificationCaptureServiceError } from "@/services/notification-capture-service/error";
-export {
-  notificationCaptureBatchSchema,
-  notificationCaptureBulkConfirmSchema,
-  notificationCaptureConfirmSchema,
-  notificationCaptureEditSchema,
-  notificationCaptureListQuerySchema,
-  notificationCaptureQuickConfirmSchema,
-  notificationCaptureSettingsInputSchema,
-} from "@/services/notification-capture-service/schema";

@@ -941,16 +941,7 @@ export const notificationCaptureSettings = sqliteTable(
     userId: text("user_id")
       .primaryKey()
       .references(() => users.id, { onDelete: "cascade" }),
-    autoPostAlipay: integer("auto_post_alipay", { mode: "boolean" })
-      .notNull()
-      .default(false),
-    autoPostWechat: integer("auto_post_wechat", { mode: "boolean" })
-      .notNull()
-      .default(false),
     autoPostPaymentPages: integer("auto_post_payment_pages", { mode: "boolean" })
-      .notNull()
-      .default(false),
-    autoPostCmb: integer("auto_post_cmb", { mode: "boolean" })
       .notNull()
       .default(false),
     autoPostMaxAmountMinor: integer("auto_post_max_amount_minor")
@@ -975,26 +966,6 @@ export const notificationCaptureSettings = sqliteTable(
     ),
   ],
 );
-
-export type User = typeof users.$inferSelect;
-export type AiCategorizationSetting =
-  typeof aiCategorizationSettings.$inferSelect;
-export type Category = typeof categories.$inferSelect;
-export type Transaction = typeof transactions.$inferSelect;
-export type PostingConfirmation = typeof postingConfirmations.$inferSelect;
-export type PostingConfirmationItem =
-  typeof postingConfirmationItems.$inferSelect;
-export type TransactionRevision = typeof transactionRevisions.$inferSelect;
-export type StoredFile = typeof storedFiles.$inferSelect;
-export type ImportBatch = typeof importBatches.$inferSelect;
-export type ImportItem = typeof importItems.$inferSelect;
-export type RecognitionJob = typeof recognitionJobs.$inferSelect;
-export type RecognitionItem = typeof recognitionItems.$inferSelect;
-export type NotificationCapture = typeof notificationCaptures.$inferSelect;
-export type NotificationCaptureSetting =
-  typeof notificationCaptureSettings.$inferSelect;
-export type TransactionSupplementalEvidence =
-  typeof transactionSupplementalEvidence.$inferSelect;
 
 export const recurringExpenses = sqliteTable("recurring_expenses", {
   id: text("id").primaryKey(),

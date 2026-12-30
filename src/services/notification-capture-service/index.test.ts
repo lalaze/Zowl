@@ -14,10 +14,8 @@ import {
   transactions,
   users,
 } from "@/db/schema";
-import {
-  createNotificationCaptureService,
-  NotificationCaptureServiceError,
-} from "@/services/notification-capture-service";
+import { createNotificationCaptureService } from "@/services/notification-capture-service";
+import { NotificationCaptureServiceError } from "@/services/notification-capture-service/error";
 import type {
   AiCategorizationRuntime,
   AiCategoryBatchInput,
@@ -68,8 +66,7 @@ describe("notification capture service", () => {
         }[platform],
       postedAt: overrides.postedAt ?? postedAt,
       parserId:
-        overrides.parserId ??
-        (platform === "cmb" ? "cmb_debit_v1" : `${platform}-payment-success`),
+        overrides.parserId ?? `${platform}_payment_page_v1`,
       parserVersion: overrides.parserVersion ?? 1,
       evidenceDigest: overrides.evidenceDigest ?? "b".repeat(64),
       confidenceBasisPoints: 9_500,
@@ -83,6 +80,38 @@ describe("notification capture service", () => {
           : "Mountain Cafe",
       },
     };
+  }
+
+  /** A row an Android build up to 1.0.4 left behind; its parser is no longer accepted on upload. */
+  function storeNotification(fieldOrigins: typeof notificationCaptures.$inferInsert.fieldOrigins) {
+    database.db.insert(notificationCaptures).values({
+      id: "stored-notification",
+      userId: "user-a",
+      idempotencyKey: "a".repeat(64),
+      platform: "alipay",
+      sourcePackage: "com.eg.android.AlipayGphone",
+      notificationPostedAt: postedAt,
+      parserId: "alipay_success_v2",
+      parserVersion: 2,
+      evidenceDigest: "b".repeat(64),
+      confidenceBasisPoints: 9_500,
+      normalizedData: {
+        type: "expense",
+        amountMinor: 1_880,
+        currency: "CNY",
+        merchantName: "Mountain Cafe",
+        description: "Alipay payment notification",
+        categoryId: "other-a",
+        transactionTime: postedAt,
+        paymentMethod: "Alipay",
+      },
+      fieldOrigins,
+      validationErrors: [],
+      warnings: [],
+      createdAt: postedAt,
+      updatedAt: postedAt,
+    }).run();
+    return "stored-notification";
   }
 
   beforeEach(() => {
@@ -158,15 +187,15 @@ describe("notification capture service", () => {
     }, now, zone);
     const entry = recurring.list("user-a", now, zone).pending[0];
     recurring.resolve("user-a", entry.id, { action: "post", date: entry.dueDate, version: 1 }, now, zone);
-    service.updateSettings("user-a", { autoPostAlipay: true });
+    service.updateSettings("user-a", { autoPostPaymentPages: true });
     const result = await service.ingest("user-a", { events: [event()] });
     expect(result.items[0]).toMatchObject({ reviewStatus: "reviewing" });
     expect(service.list("user-a", {}).items[0].duplicateStatus).toBe("possible_duplicate");
     expect(database.db.select().from(transactions).all()).toHaveLength(1);
   });
 
-  it("does not auto-post repeated merchantless notifications with different delivery times", async () => {
-    service.updateSettings("user-a", { autoPostAlipay: true });
+  it("does not auto-post repeated merchantless captures with different delivery times", async () => {
+    service.updateSettings("user-a", { autoPostPaymentPages: true });
     await service.ingest("user-a", { events: [event({ merchantName: null })] });
     const repeat = await service.ingest("user-a", {
       events: [event({
@@ -183,7 +212,7 @@ describe("notification capture service", () => {
   });
 
   it("rechecks same-batch merchantless captures before each automatic posting", async () => {
-    service.updateSettings("user-a", { autoPostAlipay: true });
+    service.updateSettings("user-a", { autoPostPaymentPages: true });
     const result = await service.ingest("user-a", { events: [
       event({ merchantName: null }),
       event({ idempotencyKey: "c".repeat(64), merchantName: null, postedAt: "2026-07-27T04:30:02.000Z" }),
@@ -192,11 +221,8 @@ describe("notification capture service", () => {
     expect(result.items.map(item => "reviewStatus" in item && item.reviewStatus)).toEqual(["completed", "reviewing"]);
   });
 
-  it("keeps payment pages separately authorized and preserves page provenance on confirmation", async () => {
-    service.updateSettings("user-a", { autoPostAlipay: true });
-    const result = await service.ingest("user-a", {
-      events: [event({ parserId: "alipay_payment_page_v1" })],
-    });
+  it("holds payment pages until they are authorized and preserves page provenance on confirmation", async () => {
+    const result = await service.ingest("user-a", { events: [event()] });
     const item = result.items[0];
     expect(item).toMatchObject({ reviewStatus: "reviewing" });
     expect(database.db.select().from(transactions).all()).toHaveLength(0);
@@ -211,7 +237,6 @@ describe("notification capture service", () => {
   });
 
   it("registers on-device OCR page captures under their own parser identity and the page authorization", async () => {
-    service.updateSettings("user-a", { autoPostWechat: true });
     const ocr = event({ platform: "wechat", parserId: "wechat_payment_page_ocr_v1", merchantName: null });
     const held = await service.ingest("user-a", { events: [ocr] });
     const item = held.items[0];
@@ -336,7 +361,7 @@ describe("notification capture service", () => {
       amountMinor: 1_880,
       currency: "CNY",
       merchantName: "Mountain Cafe",
-      description: "Alipay payment notification",
+      description: "Alipay payment success page",
       paymentMethod: "Alipay",
     });
   });
@@ -359,17 +384,17 @@ describe("notification capture service", () => {
       const capture = service.get("user-a", item.captureId);
       return [capture.description, capture.paymentMethod];
     })).toEqual([
-      ["支付宝支付通知", "支付宝"],
-      ["招商银行扣费通知", "招商银行"],
+      ["支付宝支付成功页", "支付宝"],
+      ["招商银行转账", "招商银行"],
       ["微信支付成功页", "微信"],
       ["支付宝支付成功页（本地识别）", "支付宝"],
     ]);
-    // Merchant text comes from the notification and is never translated.
+    // Merchant text comes from the payment page and is never translated.
     expect(service.get("user-a", result.items[0]!.captureId).merchantName).toBe("Mountain Cafe");
   });
 
   it("deduplicates and trusts merchants across English and Chinese captures", async () => {
-    service.updateSettings("user-a", { autoPostAlipay: true, autoPostMaxAmountMinor: 1_000 });
+    service.updateSettings("user-a", { autoPostPaymentPages: true, autoPostMaxAmountMinor: 1_000 });
     for (let index = 0; index < 5; index += 1) {
       const staged = (await service.ingest(
         "user-a",
@@ -425,58 +450,8 @@ describe("notification capture service", () => {
     ]);
   });
 
-  it("accepts current and previous parser identities and rejects unknown combinations per event", async () => {
-    const result = await service.ingest("user-a", {
-      events: [
-        event({
-          parserId: "alipay_success_v1",
-          parserVersion: 1,
-        }),
-        event({
-          idempotencyKey: "c".repeat(64),
-          evidenceDigest: "d".repeat(64),
-          parserId: "alipay_success_v2",
-          parserVersion: 2,
-        }),
-        event({
-          idempotencyKey: "e".repeat(64),
-          evidenceDigest: "f".repeat(64),
-          platform: "wechat",
-          parserId: "wechat_success_v1",
-          parserVersion: 1,
-        }),
-        event({
-          idempotencyKey: "1".repeat(64),
-          evidenceDigest: "2".repeat(64),
-          platform: "cmb",
-          parserId: "cmb_debit_v1",
-          parserVersion: 1,
-        }),
-        event({
-          idempotencyKey: "3".repeat(64),
-          evidenceDigest: "4".repeat(64),
-          parserId: "alipay_future_v99",
-          parserVersion: 99,
-        }),
-      ],
-    });
-
-    expect(result.items.map((item) => item.status)).toEqual([
-      "accepted",
-      "accepted",
-      "accepted",
-      "accepted",
-      "rejected",
-    ]);
-    expect(result.items[4]).toMatchObject({
-      code: "UNSUPPORTED_PARSER",
-      idempotencyKey: "3".repeat(64),
-    });
-  });
-
   it("uses page authorization and the amount limit for CMB transfers", async () => {
     const transfer = event({ platform: "cmb", parserId: "cmb_payment_page_v1", merchantName: "Lin Example" });
-    service.updateSettings("user-a", { autoPostCmb: true });
     const held = (await service.ingest("user-a", { events: [transfer] })).items[0]!;
     expect(held).toMatchObject({ status: "accepted", reviewStatus: "reviewing" });
     if (!("captureId" in held)) throw new Error("Missing transfer");
@@ -485,7 +460,7 @@ describe("notification capture service", () => {
       paymentMethod: "China Merchants Bank", merchantName: "Lin Example",
     });
 
-    service.updateSettings("user-a", { autoPostCmb: false, autoPostPaymentPages: true, autoPostMaxAmountMinor: 2000 });
+    service.updateSettings("user-a", { autoPostPaymentPages: true, autoPostMaxAmountMinor: 2000 });
     const result = await service.ingest("user-a", { events: [2000, 2001].map((amountMinor, index) => ({
       ...transfer, idempotencyKey: String(index).repeat(64), facts: { ...transfer.facts, amountMinor },
     })) }, "zh");
@@ -527,7 +502,7 @@ describe("notification capture service", () => {
     expect(service.get("user-a", accepted.captureId!)).toMatchObject({
       platform: "cmb",
       sourcePackage: "cmb.pb",
-      description: "CMB debit notification",
+      description: "China Merchants Bank transfer",
       paymentMethod: "China Merchants Bank",
     });
 
@@ -538,10 +513,27 @@ describe("notification capture service", () => {
     });
   });
 
-  it("confirms through the Ledger with notification provenance and platform source", async () => {
-    const accepted = (await service.ingest("user-a", { events: [event()] })).items[0]! as AcceptedIngestItem;
-    const result = service.confirm("user-a", accepted.captureId!, {
+  it("still lists, edits and confirms a stored notification with its own provenance", () => {
+    const captureId = storeNotification({
+      merchantName: "parser",
+      description: "system_default",
+      paymentMethod: "system_default",
+      categoryId: "categorization_rule",
+    });
+    expect(service.list("user-a", {}).items).toMatchObject([
+      { id: captureId, captureMethod: "notification", description: "Alipay payment notification" },
+    ]);
+    const edited = service.edit("user-a", captureId, {
+      amountMinor: 1_880,
+      merchantName: "Mountain Cafe",
+      description: "Two flat whites",
+      categoryId: "other-a",
+      transactionTime: postedAt,
+      paymentMethod: "Alipay",
+    });
+    const result = service.confirm("user-a", captureId, {
       decision: "post",
+      version: edited.confirmationVersion,
     });
 
     expect(result.status).toBe("completed");
@@ -555,11 +547,16 @@ describe("notification capture service", () => {
     const revision = database.db.select().from(transactionRevisions).get();
     expect(revision?.provenanceSnapshot).toMatchObject({
       kind: "notification_capture",
-      captureId: accepted.captureId,
+      captureId,
       platform: "alipay",
       sourcePackage: "com.eg.android.AlipayGphone",
+      parserId: "alipay_success_v2",
+      parserVersion: 2,
       evidenceDigest: "b".repeat(64),
     });
+    expect(service.list("user-a", { status: "completed" }).items).toMatchObject([
+      { id: captureId, captureMethod: "notification", description: "Two flat whites", resultCode: "IMPORTED" },
+    ]);
   });
 
   it("quick-confirms a missing-merchant capture with trimmed merchant input idempotently", async () => {
@@ -619,19 +616,8 @@ describe("notification capture service", () => {
     });
   });
 
-  it("marks missing historical field origins as unknown instead of inferring user input", async () => {
-    const accepted = (await service.ingest("user-a", {
-      events: [event()],
-    })).items[0]! as AcceptedIngestItem;
-    database.db
-      .update(notificationCaptures)
-      .set({
-        fieldOrigins: {
-          merchantName: "manual_edit",
-        },
-      })
-      .where(eq(notificationCaptures.id, accepted.captureId!))
-      .run();
+  it("marks missing historical field origins as unknown instead of inferring user input", () => {
+    const captureId = storeNotification({ merchantName: "manual_edit" });
     database.sqlite.exec(
       readFileSync(
         path.resolve(
@@ -642,7 +628,7 @@ describe("notification capture service", () => {
       ),
     );
 
-    expect(service.get("user-a", accepted.captureId!)).toMatchObject({
+    expect(service.get("user-a", captureId)).toMatchObject({
       merchantName: "Mountain Cafe",
       description: "Alipay payment notification",
       fieldOrigins: {
@@ -826,31 +812,22 @@ describe("notification capture service", () => {
 
   it("returns default auto-post settings and updates them per user", () => {
     expect(service.getSettings("user-a")).toEqual({
-      autoPostAlipay: false,
-      autoPostWechat: false,
-      autoPostCmb: false,
       autoPostPaymentPages: false,
       autoPostMaxAmountMinor: 50_000,
       autoPostTrustedMaxAmountMinor: 500_000,
     });
 
     const updated = service.updateSettings("user-a", {
-      autoPostAlipay: true,
+      autoPostPaymentPages: true,
       autoPostMaxAmountMinor: 20_000,
     });
     expect(updated).toEqual({
-      autoPostAlipay: true,
-      autoPostWechat: false,
-      autoPostCmb: false,
-      autoPostPaymentPages: false,
+      autoPostPaymentPages: true,
       autoPostMaxAmountMinor: 20_000,
       autoPostTrustedMaxAmountMinor: 500_000,
     });
     expect(service.getSettings("user-a")).toEqual(updated);
     expect(service.getSettings("user-b")).toEqual({
-      autoPostAlipay: false,
-      autoPostWechat: false,
-      autoPostCmb: false,
       autoPostPaymentPages: false,
       autoPostMaxAmountMinor: 50_000,
       autoPostTrustedMaxAmountMinor: 500_000,
@@ -865,8 +842,8 @@ describe("notification capture service", () => {
     expect(() => service.updateSettings("user-a", {})).toThrow();
   });
 
-  it("auto-posts a unique capture within the authorized platform and amount cap", async () => {
-    service.updateSettings("user-a", { autoPostAlipay: true });
+  it("auto-posts an authorized unique capture within the amount cap", async () => {
+    service.updateSettings("user-a", { autoPostPaymentPages: true });
 
     const accepted = (await service.ingest("user-a", { events: [event()] })).items[0]! as AcceptedIngestItem;
 
@@ -887,13 +864,13 @@ describe("notification capture service", () => {
     });
     const revision = database.db.select().from(transactionRevisions).get();
     expect(revision?.provenanceSnapshot).toMatchObject({
-      kind: "notification_capture",
+      kind: "payment_page_capture",
       captureId: accepted.captureId,
     });
   });
 
   it("auto-posts a capture without merchant when authorized", async () => {
-    service.updateSettings("user-a", { autoPostWechat: true });
+    service.updateSettings("user-a", { autoPostPaymentPages: true });
 
     const accepted = (await service.ingest("user-a", {
       events: [event({ platform: "wechat", merchantName: null })],
@@ -906,7 +883,7 @@ describe("notification capture service", () => {
   });
 
   it("keeps reviewing when auto-post is disabled, over the cap, or duplicated", async () => {
-    // 未授权平台保持人工审核
+    // 未授权时保持人工审核
     const alipayDefault = (await service.ingest("user-a", {
       events: [event({ idempotencyKey: "1".repeat(64) })],
     })).items[0]! as AcceptedIngestItem;
@@ -914,7 +891,7 @@ describe("notification capture service", () => {
 
     // 超过上限保持人工审核
     service.updateSettings("user-a", {
-      autoPostAlipay: true,
+      autoPostPaymentPages: true,
       autoPostMaxAmountMinor: 1_000,
     });
     const overCap = (await service.ingest("user-a", {
@@ -945,7 +922,7 @@ describe("notification capture service", () => {
   });
 
   it("stays completed when an auto-posted capture is ingested again", async () => {
-    service.updateSettings("user-a", { autoPostAlipay: true });
+    service.updateSettings("user-a", { autoPostPaymentPages: true });
     await service.ingest("user-a", { events: [event()] });
 
     const again = (await service.ingest("user-a", { events: [event()] })).items[0]! as AcceptedIngestItem;
@@ -960,7 +937,7 @@ describe("notification capture service", () => {
   it.each([['alipay', 'cmb'], ['cmb', 'alipay'], ['wechat', 'cmb'], ['cmb', 'wechat']] as const)(
     'reviews a bank/payment pair in arrival order %s then %s without merchant evidence',
     async (firstPlatform, secondPlatform) => {
-      service.updateSettings('user-a', { autoPostAlipay: true, autoPostWechat: true, autoPostCmb: true });
+      service.updateSettings('user-a', { autoPostPaymentPages: true });
       (await service.ingest('user-a', { events: [event({ platform: firstPlatform, merchantName: null })] }) as { items: AcceptedIngestItem[] });
       const second = (await service.ingest('user-a', { events: [event({
         platform: secondPlatform, merchantName: null, idempotencyKey: 'c'.repeat(64),
@@ -978,8 +955,8 @@ describe("notification capture service", () => {
     },
   );
 
-  it('does not automatically post a bank notice with a different merchant label', async () => {
-    service.updateSettings('user-a', { autoPostAlipay: true, autoPostCmb: true });
+  it('does not automatically post a bank transfer with a different merchant label', async () => {
+    service.updateSettings('user-a', { autoPostPaymentPages: true });
     (await service.ingest('user-a', { events: [event()] }) as { items: AcceptedIngestItem[] });
     const second = (await service.ingest('user-a', { events: [event({
       platform: 'cmb', merchantName: 'Alipay debit', idempotencyKey: 'c'.repeat(64),
@@ -988,7 +965,7 @@ describe("notification capture service", () => {
   });
 
   it('keeps different amounts and distant bank payments eligible for automatic posting', async () => {
-    service.updateSettings('user-a', { autoPostAlipay: true, autoPostCmb: true });
+    service.updateSettings('user-a', { autoPostPaymentPages: true });
     (await service.ingest('user-a', { events: [event({ merchantName: null })] }) as { items: AcceptedIngestItem[] });
     for (const candidate of [
       event({ platform: 'cmb', amountMinor: 2000, merchantName: null, idempotencyKey: 'c'.repeat(64) }),
@@ -1065,8 +1042,8 @@ describe("notification capture service", () => {
       .run();
   }
 
-  it("auto-links a deterministic duplicate for an authorized platform", async () => {
-    service.updateSettings("user-a", { autoPostAlipay: true });
+  it("auto-links a deterministic duplicate when authorized", async () => {
+    service.updateSettings("user-a", { autoPostPaymentPages: true });
     const first = (await service.ingest("user-a", { events: [event()] })).items[0]! as AcceptedIngestItem;
     expect(first.reviewStatus).toBe("completed");
 
@@ -1086,7 +1063,7 @@ describe("notification capture service", () => {
     expect(capture.duplicateTransactionId).toBe(posted[0]!.id);
   });
 
-  it("keeps a deterministic duplicate in review when the platform is not authorized", async () => {
+  it("keeps a deterministic duplicate in review when posting is not authorized", async () => {
     const first = (await service.ingest("user-a", { events: [event()] })).items[0]! as AcceptedIngestItem;
     service.confirm("user-a", first.captureId!, { decision: "post" });
 
@@ -1104,7 +1081,7 @@ describe("notification capture service", () => {
     const failing = createNotificationCaptureService(database.db, () => {
       throw new Error("categorization runtime unavailable");
     });
-    failing.updateSettings("user-a", { autoPostAlipay: true });
+    failing.updateSettings("user-a", { autoPostPaymentPages: true });
     const result = await failing.ingest("user-a", {
       events: [event({ merchantName: "Unclassifiable Merchant 9" })],
     });
@@ -1201,7 +1178,7 @@ describe("notification capture service", () => {
     expect(capture.fieldOrigins.categoryId).toBe("categorization_rule");
   });
 
-  it("auto-posts with the AI category when the platform is authorized", async () => {
+  it("auto-posts with the AI category when authorized", async () => {
     seedStationeryCategory();
     const aiService = createNotificationCaptureService(
       database.db,
@@ -1215,7 +1192,7 @@ describe("notification capture service", () => {
         })),
       ),
     );
-    aiService.updateSettings("user-a", { autoPostAlipay: true });
+    aiService.updateSettings("user-a", { autoPostPaymentPages: true });
 
     const accepted = (await aiService.ingest("user-a", {
       events: [event({ merchantName: "晨光文具店" })],
@@ -1228,7 +1205,7 @@ describe("notification capture service", () => {
 
   it("raises the auto-post cap for merchants with enough proven auto-posts", async () => {
     service.updateSettings("user-a", {
-      autoPostAlipay: true,
+      autoPostPaymentPages: true,
       autoPostMaxAmountMinor: 1_000,
     });
     for (let index = 0; index < 5; index += 1) {
@@ -1274,7 +1251,7 @@ describe("notification capture service", () => {
 
   it("discounts amended or voided auto-posts from merchant trust", async () => {
     service.updateSettings("user-a", {
-      autoPostAlipay: true,
+      autoPostPaymentPages: true,
       autoPostMaxAmountMinor: 1_000,
     });
     for (let index = 0; index < 5; index += 1) {

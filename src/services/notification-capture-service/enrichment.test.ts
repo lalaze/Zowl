@@ -96,14 +96,14 @@ describe("enriching captures on receipt", () => {
       .run();
   }
 
-  function notification(merchantName: string | null, amountMinor = 1_500) {
+  function plainPage(merchantName: string | null, amountMinor = 1_500) {
     sequence += 1;
     return {
       idempotencyKey: sequence.toString(16).padStart(64, "0"),
       platform: "alipay",
       sourcePackage: "com.eg.android.AlipayGphone",
       postedAt: new Date(Date.UTC(2026, 10, 1) + sequence * 3_600_000).toISOString(),
-      parserId: "alipay-payment-success",
+      parserId: "alipay_payment_page_v1",
       parserVersion: 1,
       evidenceDigest: "e".repeat(64),
       confidenceBasisPoints: 9_000,
@@ -197,10 +197,10 @@ describe("enriching captures on receipt", () => {
         .run();
 
       const [keyword, learned, fallback, another] = await ingest(service, [
-        notification("Hilltop Cafe"),
-        notification("Lantern Gift House"),
-        notification("Quiet Corner", 1_100),
-        notification("Paper Crane Studio", 1_200),
+        plainPage("Hilltop Cafe"),
+        plainPage("Lantern Gift House"),
+        plainPage("Quiet Corner", 1_100),
+        plainPage("Paper Crane Studio", 1_200),
       ]);
 
       expect(classify).toHaveBeenCalledTimes(1);
@@ -236,7 +236,7 @@ describe("enriching captures on receipt", () => {
       const classify = suggestAll("treats-c");
       const service = createNotificationCaptureService(database.db, runtime({ classifyBatch: classify }));
 
-      const [captureId] = await ingest(service, [notification("Quiet Corner")], "user-c");
+      const [captureId] = await ingest(service, [plainPage("Quiet Corner")], "user-c");
 
       expect(classify).toHaveBeenCalledTimes(1);
       expect(service.get("user-c", captureId!)).toMatchObject({
@@ -248,7 +248,7 @@ describe("enriching captures on receipt", () => {
     it("leaves exact duplicates out of categorization", async () => {
       const classify = suggestAll("treats-a");
       const service = createNotificationCaptureService(database.db, runtime({ classifyBatch: classify }));
-      const original = notification("Quiet Corner");
+      const original = plainPage("Quiet Corner");
       const [first] = await ingest(service, [original]);
       service.confirm("user-a", first!, { decision: "post", version: service.get("user-a", first!).confirmationVersion });
       classify.mockClear();
@@ -278,10 +278,10 @@ describe("enriching captures on receipt", () => {
       const service = createNotificationCaptureService(database.db, runtime({ classifyBatch: classify }));
 
       const [unanswered, ambiguous, foreign, answered] = await ingest(service, [
-        notification("Moonlit Kiosk", 1_000),
-        notification("Quiet Corner", 1_100),
-        notification("Paper Crane Studio", 1_200),
-        notification("Lantern Gift House", 1_300),
+        plainPage("Moonlit Kiosk", 1_000),
+        plainPage("Quiet Corner", 1_100),
+        plainPage("Paper Crane Studio", 1_200),
+        plainPage("Lantern Gift House", 1_300),
       ]);
 
       for (const captureId of [unanswered!, ambiguous!, foreign!]) {
@@ -314,7 +314,7 @@ describe("enriching captures on receipt", () => {
         }),
       );
 
-      const [captureId] = await ingest(service, [notification("Quiet Corner")]);
+      const [captureId] = await ingest(service, [plainPage("Quiet Corner")]);
 
       expect(service.get("user-a", captureId!)).toMatchObject({
         status: "completed",
@@ -350,7 +350,7 @@ describe("enriching captures on receipt", () => {
         }),
       );
 
-      const [captureId] = await ingest(service, [notification("Quiet Corner")]);
+      const [captureId] = await ingest(service, [plainPage("Quiet Corner")]);
 
       expect(service.get("user-a", captureId!)).toMatchObject({
         status: "reviewing",
@@ -368,7 +368,7 @@ describe("enriching captures on receipt", () => {
         database.db,
         runtime({ classifyBatch: classify, enabled: false }),
       );
-      const [captureId] = await ingest(service, [notification("Quiet Corner")]);
+      const [captureId] = await ingest(service, [plainPage("Quiet Corner")]);
       expect(classify).not.toHaveBeenCalled();
       expect(service.get("user-a", captureId!).categoryId).toBe("other-a");
     });
@@ -382,9 +382,9 @@ describe("enriching captures on receipt", () => {
         return runtime({ classifyBatch: suggestAll(`treats-${userId.slice(-1)}`), enabled: userId === "user-c" });
       });
 
-      const [mine] = await ingest(service, [notification("Quiet Corner")]);
-      const [theirs] = await ingest(service, [notification("Quiet Corner")], "user-c");
-      await ingest(service, [notification("Hilltop Cafe")]);
+      const [mine] = await ingest(service, [plainPage("Quiet Corner")]);
+      const [theirs] = await ingest(service, [plainPage("Quiet Corner")], "user-c");
+      await ingest(service, [plainPage("Hilltop Cafe")]);
 
       expect(resolved).toEqual(["user-a", "user-c"]);
       expect(service.get("user-a", mine!).categoryId).toBe("other-a");
@@ -401,7 +401,7 @@ describe("enriching captures on receipt", () => {
       const service = createNotificationCaptureService(database.db, runtime({
         classifyBatch: classify, extractOrderDetails: () => order.promise,
       }));
-      const processing = ingest(service, [shoppingPage(lines), notification("Quiet Corner")]);
+      const processing = ingest(service, [shoppingPage(lines), plainPage("Quiet Corner")]);
       const started = classify.mock.calls.length;
       order.resolve(details());
       const [, other] = await processing;
@@ -568,7 +568,7 @@ describe("enriching captures on receipt", () => {
 
         const result = await service.ingest(
           "user-a",
-          { events: [shoppingPage(lines), notification("Quiet Corner")] },
+          { events: [shoppingPage(lines), plainPage("Quiet Corner")] },
           "en",
         );
 
@@ -595,7 +595,7 @@ describe("enriching captures on receipt", () => {
         });
         const result = await service.ingest(
           "user-a",
-          { events: [shoppingPage(lines), notification("Quiet Corner")] },
+          { events: [shoppingPage(lines), plainPage("Quiet Corner")] },
           "en",
         );
         expect(result.items[0]).toMatchObject({ status: "accepted" });

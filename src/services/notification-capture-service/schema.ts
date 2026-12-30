@@ -73,9 +73,6 @@ export const notificationCaptureListQuerySchema = z.object({
 
 export const notificationCaptureSettingsInputSchema = z
   .object({
-    autoPostAlipay: z.boolean().optional(),
-    autoPostWechat: z.boolean().optional(),
-    autoPostCmb: z.boolean().optional(),
     autoPostPaymentPages: z.boolean().optional(),
     autoPostMaxAmountMinor: z.number().int().min(0).max(100_000_000).optional(),
     autoPostTrustedMaxAmountMinor: z
@@ -88,9 +85,6 @@ export const notificationCaptureSettingsInputSchema = z
   .strict()
   .refine(
     (input) =>
-      input.autoPostAlipay !== undefined ||
-      input.autoPostWechat !== undefined ||
-      input.autoPostCmb !== undefined ||
       input.autoPostPaymentPages !== undefined ||
       input.autoPostMaxAmountMinor !== undefined ||
       input.autoPostTrustedMaxAmountMinor !== undefined,
@@ -99,15 +93,6 @@ export const notificationCaptureSettingsInputSchema = z
 
 export type NotificationCaptureEvent = z.infer<
   typeof notificationCaptureEventSchema
->;
-export type NotificationCaptureEdit = z.infer<
-  typeof notificationCaptureEditSchema
->;
-export type NotificationCaptureConfirm = z.infer<
-  typeof notificationCaptureConfirmSchema
->;
-export type NotificationCaptureQuickConfirm = z.infer<
-  typeof notificationCaptureQuickConfirmSchema
 >;
 export type NotificationCaptureSettingsInput = z.infer<
   typeof notificationCaptureSettingsInputSchema

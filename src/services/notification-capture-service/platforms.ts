@@ -2,10 +2,7 @@ import type {
   CaptureOrderItem,
   notificationCapturePlatforms,
 } from "@/db/schema";
-import {
-  isPaymentPageOcrParser,
-  isPaymentPageParser,
-} from "@/lib/capture-source";
+import { isPaymentPageOcrParser } from "@/lib/capture-source";
 import { translator, type Locale } from "@/lib/i18n/locale";
 import type { NotificationCaptureEvent } from "@/services/notification-capture-service/schema";
 
@@ -21,16 +18,6 @@ export const packageForPlatform = {
   pupu: "com.pupumall.customer",
   xianyu: "com.taobao.idlefish",
 } as const satisfies Record<CapturePlatform, string>;
-
-// Only platforms that ever had a notification parser. The shopping apps are
-// read from payment pages alone, which autoPostPaymentPages authorizes.
-export const autoPostFieldForPlatform: Partial<
-  Record<CapturePlatform, "autoPostAlipay" | "autoPostWechat" | "autoPostCmb">
-> = {
-  alipay: "autoPostAlipay",
-  wechat: "autoPostWechat",
-  cmb: "autoPostCmb",
-};
 
 // Written into the candidate's description and payment method in the language
 // of the capture request. They are system defaults (field origin
@@ -75,13 +62,7 @@ export function captureDescription(
   if (event.parserId === "cmb_payment_page_v1") {
     return t("China Merchants Bank transfer", "招商银行转账");
   }
-  if (isPaymentPageParser(event.parserId)) {
-    return t(`${label} payment success page`, `${label}支付成功页`);
-  }
-  if (event.platform === "cmb") {
-    return t("CMB debit notification", "招商银行扣费通知");
-  }
-  return t(`${label} payment notification`, `${label}支付通知`);
+  return t(`${label} payment success page`, `${label}支付成功页`);
 }
 
 const ORDER_SUMMARY_NAME_LENGTH = 60;
@@ -97,23 +78,11 @@ export function orderSummary(items: CaptureOrderItem[], locale: Locale) {
   );
 }
 
+// Parsers accepted on upload. Stored captures may name a retired notification parser (ADR-0011).
 export const knownParserIdentities = {
-  alipay: new Set([
-    "alipay_payment_page_v1:1",
-    "alipay_payment_page_ocr_v1:1",
-    "alipay-payment-success:1",
-    "alipay_success_v1:1",
-    "alipay_expense_reminder_v1:1",
-    "alipay_success_v2:2",
-    "alipay_expense_reminder_v2:2",
-  ]),
-  wechat: new Set([
-    "wechat-payment-success:1",
-    "wechat_success_v1:1",
-    "wechat_payment_page_v1:1",
-    "wechat_payment_page_ocr_v1:1",
-  ]),
-  cmb: new Set(["cmb_debit_v1:1", "cmb_payment_page_v1:1"]),
+  alipay: new Set(["alipay_payment_page_v1:1", "alipay_payment_page_ocr_v1:1"]),
+  wechat: new Set(["wechat_payment_page_v1:1", "wechat_payment_page_ocr_v1:1"]),
+  cmb: new Set(["cmb_payment_page_v1:1"]),
   // Node text of the embedded cashier, or its amount confirmed by OCR of the result page.
   taobao: new Set(["taobao_payment_page_v1:1", "taobao_payment_page_ocr_v1:1"]),
   pinduoduo: new Set(["pinduoduo_payment_page_v1:1"]),

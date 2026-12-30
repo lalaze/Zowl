@@ -366,20 +366,8 @@ describe("order details on shopping-app payment candidates", () => {
     expect(extract).not.toHaveBeenCalled();
   });
 
-  it("only reads order pages for payment-page candidates of an enabled model", async () => {
+  it("does not read order pages when the model is disabled", async () => {
     const extract = vi.fn(async () => pens);
-    const service = createNotificationCaptureService(
-      database.db,
-      runtime({ extractOrderDetails: extract }),
-    );
-    await ingestOne(service, {
-      ...shoppingEvent(),
-      platform: "alipay",
-      sourcePackage: "com.eg.android.AlipayGphone",
-      parserId: "alipay-payment-success",
-    });
-    expect(extract).not.toHaveBeenCalled();
-
     const disabled = runtime({ extractOrderDetails: extract });
     const off = createNotificationCaptureService(database.db, {
       ...disabled,
@@ -421,12 +409,12 @@ describe("order details on shopping-app payment candidates", () => {
       database.db,
       runtime({ extractOrderDetails: async () => pens }),
     );
-    service.updateSettings("user-a", { autoPostAlipay: true, autoPostPaymentPages: true });
+    service.updateSettings("user-a", { autoPostPaymentPages: true });
     const statement = await ingestOne(service, {
       ...shoppingEvent({ idempotencyKey: "c".repeat(64), orderContext: undefined }),
       platform: "alipay",
       sourcePackage: "com.eg.android.AlipayGphone",
-      parserId: "alipay-payment-success",
+      parserId: "alipay_payment_page_v1",
       postedAt: "2026-11-20T02:30:00.000Z",
       facts: { amountMinor: 3_760, merchantName: "晨光文具旗舰店" },
     });

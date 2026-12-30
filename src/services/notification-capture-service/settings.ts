@@ -8,18 +8,12 @@ import {
 } from "@/services/notification-capture-service/schema";
 
 export type NotificationCaptureSettings = {
-  autoPostAlipay: boolean;
-  autoPostWechat: boolean;
-  autoPostCmb: boolean;
   autoPostPaymentPages: boolean;
   autoPostMaxAmountMinor: number;
   autoPostTrustedMaxAmountMinor: number;
 };
 
 const defaultCaptureSettings: NotificationCaptureSettings = {
-  autoPostAlipay: false,
-  autoPostWechat: false,
-  autoPostCmb: false,
   autoPostPaymentPages: false,
   autoPostMaxAmountMinor: 50_000,
   autoPostTrustedMaxAmountMinor: 500_000,
@@ -34,9 +28,6 @@ export function createNotificationCaptureSettings(database: Database) {
       .get();
     if (!row) return { ...defaultCaptureSettings };
     return {
-      autoPostAlipay: row.autoPostAlipay,
-      autoPostWechat: row.autoPostWechat,
-      autoPostCmb: row.autoPostCmb,
       autoPostPaymentPages: row.autoPostPaymentPages,
       autoPostMaxAmountMinor: row.autoPostMaxAmountMinor,
       autoPostTrustedMaxAmountMinor: row.autoPostTrustedMaxAmountMinor,

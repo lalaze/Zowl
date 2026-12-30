@@ -115,9 +115,6 @@ export const transactionListQuerySchema = z
   });
 
 export type TransactionInput = z.infer<typeof transactionInputSchema>;
-export type TransactionUpdateInput = z.infer<
-  typeof transactionUpdateSchema
->;
 export type TransactionAmendmentInput = z.infer<
   typeof transactionAmendmentInputSchema
 >;

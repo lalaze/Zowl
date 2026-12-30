@@ -199,7 +199,7 @@ describe("Alipay bill enrichment", () => {
           platform: "alipay",
           sourcePackage: "com.eg.android.AlipayGphone",
           postedAt,
-          parserId: "alipay-payment-success",
+          parserId: "alipay_payment_page_v1",
           parserVersion: 1,
           evidenceDigest: digest(`evidence-${key}`),
           confidenceBasisPoints: 9_000,
@@ -210,8 +210,8 @@ describe("Alipay bill enrichment", () => {
     return (result.items[0] as { captureId: string }).captureId;
   }
 
-  async function postedCaptureTransaction(key: string) {
-    const captureId = await ingestCapture(key);
+  function postedCaptureTransaction(captureId: string) {
+    insertCapture(captureId);
     const posted = captureService.confirm(userId, captureId, { decision: "post" });
     if (posted.status !== "completed" || !posted.outcome?.transactionId) {
       throw new Error("expected the capture to post");
@@ -397,7 +397,7 @@ describe("Alipay bill enrichment", () => {
     });
 
     it("never proposes a target whose statement row is already linked as evidence", async () => {
-      const { transactionId } = await postedCaptureTransaction("evidence-linked");
+      const { transactionId } = postedCaptureTransaction("evidence-linked");
       const first = await stage([cafeRow("ALI-LINKED")]);
       service.confirm(userId, first.batchId);
       expect(evidenceRows()).toEqual([
@@ -424,7 +424,7 @@ describe("Alipay bill enrichment", () => {
 
     it("follows a posted capture to its active transaction and its current revision", async () => {
       const { captureId, transactionId, transaction } =
-        await postedCaptureTransaction("posted-target");
+        postedCaptureTransaction("posted-target");
 
       const { items } = await stage([cafeRow("ALI-POSTED")]);
 
@@ -459,7 +459,7 @@ describe("Alipay bill enrichment", () => {
     });
 
     it("ignores posted targets that were voided or amended away from the statement type, amount or currency", async () => {
-      const voided = await postedCaptureTransaction("voided-target");
+      const voided = postedCaptureTransaction("voided-target");
       expect(
         createLedgerTransactionService(database.db).voidTransaction(userId, {
           operationId: "void-target",
@@ -474,20 +474,20 @@ describe("Alipay bill enrichment", () => {
       const voidedStage = await stage([cafeRow("ALI-VOIDED")]);
       expect(voidedStage.items[0]!.enrichmentData).toBeNull();
 
-      const amended = await postedCaptureTransaction("amended-target");
+      const amended = postedCaptureTransaction("amended-target");
       amend(amended.transactionId, { amountMinor: 3_590 });
       const amendedStage = await stage([cafeRow("ALI-AMENDED")]);
       expect(amendedStage.items[0]!.enrichmentData).toBeNull();
 
-      const otherCurrency = await postedCaptureTransaction("currency-target");
+      const otherCurrency = postedCaptureTransaction("currency-target");
       amend(otherCurrency.transactionId, { currency: "USD" });
       expect((await stage([cafeRow("ALI-USD")])).items[0]!.enrichmentData).toBeNull();
 
-      const income = await postedCaptureTransaction("income-target");
+      const income = postedCaptureTransaction("income-target");
       amend(income.transactionId, { type: "income", categoryId: null });
       expect((await stage([cafeRow("ALI-INCOME")])).items[0]!.enrichmentData).toBeNull();
 
-      const kept = await postedCaptureTransaction("kept-target");
+      const kept = postedCaptureTransaction("kept-target");
       expect((await stage([cafeRow("ALI-KEPT")])).items[0]!.enrichmentData).toMatchObject({
         targetId: kept.transactionId,
       });
@@ -623,7 +623,7 @@ describe("Alipay bill enrichment", () => {
     });
 
     it("protects fields a user amended on the posted transaction", async () => {
-      const { transactionId } = await postedCaptureTransaction("amended-merchant");
+      const { transactionId } = postedCaptureTransaction("amended-merchant");
       amend(transactionId, { merchantName: "My corrected merchant" });
 
       const { items } = await stage([cafeRow("ALI-AMENDED-MERCHANT")]);
@@ -794,7 +794,7 @@ describe("Alipay bill enrichment", () => {
     });
 
     it("binds importing an ambiguous row anyway to the duplicate it may repeat", async () => {
-      const posted = await postedCaptureTransaction("posted-near");
+      const posted = postedCaptureTransaction("posted-near");
       insertCapture("capture-near", { postedAt: "2026-07-15T04:33:00.000Z" });
       const { batchId, items } = await stage([
         cafeRow("ALI-AMBIGUOUS-POSTED"),
@@ -852,7 +852,7 @@ describe("Alipay bill enrichment", () => {
     });
 
     it("lets rows that claim the same target carry their own duplicate assessment", async () => {
-      const posted = await postedCaptureTransaction("posted-shared");
+      const posted = postedCaptureTransaction("posted-shared");
 
       const { items } = await stage([
         cafeRow("ALI-SHARED-POSTED-1"),
@@ -1345,7 +1345,7 @@ describe("Alipay bill enrichment", () => {
     });
 
     it("enriches a capture even when a separate fixed expense has the same amount", async () => {
-      const { transactionId } = await postedCaptureTransaction("near-bill");
+      const { transactionId } = postedCaptureTransaction("near-bill");
       const fixed = createRecurringExpenseService(database.db);
       const now = new Date("2026-07-16T05:00Z");
       const zone = "Asia/Shanghai";
@@ -1361,7 +1361,7 @@ describe("Alipay bill enrichment", () => {
     });
 
     it("amends a posted transaction with the chosen values and keeps its provenance", async () => {
-      const { captureId, transactionId } = await postedCaptureTransaction("amend-target");
+      const { captureId, transactionId } = postedCaptureTransaction("amend-target");
       amend(transactionId, { merchantName: "My merchant" });
       const { batchId, items } = await stage([cafeRow("ALI-AMEND")]);
       service.setEnrichmentResolution(userId, batchId, items[0]!.id, {
@@ -1412,7 +1412,7 @@ describe("Alipay bill enrichment", () => {
 
     it("refuses to enrich a transaction that changed after review", async () => {
       const { transactionId, transaction } =
-        await postedCaptureTransaction("changed-target");
+        postedCaptureTransaction("changed-target");
       const { batchId } = await stage([cafeRow("ALI-CHANGED")]);
 
       for (const change of [
@@ -1444,7 +1444,7 @@ describe("Alipay bill enrichment", () => {
     });
 
     it("refuses to enrich a transaction whose new values would make it a possible duplicate", async () => {
-      const { transactionId } = await postedCaptureTransaction("dup-target");
+      const { transactionId } = postedCaptureTransaction("dup-target");
       const { batchId } = await stage([cafeRow("ALI-AMEND-DUP")]);
       const fingerprintInput = {
         source: "manual" as const,

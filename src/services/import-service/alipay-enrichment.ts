@@ -17,6 +17,7 @@ import {
   ledgerFactsSchema,
   type LedgerFacts,
 } from "@/services/ledger-transaction/schema";
+import { resolvedFieldOrigins } from "@/services/notification-capture-service/projection";
 
 const protectedOrigins = new Set([
   "quick_input",
@@ -36,18 +37,6 @@ type Candidate = {
 
 function isSameInstantWithinFiveMinutes(left: string, right: string) {
   return Math.abs(new Date(left).getTime() - new Date(right).getTime()) <= 300_000;
-}
-
-function captureOrigins(
-  row: typeof notificationCaptures.$inferSelect,
-) {
-  const stored = row.fieldOrigins ?? {};
-  return {
-    merchantName: stored.merchantName ?? "legacy_unknown",
-    description: stored.description ?? "legacy_unknown",
-    paymentMethod: stored.paymentMethod ?? "legacy_unknown",
-    categoryId: stored.categoryId ?? "legacy_unknown",
-  };
 }
 
 function values(facts: LedgerFacts): BillEnrichmentValues {
@@ -147,7 +136,7 @@ export function createAlipayBillEnrichmentMatcher(database: Database) {
             captureId: capture.id,
             targetVersion: String(capture.confirmationVersion),
             facts,
-            origins: captureOrigins(capture),
+            origins: resolvedFieldOrigins(capture),
           },
         ];
       }
@@ -175,18 +164,9 @@ export function createAlipayBillEnrichmentMatcher(database: Database) {
       ) {
         return [];
       }
-      const facts = ledgerFactsSchema.parse({
-        type: transaction.type,
-        amountMinor: transaction.amountMinor,
-        currency: transaction.currency,
-        merchantName: transaction.merchantName,
-        description: transaction.description,
-        categoryId: transaction.categoryId,
-        transactionTime: transaction.transactionTime,
-        paymentMethod: transaction.paymentMethod,
-      });
+      const facts = ledgerFactsSchema.parse(transaction);
       const originalFacts = parsedCapture.data;
-      const origins = captureOrigins(capture);
+      const origins = resolvedFieldOrigins(capture);
       for (const field of Object.keys(origins) as BillEnrichmentField[]) {
         if (facts[field] !== originalFacts[field]) {
           origins[field] = "legacy_unknown";

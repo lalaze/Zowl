@@ -13,7 +13,7 @@ test("review inbox checks batch versions, posts once and exposes completed activ
       idempotencyKey: randomBytes(32).toString("hex"),
       evidenceDigest: randomBytes(32).toString("hex"),
       platform: "alipay", sourcePackage: "com.eg.android.AlipayGphone",
-      parserId: "alipay-payment-success", parserVersion: 1,
+      parserId: "alipay_payment_page_v1", parserVersion: 1,
       postedAt: "2026-09-23T12:00:00.000Z", confidenceBasisPoints: 9500,
       facts: { amountMinor: 2311 + number, merchantName: `Inbox verification ${number}` },
     })) },

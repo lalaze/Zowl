@@ -1,12 +1,12 @@
 import { z } from "zod";
 
 import { db, type Database } from "@/db/client";
-import { decimalToMinor } from "@/lib/money";
 import {
   createLedgerTransactionService,
   LedgerTransactionError,
 } from "@/services/ledger-transaction";
 import { possibleDuplicateOverrideSchema } from "@/services/ledger-transaction/schema";
+import { transactionInputFacts } from "@/services/ledger-transaction/validation";
 import { createTransactionService } from "@/services/transaction-service";
 import { transactionInputSchema } from "@/services/transaction-service/schema";
 
@@ -26,17 +26,6 @@ export function createManualPostingAdapter(database: Database = db) {
 
   function confirm(userId: string, input: ManualPostingInput) {
     const parsed = manualPostingInputSchema.parse(input);
-    let amountMinor: number;
-    try {
-      amountMinor = decimalToMinor(parsed.amount, parsed.currency);
-    } catch (error) {
-      throw new LedgerTransactionError(
-        "INVALID_AMOUNT",
-        error instanceof Error ? error.message : "Invalid amount format",
-        422,
-      );
-    }
-
     const result = ledger.confirmPosting(userId, {
       identity: parsed.confirmation,
       items: [
@@ -44,16 +33,7 @@ export function createManualPostingAdapter(database: Database = db) {
           sourceItemRef: `manual:${parsed.confirmation.id}`,
           decision: "post",
           candidate: {
-            facts: {
-              type: parsed.type,
-              amountMinor,
-              currency: parsed.currency,
-              merchantName: parsed.merchantName,
-              description: parsed.description,
-              categoryId: parsed.categoryId,
-              transactionTime: parsed.transactionTime,
-              paymentMethod: parsed.paymentMethod,
-            },
+            facts: transactionInputFacts(parsed),
             provenance: { kind: "manual" },
           },
           duplicateOverride: parsed.duplicateOverride,

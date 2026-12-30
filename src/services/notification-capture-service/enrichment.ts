@@ -1,5 +1,3 @@
-import { and, eq } from "drizzle-orm";
-
 import type { Database } from "@/db/client";
 import { notificationCaptures } from "@/db/schema";
 import type { Locale } from "@/lib/i18n/locale";
@@ -15,6 +13,7 @@ import {
   duplicateColumns,
   getCaptureRow,
   resolvedFieldOrigins,
+  reviewingCapture,
   type DeduplicateCapture,
   type StagedCapture,
 } from "@/services/notification-capture-service/projection";
@@ -118,14 +117,7 @@ export function createNotificationCaptureEnrichment(
           ...(duplicate ? duplicateColumns(duplicate) : {}),
           updatedAt: new Date().toISOString(),
         })
-        .where(
-          and(
-            eq(notificationCaptures.id, item.captureId),
-            eq(notificationCaptures.userId, userId),
-            eq(notificationCaptures.status, "reviewing"),
-            eq(notificationCaptures.confirmationVersion, row.confirmationVersion),
-          ),
-        )
+        .where(reviewingCapture(userId, item.captureId, row.confirmationVersion))
         .run();
       if (update.changes) item.confirmationVersion = row.confirmationVersion + 1;
     }));
@@ -186,14 +178,7 @@ export function createNotificationCaptureEnrichment(
           },
           updatedAt: new Date().toISOString(),
         })
-        .where(
-          and(
-            eq(notificationCaptures.id, item.captureId),
-            eq(notificationCaptures.userId, userId),
-            eq(notificationCaptures.status, "reviewing"),
-            eq(notificationCaptures.confirmationVersion, row.confirmationVersion),
-          ),
-        )
+        .where(reviewingCapture(userId, item.captureId, row.confirmationVersion))
         .run();
       if (update.changes) item.confirmationVersion = row.confirmationVersion + 1;
     }

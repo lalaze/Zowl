@@ -10,6 +10,7 @@ import {
   transactionVoidCommandSchema,
   type TransactionVoidCommand,
 } from "@/services/ledger-transaction/schema";
+import { stagedCandidateFacts } from "@/services/ledger-transaction/staged-outcome";
 import type { TransactionVoidOutcome } from "@/services/ledger-transaction/types";
 
 export function createVoidCommand(database: Database) {
@@ -146,16 +147,7 @@ export function createVoidCommand(database: Database) {
             userId,
             revisionNumber,
             kind: "voiding",
-            factsSnapshot: {
-              type: current.type,
-              amountMinor: current.amountMinor,
-              currency: current.currency,
-              merchantName: current.merchantName,
-              description: current.description,
-              categoryId: current.categoryId,
-              transactionTime: current.transactionTime,
-              paymentMethod: current.paymentMethod,
-            },
+            factsSnapshot: stagedCandidateFacts(current),
             provenanceSnapshot: provenance,
             actorUserId: userId,
             confirmationRowId: null,

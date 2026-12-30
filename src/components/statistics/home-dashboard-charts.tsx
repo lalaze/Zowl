@@ -125,33 +125,6 @@ export function HomeMonthlyCashflowTrendChart({
   );
 }
 
-export function HomeMonthlyCashflowTrend({
-  currency,
-  data,
-}: {
-  currency: string;
-  data: MonthlyDatum[];
-}) {
-  const t = useT();
-  if (!data.length) {
-    return (
-      <div className="grid h-full place-items-center text-sm font-semibold text-muted">
-        {t("No trend data yet", "暂无趋势数据")}
-      </div>
-    );
-  }
-
-  return (
-    <div
-      aria-label={t("Income and spending over the last six months", "近六个月收入与支出趋势")}
-      className="h-full min-h-0 w-full"
-      role="img"
-    >
-      <HomeMonthlyCashflowTrendChart currency={currency} data={data} />
-    </div>
-  );
-}
-
 /** Only the pie itself; the total and legend around it are rendered by `DesktopHomeExpenseDonut`. */
 export function HomeExpenseDonutPie({
   currency,
