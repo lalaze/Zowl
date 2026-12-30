@@ -18,6 +18,7 @@ import {
 import { createDeduplicationService } from "@/services/deduplication-service";
 import { duplicateAssessmentDigest } from "@/services/ledger-transaction/review-decision";
 import { createTransactionService } from "@/services/transaction-service";
+import { latte } from "@/services/ledger-transaction/test-support";
 import { createTestDatabase, insertCategory, insertUser, type TestDatabase } from "@/test/database";
 
 describe("Ledger Transaction", () => {
@@ -33,16 +34,7 @@ describe("Ledger Transaction", () => {
         sourceItemRef,
         decision: "post" as const,
         candidate: {
-          facts: {
-            type: "expense" as const,
-            amountMinor: 3580,
-            currency: "CNY",
-            merchantName: "Mountain Cafe",
-            description: "Latte",
-            categoryId: "food-a",
-            transactionTime: "2026-07-16T04:30:00.000Z",
-            paymentMethod: "Alipay balance",
-          },
+          facts: { ...latte },
           provenance: { kind: "manual" as const },
         },
       },

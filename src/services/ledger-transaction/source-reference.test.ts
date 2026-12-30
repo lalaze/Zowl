@@ -12,12 +12,11 @@ import {
   transactionRevisions,
   transactions,
 } from "@/db/schema";
-import { localizeServerMessage } from "@/lib/i18n/server-messages";
 import {
   createLedgerTransactionService,
-  LedgerTransactionError,
   type PostingConfirmationCommand,
 } from "@/services/ledger-transaction";
+import { latte as facts, ledgerRejection } from "@/services/ledger-transaction/test-support";
 import { createTestDatabase, insertCategory, insertUser, type TestDatabase } from "@/test/database";
 
 type Item = PostingConfirmationCommand["items"][number];
@@ -25,17 +24,6 @@ type Facts = Item["candidate"]["facts"];
 type Provenance = Item["candidate"]["provenance"];
 
 const seededAt = "2026-07-16T00:00:00.000Z";
-
-const facts: Facts = {
-  type: "expense",
-  amountMinor: 3580,
-  currency: "CNY",
-  merchantName: "Mountain Cafe",
-  description: "Latte",
-  categoryId: "food-a",
-  transactionTime: "2026-07-16T04:30:00.000Z",
-  paymentMethod: "Alipay balance",
-};
 
 type ItemChange = {
   sourceItemRef?: string;
@@ -71,19 +59,8 @@ describe("Posting Confirmation source references", () => {
     });
   }
 
-  function rejectionOf(userId: string, item: Item) {
-    try {
-      confirm(userId, item);
-    } catch (error) {
-      if (!(error instanceof LedgerTransactionError)) throw error;
-      return {
-        code: error.code,
-        status: error.status,
-        message: localizeServerMessage(error.message, "zh"),
-      };
-    }
-    throw new Error("expected the confirmation to be rejected");
-  }
+  const rejectionOf = (userId: string, item: Item) =>
+    ledgerRejection(() => confirm(userId, item));
 
   function postedRows(result: ReturnType<typeof confirm>) {
     if (result.status !== "completed") {

@@ -13,6 +13,11 @@ import {
   LedgerTransactionError,
   type PostingConfirmationCommand,
 } from "@/services/ledger-transaction";
+import {
+  latte,
+  ledgerRejection,
+  transactionRow,
+} from "@/services/ledger-transaction/test-support";
 import { createTestDatabase, insertCategory, insertUser, type TestDatabase } from "@/test/database";
 
 type Item = PostingConfirmationCommand["items"][number];
@@ -28,17 +33,7 @@ function manualItem(
     sourceItemRef,
     decision,
     candidate: {
-      facts: {
-        type: "expense",
-        amountMinor: 3580,
-        currency: "CNY",
-        merchantName: "Mountain Cafe",
-        description: "Latte",
-        categoryId: "food-a",
-        transactionTime: "2026-07-16T04:30:00.000Z",
-        paymentMethod: "Alipay balance",
-        ...facts,
-      },
+      facts: { ...latte, ...facts },
       provenance: { kind: "manual" },
     },
   };
@@ -90,14 +85,6 @@ describe("Ledger posting confirmation", () => {
       .all();
   }
 
-  function transactionRow(id: string) {
-    return database.db
-      .select()
-      .from(transactions)
-      .where(eq(transactions.id, id))
-      .get();
-  }
-
   function revisionRow(id: string) {
     return database.db
       .select()
@@ -112,20 +99,6 @@ describe("Ledger posting confirmation", () => {
       revisions: database.db.select().from(transactionRevisions).all().length,
       confirmations: database.db.select().from(postingConfirmations).all().length,
     };
-  }
-
-  function rejectionOf(run: () => unknown) {
-    try {
-      run();
-    } catch (error) {
-      if (!(error instanceof LedgerTransactionError)) throw error;
-      return {
-        code: error.code,
-        status: error.status,
-        message: localizeServerMessage(error.message, "zh"),
-      };
-    }
-    throw new Error("expected the confirmation to be rejected");
   }
 
   beforeEach(() => {
@@ -264,7 +237,7 @@ describe("Ledger posting confirmation", () => {
         outcome: "duplicate",
         resultTransactionId: null,
         resultRevisionId: null,
-        fingerprint: transactionRow(earlierId)!.fingerprint,
+        fingerprint: transactionRow(database.db, earlierId)!.fingerprint,
       }),
       expect.objectContaining({
         ...shared,
@@ -277,7 +250,7 @@ describe("Ledger posting confirmation", () => {
         outcome: "posted",
         resultTransactionId: posted.transactionId,
         resultRevisionId: posted.revisionId,
-        fingerprint: transactionRow(posted.transactionId!)!.fingerprint,
+        fingerprint: transactionRow(database.db, posted.transactionId!)!.fingerprint,
       }),
       expect.objectContaining({
         ...shared,
@@ -327,7 +300,7 @@ describe("Ledger posting confirmation", () => {
     const result = confirmCompleted("user-a", input);
     const { transactionId, revisionId } = result.items[0]!;
     const confirmation = confirmationRow("first-post")!;
-    const transaction = transactionRow(transactionId!)!;
+    const transaction = transactionRow(database.db, transactionId!)!;
 
     expect(transaction).toEqual({
       id: transactionId,
@@ -420,7 +393,7 @@ describe("Ledger posting confirmation", () => {
     );
     const { transactionId, revisionId } = result.items[0]!;
 
-    expect(transactionRow(transactionId!)).toMatchObject({
+    expect(transactionRow(database.db, transactionId!)).toMatchObject({
       duplicateStatus: "possible_duplicate",
     });
     expect(revisionRow(revisionId!)).toMatchObject({
@@ -496,7 +469,7 @@ describe("Ledger posting confirmation", () => {
       const retry = original();
       change(retry);
 
-      expect(rejectionOf(() => ledger.confirmPosting("user-a", retry))).toEqual({
+      expect(ledgerRejection(() => ledger.confirmPosting("user-a", retry))).toEqual({
         code: "IDEMPOTENCY_CONFLICT",
         status: 409,
         message: "该确认操作的标识已用于其他候选或决定",
@@ -557,7 +530,7 @@ describe("Ledger posting confirmation", () => {
 
       expect(result.items.map((item) => item.outcome)).toEqual(["posted", "posted"]);
       expect(result.items[0]!.transactionId).not.toBe(forA.items[0]!.transactionId);
-      expect(transactionRow(result.items[0]!.transactionId!)).toMatchObject({
+      expect(transactionRow(database.db, result.items[0]!.transactionId!)).toMatchObject({
         userId: "user-b",
       });
     });
@@ -576,7 +549,7 @@ describe("Ledger posting confirmation", () => {
         command("category", [manualItem("item", facts)]),
       );
 
-      expect(transactionRow(result.items[0]!.transactionId!)).toMatchObject(
+      expect(transactionRow(database.db, result.items[0]!.transactionId!)).toMatchObject(
         facts,
       );
     });

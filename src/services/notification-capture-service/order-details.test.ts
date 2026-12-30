@@ -8,14 +8,13 @@ import {
 } from "@/db/schema";
 import { normalizeMerchantName } from "@/lib/merchant";
 import type {
-  AiCategorizationRuntime,
   AiCategoryBatchInput,
-  AiCategoryResult,
   OrderDetailsInput,
   OrderDetailsResult,
 } from "@/services/ai-categorization-service";
 import { createNotificationCaptureService } from "@/services/notification-capture-service";
 import { createTransactionService } from "@/services/transaction-service";
+import { stubRuntime } from "@/services/notification-capture-service/test-support";
 import { createTestDatabase, insertCategory, insertUser, type TestDatabase } from "@/test/database";
 
 type Ingested = { status: string; captureId?: string; reviewStatus?: string; resultCode?: string | null };
@@ -64,37 +63,6 @@ describe("order details on shopping-app payment candidates", () => {
     };
   }
 
-  function runtime(provider: {
-    extractOrderDetails?: (input: OrderDetailsInput) => Promise<OrderDetailsResult>;
-    classifyBatch?: (input: AiCategoryBatchInput) => Promise<AiCategoryResult[]>;
-  }): AiCategorizationRuntime {
-    return {
-      provider: {
-        name: "openai-compatible",
-        model: "stub-model",
-        enabled: true,
-        sendsDataToThirdParty: false,
-        classifyBatch: provider.classifyBatch ?? (async () => []),
-        ...(provider.extractOrderDetails
-          ? { extractOrderDetails: provider.extractOrderDetails }
-          : {}),
-      },
-      autoThreshold: 0.85,
-      batchSize: 20,
-      configurationFingerprint: "stub-fingerprint",
-      metadata: {
-        mode: "local",
-        providerLabel: "stub",
-        configured: true,
-        enabled: true,
-        sendsDataToThirdParty: false,
-        model: "stub-model",
-        disclosure: "",
-        retentionPolicy: "",
-      },
-    };
-  }
-
   async function ingestOne(
     service: ReturnType<typeof createNotificationCaptureService>,
     event: unknown,
@@ -121,7 +89,7 @@ describe("order details on shopping-app payment candidates", () => {
     const classify = vi.fn(async () => []);
     const service = createNotificationCaptureService(
       database.db,
-      runtime({ extractOrderDetails: extract, classifyBatch: classify }),
+      stubRuntime({ extractOrderDetails: extract, classifyBatch: classify }),
     );
     service.updateSettings("user-a", { autoPostPaymentPages: true });
 
@@ -164,7 +132,7 @@ describe("order details on shopping-app payment candidates", () => {
 
   it("requires a fresh review after the model fills in a visible candidate", async () => {
     const { promise, resolve } = Promise.withResolvers<OrderDetailsResult>();
-    const service = createNotificationCaptureService(database.db, runtime({ extractOrderDetails: () => promise }));
+    const service = createNotificationCaptureService(database.db, stubRuntime({ extractOrderDetails: () => promise }));
     const upload = ingestOne(service, shoppingEvent());
     const seen = service.list("user-a", {}).items[0]!;
     resolve(pens);
@@ -182,7 +150,7 @@ describe("order details on shopping-app payment candidates", () => {
   it("stores none of the uploaded page text", async () => {
     const service = createNotificationCaptureService(
       database.db,
-      runtime({ extractOrderDetails: async () => pens }),
+      stubRuntime({ extractOrderDetails: async () => pens }),
     );
     const item = await ingestOne(service, shoppingEvent());
     const stored = JSON.stringify(
@@ -197,7 +165,7 @@ describe("order details on shopping-app payment candidates", () => {
   it("summarises several goods and leaves other transactions without details", async () => {
     const service = createNotificationCaptureService(
       database.db,
-      runtime({
+      stubRuntime({
         extractOrderDetails: async () => ({
           ...pens,
           items: [
@@ -238,7 +206,7 @@ describe("order details on shopping-app payment candidates", () => {
   it("keeps only what the page text supports", async () => {
     const service = createNotificationCaptureService(
       database.db,
-      runtime({
+      stubRuntime({
         extractOrderDetails: async () => ({
           shopName: "华为官方旗舰店",
           items: [
@@ -266,7 +234,7 @@ describe("order details on shopping-app payment candidates", () => {
     const classify = vi.fn(async () => []);
     const failing = createNotificationCaptureService(
       database.db,
-      runtime({
+      stubRuntime({
         extractOrderDetails: async () => {
           throw new Error("down");
         },
@@ -286,7 +254,7 @@ describe("order details on shopping-app payment candidates", () => {
 
     const empty = createNotificationCaptureService(
       database.db,
-      runtime({
+      stubRuntime({
         extractOrderDetails: async () => ({
           ...pens,
           items: [{ name: "完全不存在的东西", spec: null, quantity: null, price: null }],
@@ -307,7 +275,7 @@ describe("order details on shopping-app payment candidates", () => {
     const extract = vi.fn(async () => pens);
     const service = createNotificationCaptureService(
       database.db,
-      runtime({ extractOrderDetails: extract }),
+      stubRuntime({ extractOrderDetails: extract }),
     );
     const malformed = [
       { pages: [] },
@@ -333,7 +301,7 @@ describe("order details on shopping-app payment candidates", () => {
 
   it("does not read order pages when the model is disabled", async () => {
     const extract = vi.fn(async () => pens);
-    const disabled = runtime({ extractOrderDetails: extract });
+    const disabled = stubRuntime({ extractOrderDetails: extract });
     const off = createNotificationCaptureService(database.db, {
       ...disabled,
       provider: { ...disabled.provider, enabled: false },
@@ -358,7 +326,7 @@ describe("order details on shopping-app payment candidates", () => {
     );
     const service = createNotificationCaptureService(
       database.db,
-      runtime({ classifyBatch: classify }),
+      stubRuntime({ classifyBatch: classify }),
     );
     // English so that no local keyword matches the default description.
     const item = await ingestOne(service, shoppingEvent(), "en");
@@ -372,7 +340,7 @@ describe("order details on shopping-app payment candidates", () => {
   it("holds a payment for review when its shop makes it a possible duplicate", async () => {
     const service = createNotificationCaptureService(
       database.db,
-      runtime({ extractOrderDetails: async () => pens }),
+      stubRuntime({ extractOrderDetails: async () => pens }),
     );
     service.updateSettings("user-a", { autoPostPaymentPages: true });
     const statement = await ingestOne(service, {
@@ -411,7 +379,7 @@ describe("order details on shopping-app payment candidates", () => {
       .run();
     const service = createNotificationCaptureService(
       database.db,
-      runtime({ extractOrderDetails: async () => pens }),
+      stubRuntime({ extractOrderDetails: async () => pens }),
     );
     const item = await ingestOne(service, shoppingEvent());
     const capture = service.get("user-a", item.captureId!);
@@ -422,7 +390,7 @@ describe("order details on shopping-app payment candidates", () => {
   it("keeps the rule category when the model is unsure of one", async () => {
     const service = createNotificationCaptureService(
       database.db,
-      runtime({
+      stubRuntime({
         extractOrderDetails: async () => ({ ...pens, confidence: 0.4 }),
       }),
     );

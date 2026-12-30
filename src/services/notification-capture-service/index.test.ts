@@ -8,11 +8,7 @@ import { createRecurringExpenseService } from "@/services/recurring-expense-serv
 import { notificationCaptures, transactionRevisions, transactions } from "@/db/schema";
 import { createNotificationCaptureService } from "@/services/notification-capture-service";
 import { NotificationCaptureServiceError } from "@/services/notification-capture-service/error";
-import type {
-  AiCategorizationRuntime,
-  AiCategoryBatchInput,
-  AiCategoryResult,
-} from "@/services/ai-categorization-service";
+import { sourcePackages, stubRuntime } from "@/services/notification-capture-service/test-support";
 import { createTestDatabase, insertCategory, insertUser, type TestDatabase } from "@/test/database";
 
 type AcceptedIngestItem = Extract<
@@ -45,18 +41,7 @@ describe("notification capture service", () => {
     return {
       idempotencyKey: overrides.idempotencyKey ?? "a".repeat(64),
       platform,
-      sourcePackage:
-        overrides.sourcePackage ??
-        {
-          alipay: "com.eg.android.AlipayGphone",
-          wechat: "com.tencent.mm",
-          cmb: "cmb.pb",
-          taobao: "com.taobao.taobao",
-          pinduoduo: "com.xunmeng.pinduoduo",
-          jd: "com.jingdong.app.mall",
-          pupu: "com.pupumall.customer",
-          xianyu: "com.taobao.idlefish",
-        }[platform],
+      sourcePackage: overrides.sourcePackage ?? sourcePackages[platform],
       postedAt: overrides.postedAt ?? postedAt,
       parserId:
         overrides.parserId ?? `${platform}_payment_page_v1`,
@@ -934,36 +919,6 @@ describe("notification capture service", () => {
     expect(() => service.confirmMany('user-b', input)).toThrow();
   });
 
-
-  function aiRuntimeStub(
-    classifyBatch: (
-      input: AiCategoryBatchInput,
-    ) => Promise<AiCategoryResult[]>,
-  ): AiCategorizationRuntime {
-    return {
-      provider: {
-        name: "openai-compatible",
-        model: "stub-model",
-        enabled: true,
-        sendsDataToThirdParty: false,
-        classifyBatch,
-      },
-      autoThreshold: 0.85,
-      batchSize: 20,
-      configurationFingerprint: "stub-fingerprint",
-      metadata: {
-        mode: "local",
-        providerLabel: "stub",
-        configured: true,
-        enabled: true,
-        sendsDataToThirdParty: false,
-        model: "stub-model",
-        disclosure: "",
-        retentionPolicy: "",
-      },
-    };
-  }
-
   function seedStationeryCategory() {
     insertCategory(database.db, { id: "stationery-a", userId: "user-a", name: "文具", kind: "expense", isSystem: true, sortOrder: 9 });
   }
@@ -1037,15 +992,16 @@ describe("notification capture service", () => {
     seedStationeryCategory();
     const aiService = createNotificationCaptureService(
       database.db,
-      aiRuntimeStub(async (input) =>
-        input.items.map((item) => ({
-          itemRef: item.itemRef,
-          categoryId: "stationery-a",
-          confidence: 0.95,
-          ambiguous: false,
-          reason: "stub",
-        })),
-      ),
+      stubRuntime({
+        classifyBatch: async (input) =>
+          input.items.map((item) => ({
+            itemRef: item.itemRef,
+            categoryId: "stationery-a",
+            confidence: 0.95,
+            ambiguous: false,
+            reason: "stub",
+          })),
+      }),
     );
 
     const accepted = (await aiService.ingest("user-a", {
@@ -1062,15 +1018,17 @@ describe("notification capture service", () => {
     const locales: string[] = [];
     const aiService = createNotificationCaptureService(
       database.db,
-      aiRuntimeStub(async (input) => {
-        locales.push(input.locale);
-        return input.items.map((item) => ({
-          itemRef: item.itemRef,
-          categoryId: "stationery-a",
-          confidence: 0.95,
-          ambiguous: false,
-          reason: "文具店",
-        }));
+      stubRuntime({
+        classifyBatch: async (input) => {
+          locales.push(input.locale);
+          return input.items.map((item) => ({
+            itemRef: item.itemRef,
+            categoryId: "stationery-a",
+            confidence: 0.95,
+            ambiguous: false,
+            reason: "文具店",
+          }));
+        },
       }),
     );
 
@@ -1084,15 +1042,16 @@ describe("notification capture service", () => {
     seedStationeryCategory();
     const aiService = createNotificationCaptureService(
       database.db,
-      aiRuntimeStub(async (input) =>
-        input.items.map((item) => ({
-          itemRef: item.itemRef,
-          categoryId: "stationery-a",
-          confidence: 0.5,
-          ambiguous: false,
-          reason: "stub",
-        })),
-      ),
+      stubRuntime({
+        classifyBatch: async (input) =>
+          input.items.map((item) => ({
+            itemRef: item.itemRef,
+            categoryId: "stationery-a",
+            confidence: 0.5,
+            ambiguous: false,
+            reason: "stub",
+          })),
+      }),
     );
 
     const accepted = (await aiService.ingest("user-a", {
@@ -1108,15 +1067,16 @@ describe("notification capture service", () => {
     seedStationeryCategory();
     const aiService = createNotificationCaptureService(
       database.db,
-      aiRuntimeStub(async (input) =>
-        input.items.map((item) => ({
-          itemRef: item.itemRef,
-          categoryId: "stationery-a",
-          confidence: 0.95,
-          ambiguous: false,
-          reason: "stub",
-        })),
-      ),
+      stubRuntime({
+        classifyBatch: async (input) =>
+          input.items.map((item) => ({
+            itemRef: item.itemRef,
+            categoryId: "stationery-a",
+            confidence: 0.95,
+            ambiguous: false,
+            reason: "stub",
+          })),
+      }),
     );
     aiService.updateSettings("user-a", { autoPostPaymentPages: true });
 

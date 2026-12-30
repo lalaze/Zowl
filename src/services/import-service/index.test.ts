@@ -1,5 +1,4 @@
-import { mkdtemp, readFile, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { readFile } from "node:fs/promises";
 import path from "node:path";
 
 import { eq } from "drizzle-orm";
@@ -26,6 +25,7 @@ import { createTransactionFingerprint } from "@/lib/fingerprint";
 import { createLocalFileStorage } from "@/services/file-storage-service";
 import { createImportService } from "@/services/import-service";
 import { createNotificationCaptureService } from "@/services/notification-capture-service";
+import { useTemporaryStorage } from "@/services/import-service/test-support";
 import { createTestDatabase, insertCategory, insertUser, type TestDatabase } from "@/test/database";
 
 type AcceptedIngestItem = Extract<
@@ -93,7 +93,7 @@ function aiRuntime(
 
 describe("import service", () => {
   let database: TestDatabase;
-  let storageRoot: string;
+  let removeStorage: () => Promise<void>;
   let service: ReturnType<typeof createImportService>;
 
   beforeEach(async () => {
@@ -102,8 +102,7 @@ describe("import service", () => {
     insertCategory(database.db, { id: "food", userId: "import-user", name: "Food", kind: "expense", isSystem: true });
     insertCategory(database.db, { id: "salary", userId: "import-user", name: "Salary", kind: "income", isSystem: true, sortOrder: 1 });
     insertCategory(database.db, { id: "other", userId: "import-user", name: "Other", kind: "both", isSystem: true, sortOrder: 2 });
-    storageRoot = await mkdtemp(path.join(tmpdir(), "zowl-import-"));
-    process.env.FILE_STORAGE_ROOT = storageRoot;
+    removeStorage = await useTemporaryStorage();
     service = createImportService(
       database.db,
       createLocalFileStorage(database.db),
@@ -112,8 +111,7 @@ describe("import service", () => {
 
   afterEach(async () => {
     database.sqlite.close();
-    await rm(storageRoot, { recursive: true, force: true });
-    delete process.env.FILE_STORAGE_ROOT;
+    await removeStorage();
   });
 
   it("keeps pending imports visible outside the recent history window", async () => {

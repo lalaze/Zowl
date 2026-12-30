@@ -1,32 +1,22 @@
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import path from "node:path";
-
 import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { importBatches, importItems, storedFiles, transactions } from "@/db/schema";
-import { createTransactionFingerprint } from "@/lib/fingerprint";
+import { importBatches, importItems, storedFiles } from "@/db/schema";
 import { localizeServerMessage } from "@/lib/i18n/server-messages";
 import type { ImportItemEditInput } from "@/services/import-service/cleaner";
 import { createLocalFileStorage } from "@/services/file-storage-service";
-import { createImportService, ImportServiceError } from "@/services/import-service";
+import { createImportService } from "@/services/import-service";
+import {
+  insertTransaction,
+  refusal,
+  stageRows,
+  useTemporaryStorage,
+  validRow,
+} from "@/services/import-service/test-support";
 import { createTestDatabase, insertCategory, insertUser, type TestDatabase } from "@/test/database";
 
 const userId = "review-user";
 const otherUserId = "other-review-user";
-
-function alipayCsv(rows: string[]) {
-  return [
-    "Alipay transaction details",
-    "Alipay transaction ID,Transaction creation time,Counterparty,Item name,Amount (CNY),Income/Expense,Transaction status,Payment method",
-    ...rows,
-  ].join("\n");
-}
-
-function validRow(id: string, time: string, merchant: string, amount: string) {
-  return `${id},${time},${merchant},Item,${amount},Expense,Transaction successful,Alipay balance`;
-}
 
 function invalidRow(id: string, time: string) {
   return `${id},${time},Broken shop,Item,9.00,Unknown,Transaction successful,Alipay balance`;
@@ -38,26 +28,9 @@ function shownWarnings(warnings: { code: string; message: string }[]) {
   ]);
 }
 
-function localized(error: unknown) {
-  expect(error).toBeInstanceOf(ImportServiceError);
-  const { code, status, message } = error as ImportServiceError;
-  return { code, status, message: localizeServerMessage(message, "zh") };
-}
-
-function refusal(action: () => unknown) {
-  try {
-    action();
-  } catch (error) {
-    return localized(error);
-  }
-  throw new Error("expected the action to be refused");
-}
-
-
-
 describe("import review", () => {
   let database: TestDatabase;
-  let storageRoot: string;
+  let removeStorage: () => Promise<void>;
   let service: ReturnType<typeof createImportService>;
 
   beforeEach(async () => {
@@ -67,63 +40,19 @@ describe("import review", () => {
     insertCategory(database.db, { id: "salary", userId, name: "Salary", kind: "income", isSystem: true, sortOrder: 1 });
     insertCategory(database.db, { id: "other", userId, name: "Other", kind: "both", isSystem: true, sortOrder: 2 });
     insertCategory(database.db, { id: "foreign-food", userId: otherUserId, name: "Food", kind: "expense", isSystem: true });
-    storageRoot = await mkdtemp(path.join(tmpdir(), "zowl-review-"));
-    process.env.FILE_STORAGE_ROOT = storageRoot;
+    removeStorage = await useTemporaryStorage();
     service = createImportService(
       database.db,
       createLocalFileStorage(database.db),
     );
   });
 
+  const stage = (rows: string[], owner = userId) => stageRows(service, owner, rows);
+
   afterEach(async () => {
     database.sqlite.close();
-    await rm(storageRoot, { recursive: true, force: true });
-    delete process.env.FILE_STORAGE_ROOT;
+    await removeStorage();
   });
-
-  async function stage(rows: string[], owner = userId) {
-    const staged = await service.upload(
-      owner,
-      new File([alipayCsv(rows)], "statement.csv", { type: "text/csv" }),
-    );
-    const items = service.getReview(owner, staged.batchId).items;
-    return { batchId: staged.batchId, items };
-  }
-
-  function insertTransaction(
-    id: string,
-    facts: {
-      source: "alipay" | "manual";
-      amountMinor: number;
-      merchantName: string;
-      transactionTime: string;
-      platformTransactionId?: string;
-    },
-  ) {
-    const fingerprintInput = {
-      source: facts.source,
-      type: "expense" as const,
-      amountMinor: facts.amountMinor,
-      currency: "CNY",
-      merchantName: facts.merchantName,
-      transactionTime: facts.transactionTime,
-    };
-    database.db
-      .insert(transactions)
-      .values({
-        id,
-        userId,
-        ...fingerprintInput,
-        platformTransactionId: facts.platformTransactionId ?? null,
-        categoryId: "food",
-        createdAt: facts.transactionTime,
-        updatedAt: facts.transactionTime,
-        fingerprint: createTransactionFingerprint(fingerprintInput),
-        duplicateStatus: "unique",
-        needsReview: false,
-      })
-      .run();
-  }
 
   function batchRow(batchId: string) {
     return database.db
@@ -354,14 +283,14 @@ describe("import review", () => {
     });
 
     it("reassesses duplicates against the edited facts", async () => {
-      insertTransaction("existing-exact", {
+      insertTransaction(database.db, userId, "existing-exact", {
         source: "alipay",
         amountMinor: 1_200,
         merchantName: "Harbor Bakery",
         transactionTime: "2026-07-15T04:00:00.000Z",
         platformTransactionId: "ALI-TAKEN",
       });
-      insertTransaction("existing-near", {
+      insertTransaction(database.db, userId, "existing-near", {
         source: "manual",
         amountMinor: 2_500,
         merchantName: "Maple Bookshop",
@@ -435,14 +364,14 @@ describe("import review", () => {
 
   describe("setItemDecision", () => {
     it("resolves each decision against the row's duplicate status", async () => {
-      insertTransaction("existing-exact", {
+      insertTransaction(database.db, userId, "existing-exact", {
         source: "alipay",
         amountMinor: 4_200,
         merchantName: "Harbor Bakery",
         transactionTime: "2026-07-16T02:00:00.000Z",
         platformTransactionId: "ALI-DUP",
       });
-      insertTransaction("existing-near", {
+      insertTransaction(database.db, userId, "existing-near", {
         source: "manual",
         amountMinor: 2_500,
         merchantName: "Maple Bookshop",
@@ -574,7 +503,7 @@ describe("import review", () => {
     });
 
     it("filters pending and invalid rows and counts every decision and issue", async () => {
-      insertTransaction("existing-near", {
+      insertTransaction(database.db, userId, "existing-near", {
         source: "manual",
         amountMinor: 2_500,
         merchantName: "Maple Bookshop",
@@ -734,13 +663,13 @@ describe("import review", () => {
     });
 
     it("walks possible duplicates in row order and resolves the matched row by ID or legacy row number", async () => {
-      insertTransaction("existing-near-1", {
+      insertTransaction(database.db, userId, "existing-near-1", {
         source: "manual",
         amountMinor: 2_500,
         merchantName: "Maple Bookshop",
         transactionTime: "2026-07-16T03:00:00.000Z",
       });
-      insertTransaction("existing-near-2", {
+      insertTransaction(database.db, userId, "existing-near-2", {
         source: "manual",
         amountMinor: 3_500,
         merchantName: "Pine Diner",
@@ -801,7 +730,7 @@ describe("import review", () => {
     });
 
     it("finds the matched row named by a legacy warning that has no matched IDs", async () => {
-      insertTransaction("existing-legacy", {
+      insertTransaction(database.db, userId, "existing-legacy", {
         source: "manual",
         amountMinor: 2_500,
         merchantName: "Maple Bookshop",

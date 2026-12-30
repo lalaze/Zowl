@@ -1,14 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { merchantCategoryRules } from "@/db/schema";
-import { localizeServerMessage } from "@/lib/i18n/server-messages";
-import {
-  createLedgerTransactionService,
-  LedgerTransactionError,
-} from "@/services/ledger-transaction";
+import { createLedgerTransactionService } from "@/services/ledger-transaction";
 import { createTransactionAmendmentAdapter } from "@/services/ledger-transaction/amendment-adapter";
 import { createManualPostingAdapter } from "@/services/ledger-transaction/manual-adapter";
 import type { TransactionAmendmentInput } from "@/services/transaction-service/schema";
+import { ledgerRejection } from "@/services/ledger-transaction/test-support";
 import { createTestDatabase, insertCategory, insertUser, type TestDatabase } from "@/test/database";
 
 describe("Transaction Amendment adapter", () => {
@@ -33,23 +30,10 @@ describe("Transaction Amendment adapter", () => {
     ...rest,
   });
 
-  function rejectionOf(input: TransactionAmendmentInput) {
-    try {
-      createTransactionAmendmentAdapter(database.db).amend(
-        "user-a",
-        transactionId,
-        input,
-      );
-    } catch (error) {
-      if (!(error instanceof LedgerTransactionError)) throw error;
-      return {
-        code: error.code,
-        status: error.status,
-        message: localizeServerMessage(error.message, "zh"),
-      };
-    }
-    throw new Error("expected the amendment to be rejected");
-  }
+  const rejectionOf = (input: TransactionAmendmentInput) =>
+    ledgerRejection(() =>
+      createTransactionAmendmentAdapter(database.db).amend("user-a", transactionId, input),
+    );
 
   beforeEach(() => {
     database = createTestDatabase();

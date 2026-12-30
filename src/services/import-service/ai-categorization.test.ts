@@ -1,12 +1,7 @@
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import path from "node:path";
-
 import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { categories, merchantCategoryRules, transactions } from "@/db/schema";
-import { localizeServerMessage } from "@/lib/i18n/server-messages";
 import type {
   AiCategorizationProvider,
   AiCategorizationRuntime,
@@ -14,8 +9,14 @@ import type {
   AiCategoryResult,
 } from "@/services/ai-categorization-service";
 import { createLocalFileStorage } from "@/services/file-storage-service";
-import { createImportService, ImportServiceError } from "@/services/import-service";
+import { createImportService } from "@/services/import-service";
 import type { NormalizedImportTransaction } from "@/services/import-service/types";
+import {
+  alipayCsv,
+  refusal,
+  rejection,
+  useTemporaryStorage,
+} from "@/services/import-service/test-support";
 import { createTestDatabase, insertCategory, insertUser, type TestDatabase } from "@/test/database";
 
 const userId = "ai-user";
@@ -78,14 +79,6 @@ function runtime(
   };
 }
 
-function alipayCsv(rows: string[]) {
-  return [
-    "Alipay transaction details",
-    "Alipay transaction ID,Transaction creation time,Counterparty,Item name,Amount (CNY),Income/Expense,Transaction status,Payment method",
-    ...rows,
-  ].join("\n");
-}
-
 function row(id: string, merchant: string, hour: number, item = "Default item") {
   return `${id},2026-07-15 ${String(hour).padStart(2, "0")}:00:00,${merchant},${item},12.00,Expense,Transaction successful,Alipay balance`;
 }
@@ -93,33 +86,9 @@ function row(id: string, merchant: string, hour: number, item = "Default item") 
 const fingerprintA = "a".repeat(64);
 const fingerprintB = "b".repeat(64);
 
-function localized(error: unknown) {
-  expect(error).toBeInstanceOf(ImportServiceError);
-  const { code, status, message } = error as ImportServiceError;
-  return { code, status, message: localizeServerMessage(message, "zh") };
-}
-
-function refusal(action: () => unknown) {
-  try {
-    action();
-  } catch (error) {
-    return localized(error);
-  }
-  throw new Error("expected the action to be refused");
-}
-
-async function rejection(action: Promise<unknown>) {
-  return localized(
-    await action.then(
-      () => new Error("expected a rejection"),
-      (error: unknown) => error,
-    ),
-  );
-}
-
 describe("import AI category suggestions", () => {
   let database: TestDatabase;
-  let storageRoot: string;
+  let removeStorage: () => Promise<void>;
   let currentRuntime: AiCategorizationRuntime;
   let service: ReturnType<typeof createImportService>;
 
@@ -129,8 +98,7 @@ describe("import AI category suggestions", () => {
     insertCategory(database.db, { id: "food", userId, name: "Food", kind: "expense", isSystem: true });
     insertCategory(database.db, { id: "salary", userId, name: "Salary", kind: "income", isSystem: true, sortOrder: 1 });
     insertCategory(database.db, { id: "other", userId, name: "Other", kind: "both", isSystem: true, sortOrder: 2 });
-    storageRoot = await mkdtemp(path.join(tmpdir(), "zowl-ai-"));
-    process.env.FILE_STORAGE_ROOT = storageRoot;
+    removeStorage = await useTemporaryStorage();
     currentRuntime = runtime(new ScriptedProvider({}), fingerprintA);
     service = createImportService(
       database.db,
@@ -141,8 +109,7 @@ describe("import AI category suggestions", () => {
 
   afterEach(async () => {
     database.sqlite.close();
-    await rm(storageRoot, { recursive: true, force: true });
-    delete process.env.FILE_STORAGE_ROOT;
+    await removeStorage();
   });
 
   async function stage(rows: string[]) {

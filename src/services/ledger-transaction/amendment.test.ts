@@ -1,41 +1,24 @@
 import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import {
-  merchantCategoryRules,
-  transactionRevisions,
-  transactions,
-} from "@/db/schema";
-import { localizeServerMessage } from "@/lib/i18n/server-messages";
+import { merchantCategoryRules, transactions } from "@/db/schema";
 import {
   createLedgerTransactionService,
-  LedgerTransactionError,
   type LedgerFacts,
   type TransactionAmendmentCommand,
 } from "@/services/ledger-transaction";
+import {
+  books,
+  latte,
+  ledgerRejection,
+  postManual,
+  revisionsOf,
+  transactionRow,
+} from "@/services/ledger-transaction/test-support";
 import { createTestDatabase, insertCategory, insertUser, type TestDatabase } from "@/test/database";
 
 const POSTED_AT = "2026-07-20T08:00:00.000Z";
 const AMENDED_AT = "2026-07-21T09:30:00.000Z";
-
-const latte: LedgerFacts = {
-  type: "expense",
-  amountMinor: 3580,
-  currency: "CNY",
-  merchantName: "Mountain Cafe",
-  description: "Latte",
-  categoryId: "food-a",
-  transactionTime: "2026-07-16T04:30:00.000Z",
-  paymentMethod: "Alipay balance",
-};
-
-const books: LedgerFacts = {
-  ...latte,
-  amountMinor: 7200,
-  merchantName: "Hill Bookshop",
-  description: "Paperback",
-  transactionTime: "2026-07-16T06:00:00.000Z",
-};
 
 describe("Transaction Amendment", () => {
   let database: TestDatabase;
@@ -44,22 +27,7 @@ describe("Transaction Amendment", () => {
 
   function post(facts: LedgerFacts, userId = "user-a") {
     confirmations += 1;
-    const result = ledger.confirmPosting(userId, {
-      identity: { id: `confirmation-${confirmations}`, version: 1 },
-      items: [
-        {
-          sourceItemRef: `item-${confirmations}`,
-          decision: "post",
-          candidate: { facts, provenance: { kind: "manual" } },
-        },
-      ],
-    });
-    const outcome = result.status === "completed" ? result.items[0] : null;
-    if (outcome?.outcome !== "posted") throw new Error("expected a posted candidate");
-    return {
-      transactionId: outcome.transactionId!,
-      revisionId: outcome.revisionId!,
-    };
+    return postManual(ledger, confirmations, facts, userId);
   }
 
   function amendment(
@@ -85,36 +53,8 @@ describe("Transaction Amendment", () => {
     return outcome;
   }
 
-  function rejectionOf(userId: string, command: TransactionAmendmentCommand) {
-    try {
-      ledger.amendTransaction(userId, command);
-    } catch (error) {
-      if (!(error instanceof LedgerTransactionError)) throw error;
-      return {
-        code: error.code,
-        status: error.status,
-        message: localizeServerMessage(error.message, "zh"),
-      };
-    }
-    throw new Error("expected the amendment to be rejected");
-  }
-
-  function transactionRow(id: string) {
-    return database.db
-      .select()
-      .from(transactions)
-      .where(eq(transactions.id, id))
-      .get();
-  }
-
-  function revisionsOf(transactionId: string) {
-    return database.db
-      .select()
-      .from(transactionRevisions)
-      .where(eq(transactionRevisions.transactionId, transactionId))
-      .orderBy(transactionRevisions.revisionNumber)
-      .all();
-  }
+  const rejectionOf = (userId: string, command: TransactionAmendmentCommand) =>
+    ledgerRejection(() => ledger.amendTransaction(userId, command));
 
   beforeEach(() => {
     confirmations = 0;
@@ -135,7 +75,7 @@ describe("Transaction Amendment", () => {
 
   it("moves the transaction to a new amendment revision that keeps its provenance", () => {
     const posted = post(latte);
-    const before = transactionRow(posted.transactionId)!;
+    const before = transactionRow(database.db, posted.transactionId)!;
     vi.setSystemTime(new Date(AMENDED_AT));
     const corrected = { ...latte, amountMinor: 4200, description: "Latte and cake" };
 
@@ -150,7 +90,7 @@ describe("Transaction Amendment", () => {
       revisionId: expect.any(String),
       revisionNumber: 2,
     });
-    const after = transactionRow(posted.transactionId)!;
+    const after = transactionRow(database.db, posted.transactionId)!;
     expect(after).toEqual({
       ...before,
       ...corrected,
@@ -160,7 +100,7 @@ describe("Transaction Amendment", () => {
       updatedAt: AMENDED_AT,
     });
     expect(after.fingerprint).not.toBe(before.fingerprint);
-    const [posting, amended] = revisionsOf(posted.transactionId);
+    const [posting, amended] = revisionsOf(database.db, posted.transactionId);
     expect(posting).toMatchObject({ id: posted.revisionId, factsSnapshot: latte });
     expect(amended).toEqual({
       id: outcome.revisionId,
@@ -197,7 +137,7 @@ describe("Transaction Amendment", () => {
 
     amendCompleted("user-a", amendment(posted, { ...latte, description: "Mocha" }));
 
-    expect(transactionRow(posted.transactionId)).toMatchObject({
+    expect(transactionRow(database.db, posted.transactionId)).toMatchObject({
       needsReview: false,
       duplicateStatus: "unique",
     });
@@ -209,7 +149,7 @@ describe("Transaction Amendment", () => {
     const outcome = amendCompleted("user-a", amendment(posted, latte));
 
     expect(outcome.revisionNumber).toBe(2);
-    expect(transactionRow(posted.transactionId)?.duplicateStatus).toBe("unique");
+    expect(transactionRow(database.db, posted.transactionId)?.duplicateStatus).toBe("unique");
   });
 
   it("numbers each later amendment after the current revision", () => {
@@ -229,12 +169,12 @@ describe("Transaction Amendment", () => {
     );
 
     expect(third.revisionNumber).toBe(3);
-    expect(transactionRow(posted.transactionId)).toMatchObject({
+    expect(transactionRow(database.db, posted.transactionId)).toMatchObject({
       amountMinor: 3700,
       currentRevisionId: third.revisionId,
       revisionNumber: 3,
     });
-    expect(revisionsOf(posted.transactionId).map((r) => r.revisionNumber)).toEqual([
+    expect(revisionsOf(database.db, posted.transactionId).map((r) => r.revisionNumber)).toEqual([
       1, 2, 3,
     ]);
   });
@@ -251,7 +191,7 @@ describe("Transaction Amendment", () => {
         status: 409,
         message: "该修改操作的标识已用于其他请求",
       });
-      expect(transactionRow(posted.transactionId)?.amountMinor).toBe(3600);
+      expect(transactionRow(database.db, posted.transactionId)?.amountMinor).toBe(3600);
     });
 
     it("rejects an operation id already used to void a transaction", () => {
@@ -273,7 +213,7 @@ describe("Transaction Amendment", () => {
           amendment(posted, latte, { operationId: "shared-operation" }),
         ),
       ).toMatchObject({ code: "IDEMPOTENCY_CONFLICT", status: 409 });
-      expect(revisionsOf(posted.transactionId)).toHaveLength(1);
+      expect(revisionsOf(database.db, posted.transactionId)).toHaveLength(1);
     });
 
     it("keeps each user's operation ids apart", () => {
@@ -286,7 +226,7 @@ describe("Transaction Amendment", () => {
       );
 
       expect(outcome).toMatchObject({ transactionId: ofB.transactionId, revisionNumber: 2 });
-      expect(transactionRow(ofB.transactionId)?.amountMinor).toBe(7300);
+      expect(transactionRow(database.db, ofB.transactionId)?.amountMinor).toBe(7300);
     });
   });
 
@@ -305,7 +245,7 @@ describe("Transaction Amendment", () => {
         status: 404,
         message: "交易不存在",
       });
-      expect(revisionsOf(posted.transactionId)).toHaveLength(1);
+      expect(revisionsOf(database.db, posted.transactionId)).toHaveLength(1);
     });
 
     it("rejects a voided transaction", () => {
@@ -316,7 +256,7 @@ describe("Transaction Amendment", () => {
           { transactionId: posted.transactionId, expectedRevisionId: posted.revisionId },
         ],
       });
-      const current = transactionRow(posted.transactionId)!;
+      const current = transactionRow(database.db, posted.transactionId)!;
 
       expect(
         rejectionOf(
@@ -350,7 +290,7 @@ describe("Transaction Amendment", () => {
         transactionId: posted.transactionId,
         currentRevisionId: first.revisionId,
       });
-      expect(revisionsOf(posted.transactionId)).toHaveLength(2);
+      expect(revisionsOf(database.db, posted.transactionId)).toHaveLength(2);
     });
 
     it("rejects a current revision that belongs to another transaction", () => {
@@ -380,7 +320,7 @@ describe("Transaction Amendment", () => {
       expect(
         rejectionOf("user-a", amendment(posted, { ...latte, categoryId: "food-b" })),
       ).toMatchObject({ code: "INVALID_CATEGORY", status: 422 });
-      expect(revisionsOf(posted.transactionId)).toHaveLength(1);
+      expect(revisionsOf(database.db, posted.transactionId)).toHaveLength(1);
     });
 
     it("rejects an amendment into an exact duplicate of another transaction", () => {
@@ -392,8 +332,8 @@ describe("Transaction Amendment", () => {
         status: 409,
         message: "来源、金额、商户和时间完全相同",
       });
-      expect(transactionRow(posted.transactionId)).toMatchObject(books);
-      expect(revisionsOf(posted.transactionId)).toHaveLength(1);
+      expect(transactionRow(database.db, posted.transactionId)).toMatchObject(books);
+      expect(revisionsOf(database.db, posted.transactionId)).toHaveLength(1);
     });
   });
 
@@ -433,18 +373,18 @@ describe("Transaction Amendment", () => {
           }),
         ),
       ).toEqual(review);
-      expect(revisionsOf(posted.transactionId)).toHaveLength(1);
+      expect(revisionsOf(database.db, posted.transactionId)).toHaveLength(1);
 
       const override = { assessmentDigest: review.assessmentDigest };
       const amended = amendCompleted(
         "user-a",
         amendment(posted, nearLatte, { operationId: "amend-3", duplicateOverride: override }),
       );
-      expect(transactionRow(posted.transactionId)).toMatchObject({
+      expect(transactionRow(database.db, posted.transactionId)).toMatchObject({
         ...nearLatte,
         duplicateStatus: "possible_duplicate",
       });
-      expect(revisionsOf(posted.transactionId)[1]).toMatchObject({
+      expect(revisionsOf(database.db, posted.transactionId)[1]).toMatchObject({
         id: amended.revisionId,
         duplicateAssessment: review.assessment,
         duplicateOverride: override,
@@ -468,7 +408,7 @@ describe("Transaction Amendment", () => {
 
       amendCompleted("user-a", amendment(posted, { ...latte, categoryId: null }));
 
-      expect(transactionRow(posted.transactionId)?.categoryId).toBeNull();
+      expect(transactionRow(database.db, posted.transactionId)?.categoryId).toBeNull();
       expect(rules()).toEqual([]);
     });
 
@@ -521,8 +461,8 @@ describe("Transaction Amendment", () => {
         message: "记住分类需要填写商户和分类",
       });
       expect(rules()).toEqual([]);
-      expect(revisionsOf(posted.transactionId)).toHaveLength(1);
-      expect(transactionRow(posted.transactionId)).toMatchObject(latte);
+      expect(revisionsOf(database.db, posted.transactionId)).toHaveLength(1);
+      expect(transactionRow(database.db, posted.transactionId)).toMatchObject(latte);
     });
   });
 });

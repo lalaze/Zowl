@@ -5,21 +5,11 @@ import { transactions } from "@/db/schema";
 import { localizeServerMessage } from "@/lib/i18n/server-messages";
 import { createLedgerTransactionService } from "@/services/ledger-transaction";
 import { createNotificationCaptureService } from "@/services/notification-capture-service";
+import type { CapturePlatform } from "@/services/notification-capture-service/platforms";
+import { sourcePackages, stubRuntime } from "@/services/notification-capture-service/test-support";
 import { createTestDatabase, insertCategory, insertUser, type TestDatabase } from "@/test/database";
 
 type Service = ReturnType<typeof createNotificationCaptureService>;
-type Platform = "alipay" | "wechat" | "cmb" | "taobao" | "pinduoduo" | "jd" | "pupu" | "xianyu";
-
-const sourcePackages: Record<Platform, string> = {
-  alipay: "com.eg.android.AlipayGphone",
-  wechat: "com.tencent.mm",
-  cmb: "cmb.pb",
-  taobao: "com.taobao.taobao",
-  pinduoduo: "com.xunmeng.pinduoduo",
-  jd: "com.jingdong.app.mall",
-  pupu: "com.pupumall.customer",
-  xianyu: "com.taobao.idlefish",
-};
 
 describe("automatic posting on receipt", () => {
   let database: TestDatabase;
@@ -33,7 +23,7 @@ describe("automatic posting on receipt", () => {
 
   function event(
     options: {
-      platform?: Platform;
+      platform?: CapturePlatform;
       amountMinor?: number;
       merchantName?: string | null;
       postedAt?: string;
@@ -258,31 +248,15 @@ describe("automatic posting on receipt", () => {
 
   describe("while the upload waits on the model", () => {
     function serviceWithModel(duringCall: () => void) {
-      return createNotificationCaptureService(database.db, {
-        provider: {
-          name: "openai-compatible",
-          model: "stub-model",
-          enabled: true,
-          sendsDataToThirdParty: false,
+      return createNotificationCaptureService(
+        database.db,
+        stubRuntime({
           classifyBatch: async () => {
             duringCall();
             return [];
           },
-        },
-        autoThreshold: 0.85,
-        batchSize: 20,
-        configurationFingerprint: "stub-fingerprint",
-        metadata: {
-          mode: "local",
-          providerLabel: "stub",
-          configured: true,
-          enabled: true,
-          sendsDataToThirdParty: false,
-          model: "stub-model",
-          disclosure: "",
-          retentionPolicy: "",
-        },
-      });
+        }),
+      );
     }
 
     it("leaves a candidate the user edited for the user to confirm, even within the limit", async () => {

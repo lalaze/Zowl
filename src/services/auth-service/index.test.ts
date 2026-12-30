@@ -11,7 +11,13 @@ describe("auth service", () => {
 
   beforeEach(async () => {
     database = createTestDatabase();
-    insertUser(database.db, { id: "mobile-user", email: "mobile@example.com", passwordHash: await hashPassword("correct-password"), displayName: "Mobile user", avatarPreset: "cat" });
+    insertUser(database.db, {
+      id: "mobile-user",
+      email: "mobile@example.com",
+      passwordHash: await hashPassword("correct-password"),
+      displayName: "Mobile user",
+      avatarPreset: "cat",
+    });
   });
 
   afterEach(() => database.sqlite.close());

@@ -1,12 +1,7 @@
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import path from "node:path";
-
 import { and, eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { importBatches, importItems, storedFiles, transactions } from "@/db/schema";
-import { createTransactionFingerprint } from "@/lib/fingerprint";
 import { localizeServerMessage } from "@/lib/i18n/server-messages";
 import { createLocalFileStorage } from "@/services/file-storage-service";
 import {
@@ -14,41 +9,23 @@ import {
   fieldMappingSchema,
   ImportServiceError,
 } from "@/services/import-service";
+import {
+  alipayCsv,
+  alipayHeader,
+  insertTransaction,
+  rejection,
+  useTemporaryStorage,
+} from "@/services/import-service/test-support";
 import { createTestDatabase, insertCategory, insertUser, type TestDatabase } from "@/test/database";
 
 const userId = "staging-user";
-const alipayHeader = [
-  "Alipay transaction details",
-  "Alipay transaction ID,Transaction creation time,Counterparty,Item name,Amount (CNY),Income/Expense,Transaction status,Payment method",
-];
-
-function alipayCsv(rows: string[]) {
-  return [...alipayHeader, ...rows].join("\n");
-}
-
 function csvFile(content: BlobPart, name = "statement.csv") {
   return new File([content], name, { type: "text/csv" });
 }
-function localized(error: unknown) {
-  expect(error).toBeInstanceOf(ImportServiceError);
-  const { code, status, message } = error as ImportServiceError;
-  return { code, status, message: localizeServerMessage(message, "zh") };
-}
-
-
-async function rejection(action: Promise<unknown>) {
-  return localized(
-    await action.then(
-      () => new Error("expected a rejection"),
-      (error: unknown) => error,
-    ),
-  );
-}
-
 
 describe("import staging", () => {
   let database: TestDatabase;
-  let storageRoot: string;
+  let removeStorage: () => Promise<void>;
   let service: ReturnType<typeof createImportService>;
 
   beforeEach(async () => {
@@ -57,8 +34,7 @@ describe("import staging", () => {
     insertCategory(database.db, { id: "food", userId, name: "Food", kind: "expense", isSystem: true });
     insertCategory(database.db, { id: "salary", userId, name: "Salary", kind: "income", isSystem: true, sortOrder: 1 });
     insertCategory(database.db, { id: "other", userId, name: "Other", kind: "both", isSystem: true, sortOrder: 2 });
-    storageRoot = await mkdtemp(path.join(tmpdir(), "zowl-staging-"));
-    process.env.FILE_STORAGE_ROOT = storageRoot;
+    removeStorage = await useTemporaryStorage();
     service = createImportService(
       database.db,
       createLocalFileStorage(database.db),
@@ -67,45 +43,8 @@ describe("import staging", () => {
 
   afterEach(async () => {
     database.sqlite.close();
-    await rm(storageRoot, { recursive: true, force: true });
-    delete process.env.FILE_STORAGE_ROOT;
+    await removeStorage();
   });
-
-  function insertTransaction(
-    id: string,
-    facts: {
-      source: "alipay" | "wechat" | "other" | "manual";
-      type: "expense" | "income";
-      amountMinor: number;
-      merchantName: string | null;
-      transactionTime: string;
-      platformTransactionId?: string | null;
-    },
-  ) {
-    const fingerprintInput = {
-      source: facts.source,
-      type: facts.type,
-      amountMinor: facts.amountMinor,
-      currency: "CNY",
-      merchantName: facts.merchantName,
-      transactionTime: facts.transactionTime,
-    };
-    database.db
-      .insert(transactions)
-      .values({
-        id,
-        userId,
-        ...fingerprintInput,
-        platformTransactionId: facts.platformTransactionId ?? null,
-        categoryId: "food",
-        createdAt: facts.transactionTime,
-        updatedAt: facts.transactionTime,
-        fingerprint: createTransactionFingerprint(fingerprintInput),
-        duplicateStatus: "unique",
-        needsReview: false,
-      })
-      .run();
-  }
 
   function batchRows() {
     return database.db.select().from(importBatches).all();
@@ -251,7 +190,7 @@ describe("import staging", () => {
 
   describe("row decisions", () => {
     it("posts unique rows, skips closed and exact duplicates, and holds invalid and possible duplicates", async () => {
-      insertTransaction("existing-exact", {
+      insertTransaction(database.db, userId, "existing-exact", {
         source: "alipay",
         type: "expense",
         amountMinor: 4_200,
@@ -259,7 +198,7 @@ describe("import staging", () => {
         transactionTime: "2026-07-16T02:00:00.000Z",
         platformTransactionId: "ALI-DEC-DUP",
       });
-      insertTransaction("existing-near", {
+      insertTransaction(database.db, userId, "existing-near", {
         source: "manual",
         type: "expense",
         amountMinor: 2_500,
@@ -354,7 +293,7 @@ describe("import staging", () => {
     });
 
     it("keeps the ledger match for a row the file repeats", async () => {
-      insertTransaction("existing-twice", {
+      insertTransaction(database.db, userId, "existing-twice", {
         source: "alipay",
         type: "expense",
         amountMinor: 1_800,

@@ -1,8 +1,5 @@
 import { createRecurringExpenseService } from "@/services/recurring-expense-service";
 import { createHash } from "node:crypto";
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import path from "node:path";
 
 import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -21,26 +18,20 @@ import { createTransactionFingerprint } from "@/lib/fingerprint";
 import { localizeServerMessage } from "@/lib/i18n/server-messages";
 import type { ImportItemEditInput } from "@/services/import-service/cleaner";
 import { createLocalFileStorage } from "@/services/file-storage-service";
-import {
-  createImportService,
-  ImportServiceError,
-} from "@/services/import-service";
+import { createImportService } from "@/services/import-service";
 import { createLedgerTransactionService } from "@/services/ledger-transaction";
 import { createNotificationCaptureService } from "@/services/notification-capture-service";
+import {
+  refusal,
+  stageRows,
+  useTemporaryStorage,
+} from "@/services/import-service/test-support";
 import { createTestDatabase, insertCategory, insertUser, type TestDatabase } from "@/test/database";
 
 const userId = "enrich-user";
 const otherUserId = "other-enrich-user";
 
 type FieldOrigin = (typeof notificationCaptures.$inferInsert)["fieldOrigins"];
-
-function alipayCsv(rows: string[]) {
-  return [
-    "Alipay transaction details",
-    "Alipay transaction ID,Transaction creation time,Counterparty,Item name,Amount (CNY),Income/Expense,Transaction status,Payment method",
-    ...rows,
-  ].join("\n");
-}
 
 function cafeRow(id: string, overrides: { time?: string; amount?: string; type?: string; status?: string; payment?: string } = {}) {
   return [
@@ -58,26 +49,10 @@ function cafeRow(id: string, overrides: { time?: string; amount?: string; type?:
 function digest(value: string) {
   return createHash("sha256").update(value).digest("hex");
 }
-function localized(error: unknown) {
-  expect(error).toBeInstanceOf(ImportServiceError);
-  const { code, status, message } = error as ImportServiceError;
-  return { code, status, message: localizeServerMessage(message, "zh") };
-}
-
-function refusal(action: () => unknown) {
-  try {
-    action();
-  } catch (error) {
-    return localized(error);
-  }
-  throw new Error("expected the action to be refused");
-}
-
-
 
 describe("Alipay bill enrichment", () => {
   let database: TestDatabase;
-  let storageRoot: string;
+  let removeStorage: () => Promise<void>;
   let service: ReturnType<typeof createImportService>;
   let captureService: ReturnType<typeof createNotificationCaptureService>;
 
@@ -86,8 +61,7 @@ describe("Alipay bill enrichment", () => {
     for (const id of [userId, otherUserId]) insertUser(database.db, { id });
     insertCategory(database.db, { id: "food", userId, name: "Food", kind: "expense", isSystem: true });
     insertCategory(database.db, { id: "other", userId, name: "Other", kind: "both", isSystem: true, sortOrder: 1 });
-    storageRoot = await mkdtemp(path.join(tmpdir(), "zowl-enrich-"));
-    process.env.FILE_STORAGE_ROOT = storageRoot;
+    removeStorage = await useTemporaryStorage();
     service = createImportService(
       database.db,
       createLocalFileStorage(database.db),
@@ -95,20 +69,12 @@ describe("Alipay bill enrichment", () => {
     captureService = createNotificationCaptureService(database.db);
   });
 
+  const stage = (rows: string[]) => stageRows(service, userId, rows);
+
   afterEach(async () => {
     database.sqlite.close();
-    await rm(storageRoot, { recursive: true, force: true });
-    delete process.env.FILE_STORAGE_ROOT;
+    await removeStorage();
   });
-
-  async function stage(rows: string[]) {
-    const staged = await service.upload(
-      userId,
-      new File([alipayCsv(rows)], "statement.csv", { type: "text/csv" }),
-    );
-    const items = service.getReview(userId, staged.batchId).items;
-    return { batchId: staged.batchId, items };
-  }
 
   function insertCapture(
     id: string,

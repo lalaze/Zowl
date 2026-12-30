@@ -17,6 +17,7 @@ export default defineConfig({
     coverage: {
       provider: "v8",
       reporter: ["text", "html"],
+      exclude: ["src/test/**", "src/**/test-support.ts"],
       thresholds: {
         lines: 86.76,
       },

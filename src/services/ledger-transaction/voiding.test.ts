@@ -4,37 +4,24 @@ import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ZodError } from "zod";
 
-import { transactionRevisions, transactions } from "@/db/schema";
-import { localizeServerMessage } from "@/lib/i18n/server-messages";
+import { transactions } from "@/db/schema";
 import {
   createLedgerTransactionService,
-  LedgerTransactionError,
   type LedgerFacts,
   type TransactionVoidCommand,
 } from "@/services/ledger-transaction";
+import {
+  books,
+  latte,
+  ledgerRejection,
+  postManual,
+  revisionsOf,
+  transactionRow,
+} from "@/services/ledger-transaction/test-support";
 import { createTestDatabase, insertCategory, insertUser, type TestDatabase } from "@/test/database";
 
 const POSTED_AT = "2026-07-20T08:00:00.000Z";
 const VOIDED_AT = "2026-07-22T11:15:00.000Z";
-
-const latte: LedgerFacts = {
-  type: "expense",
-  amountMinor: 3580,
-  currency: "CNY",
-  merchantName: "Mountain Cafe",
-  description: "Latte",
-  categoryId: "food-a",
-  transactionTime: "2026-07-16T04:30:00.000Z",
-  paymentMethod: "Alipay balance",
-};
-
-const books: LedgerFacts = {
-  ...latte,
-  amountMinor: 7200,
-  merchantName: "Hill Bookshop",
-  description: "Paperback",
-  transactionTime: "2026-07-16T06:00:00.000Z",
-};
 
 type Posted = { transactionId: string; expectedRevisionId: string };
 
@@ -45,22 +32,8 @@ describe("Transaction Voiding", () => {
 
   function post(facts: LedgerFacts, userId = "user-a"): Posted {
     confirmations += 1;
-    const result = ledger.confirmPosting(userId, {
-      identity: { id: `confirmation-${confirmations}`, version: 1 },
-      items: [
-        {
-          sourceItemRef: `item-${confirmations}`,
-          decision: "post",
-          candidate: { facts, provenance: { kind: "manual" } },
-        },
-      ],
-    });
-    const outcome = result.status === "completed" ? result.items[0] : null;
-    if (outcome?.outcome !== "posted") throw new Error("expected a posted candidate");
-    return {
-      transactionId: outcome.transactionId!,
-      expectedRevisionId: outcome.revisionId!,
-    };
+    const { transactionId, revisionId } = postManual(ledger, confirmations, facts, userId);
+    return { transactionId, expectedRevisionId: revisionId };
   }
 
   function voidCompleted(userId: string, command: TransactionVoidCommand) {
@@ -71,37 +44,6 @@ describe("Transaction Voiding", () => {
     return outcome;
   }
 
-  function rejectionOf(userId: string, command: TransactionVoidCommand) {
-    try {
-      ledger.voidTransaction(userId, command);
-    } catch (error) {
-      if (!(error instanceof LedgerTransactionError)) throw error;
-      return {
-        code: error.code,
-        status: error.status,
-        message: localizeServerMessage(error.message, "zh"),
-      };
-    }
-    throw new Error("expected the void to be rejected");
-  }
-
-  function transactionRow(id: string) {
-    return database.db
-      .select()
-      .from(transactions)
-      .where(eq(transactions.id, id))
-      .get();
-  }
-
-  function revisionsOf(transactionId: string) {
-    return database.db
-      .select()
-      .from(transactionRevisions)
-      .where(eq(transactionRevisions.transactionId, transactionId))
-      .orderBy(transactionRevisions.revisionNumber)
-      .all();
-  }
-
   function voidedIds() {
     return database.db
       .select({ id: transactions.id, voidedAt: transactions.voidedAt })
@@ -110,6 +52,9 @@ describe("Transaction Voiding", () => {
       .filter((row) => row.voidedAt !== null)
       .map((row) => row.id);
   }
+
+  const rejectionOf = (userId: string, command: TransactionVoidCommand) =>
+    ledgerRejection(() => ledger.voidTransaction(userId, command));
 
   beforeEach(() => {
     confirmations = 0;
@@ -136,7 +81,7 @@ describe("Transaction Voiding", () => {
       learnCategoryRule: false,
     });
     if (amended.status !== "completed") throw new Error("expected amendment");
-    const before = transactionRow(posted.transactionId)!;
+    const before = transactionRow(database.db, posted.transactionId)!;
     vi.setSystemTime(new Date(VOIDED_AT));
 
     const outcome = voidCompleted("user-a", {
@@ -158,14 +103,14 @@ describe("Transaction Voiding", () => {
       ],
     });
     const revisionId = outcome.targets[0]!.revisionId;
-    expect(transactionRow(posted.transactionId)).toEqual({
+    expect(transactionRow(database.db, posted.transactionId)).toEqual({
       ...before,
       voidedAt: VOIDED_AT,
       currentRevisionId: revisionId,
       revisionNumber: 3,
       updatedAt: VOIDED_AT,
     });
-    expect(revisionsOf(posted.transactionId)[2]).toEqual({
+    expect(revisionsOf(database.db, posted.transactionId)[2]).toEqual({
       id: revisionId,
       transactionId: posted.transactionId,
       userId: "user-a",
@@ -197,8 +142,8 @@ describe("Transaction Voiding", () => {
     expect(voidedIds().sort()).toEqual(
       [first.transactionId, second.transactionId].sort(),
     );
-    const [secondVoid] = revisionsOf(second.transactionId).slice(-1);
-    const [firstVoid] = revisionsOf(first.transactionId).slice(-1);
+    const [secondVoid] = revisionsOf(database.db, second.transactionId).slice(-1);
+    const [firstVoid] = revisionsOf(database.db, first.transactionId).slice(-1);
     expect(secondVoid).toMatchObject({ kind: "voiding", operationId: "void-batch" });
     expect(firstVoid).toMatchObject({
       kind: "voiding",
@@ -207,8 +152,8 @@ describe("Transaction Voiding", () => {
     });
 
     expect(ledger.voidTransaction("user-a", command)).toEqual(outcome);
-    expect(revisionsOf(first.transactionId)).toHaveLength(2);
-    expect(revisionsOf(second.transactionId)).toHaveLength(2);
+    expect(revisionsOf(database.db, first.transactionId)).toHaveLength(2);
+    expect(revisionsOf(database.db, second.transactionId)).toHaveLength(2);
   });
 
   it("records the SHA-256 of the canonical command so a retry after a release still replays", () => {
@@ -219,7 +164,7 @@ describe("Transaction Voiding", () => {
 
     voidCompleted("user-a", { operationId: "void-batch", targets: [first, second] });
 
-    expect(revisionsOf(first.transactionId)[1]?.commandDigest).toBe(
+    expect(revisionsOf(database.db, first.transactionId)[1]?.commandDigest).toBe(
       createHash("sha256")
         .update(`{"operationId":"void-batch","targets":[${target(first)},${target(second)}]}`)
         .digest("hex"),

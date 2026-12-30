@@ -7,52 +7,18 @@ import {
 } from "@/db/schema";
 import { normalizeMerchantName } from "@/lib/merchant";
 import type {
-  AiCategorizationRuntime,
   AiCategoryBatchInput,
   AiCategoryResult,
   OrderDetailsInput,
   OrderDetailsResult,
 } from "@/services/ai-categorization-service";
 import { createNotificationCaptureService } from "@/services/notification-capture-service";
+import { stubRuntime } from "@/services/notification-capture-service/test-support";
 import { createTestDatabase, insertCategory, insertUser, type TestDatabase } from "@/test/database";
-
-type Provider = {
-  classifyBatch?: (input: AiCategoryBatchInput) => Promise<AiCategoryResult[]>;
-  extractOrderDetails?: (input: OrderDetailsInput) => Promise<OrderDetailsResult>;
-  enabled?: boolean;
-};
 
 describe("enriching captures on receipt", () => {
   let database: TestDatabase;
   let sequence = 0;
-
-  function runtime(provider: Provider): AiCategorizationRuntime {
-    return {
-      provider: {
-        name: "openai-compatible",
-        model: "stub-model",
-        enabled: provider.enabled ?? true,
-        sendsDataToThirdParty: false,
-        classifyBatch: provider.classifyBatch ?? (async () => []),
-        ...(provider.extractOrderDetails
-          ? { extractOrderDetails: provider.extractOrderDetails }
-          : {}),
-      },
-      autoThreshold: 0.85,
-      batchSize: 20,
-      configurationFingerprint: "stub-fingerprint",
-      metadata: {
-        mode: "local",
-        providerLabel: "stub",
-        configured: true,
-        enabled: true,
-        sendsDataToThirdParty: false,
-        model: "stub-model",
-        disclosure: "",
-        retentionPolicy: "",
-      },
-    };
-  }
 
   function plainPage(merchantName: string | null, amountMinor = 1_500) {
     sequence += 1;
@@ -137,7 +103,7 @@ describe("enriching captures on receipt", () => {
   describe("AI categories", () => {
     it("asks the model once, about fallback captures only, and adopts confident answers", async () => {
       const classify = suggestAll("treats-a");
-      const service = createNotificationCaptureService(database.db, runtime({ classifyBatch: classify }));
+      const service = createNotificationCaptureService(database.db, stubRuntime({ classifyBatch: classify }));
       database.db
         .insert(merchantCategoryRules)
         .values({
@@ -189,7 +155,7 @@ describe("enriching captures on receipt", () => {
       insertUser(database.db, { id: "user-c" });
       insertCategory(database.db, { id: "treats-c", userId: "user-c", name: "Treats", kind: "expense", isSystem: true });
       const classify = suggestAll("treats-c");
-      const service = createNotificationCaptureService(database.db, runtime({ classifyBatch: classify }));
+      const service = createNotificationCaptureService(database.db, stubRuntime({ classifyBatch: classify }));
 
       const [captureId] = await ingest(service, [plainPage("Quiet Corner")], "user-c");
 
@@ -202,7 +168,7 @@ describe("enriching captures on receipt", () => {
 
     it("leaves exact duplicates out of categorization", async () => {
       const classify = suggestAll("treats-a");
-      const service = createNotificationCaptureService(database.db, runtime({ classifyBatch: classify }));
+      const service = createNotificationCaptureService(database.db, stubRuntime({ classifyBatch: classify }));
       const original = plainPage("Quiet Corner");
       const [first] = await ingest(service, [original]);
       service.confirm("user-a", first!, { decision: "post", version: service.get("user-a", first!).confirmationVersion });
@@ -230,7 +196,7 @@ describe("enriching captures on receipt", () => {
           return answer ? [{ itemRef: item.itemRef, ...answer }] : [];
         });
       });
-      const service = createNotificationCaptureService(database.db, runtime({ classifyBatch: classify }));
+      const service = createNotificationCaptureService(database.db, stubRuntime({ classifyBatch: classify }));
 
       const [unanswered, ambiguous, foreign, answered] = await ingest(service, [
         plainPage("Moonlit Kiosk", 1_000),
@@ -254,7 +220,7 @@ describe("enriching captures on receipt", () => {
     it("leaves a capture alone when the user settles it while the model classifies it", async () => {
       const service: ReturnType<typeof createNotificationCaptureService> = createNotificationCaptureService(
         database.db,
-        runtime({
+        stubRuntime({
           classifyBatch: async (input) => {
             const pending = service.list("user-a", {}).items[0]!;
             service.confirm("user-a", pending.id, { decision: "post" });
@@ -283,7 +249,7 @@ describe("enriching captures on receipt", () => {
     it("keeps a correction the user makes while the model classifies the capture", async () => {
       const service: ReturnType<typeof createNotificationCaptureService> = createNotificationCaptureService(
         database.db,
-        runtime({
+        stubRuntime({
           classifyBatch: async (input) => {
             const pending = service.list("user-a", {}).items[0]!;
             service.edit("user-a", pending.id, {
@@ -321,7 +287,7 @@ describe("enriching captures on receipt", () => {
       const classify = suggestAll("treats-a");
       const service = createNotificationCaptureService(
         database.db,
-        runtime({ classifyBatch: classify, enabled: false }),
+        stubRuntime({ classifyBatch: classify, enabled: false }),
       );
       const [captureId] = await ingest(service, [plainPage("Quiet Corner")]);
       expect(classify).not.toHaveBeenCalled();
@@ -335,7 +301,7 @@ describe("enriching captures on receipt", () => {
       const resolved: string[] = [];
       const service = createNotificationCaptureService(database.db, (userId) => {
         resolved.push(userId);
-        return runtime({ classifyBatch: suggestAll(`treats-${userId.slice(-1)}`), enabled: userId === "user-c" });
+        return stubRuntime({ classifyBatch: suggestAll(`treats-${userId.slice(-1)}`), enabled: userId === "user-c" });
       });
 
       const [mine] = await ingest(service, [plainPage("Quiet Corner")]);
@@ -354,7 +320,7 @@ describe("enriching captures on receipt", () => {
     it("classifies other payments while a receipt is still being read", async () => {
       const order = Promise.withResolvers<OrderDetailsResult>();
       const classify = suggestAll("treats-a");
-      const service = createNotificationCaptureService(database.db, runtime({
+      const service = createNotificationCaptureService(database.db, stubRuntime({
         classifyBatch: classify, extractOrderDetails: () => order.promise,
       }));
       const processing = ingest(service, [shoppingPage(lines), plainPage("Quiet Corner")]);
@@ -370,7 +336,7 @@ describe("enriching captures on receipt", () => {
       vi.useFakeTimers();
       const reply = Promise.withResolvers<OrderDetailsResult>();
       try {
-        const service = createNotificationCaptureService(database.db, runtime({
+        const service = createNotificationCaptureService(database.db, stubRuntime({
           extractOrderDetails: () => reply.promise,
         }));
         const processing = ingest(service, [shoppingPage(lines)]);
@@ -394,7 +360,7 @@ describe("enriching captures on receipt", () => {
     it("keeps the parser's merchant and stores the model and configuration that read the goods", async () => {
       const service = createNotificationCaptureService(
         database.db,
-        runtime({
+        stubRuntime({
           extractOrderDetails: async () =>
             details({
               shopName: "Pine Needle Workshop",
@@ -435,7 +401,7 @@ describe("enriching captures on receipt", () => {
             : [{ name: "Ceramic tea cup", spec: null, quantity: 1, price: null }],
         });
       });
-      const service = createNotificationCaptureService(database.db, runtime({ extractOrderDetails: extract }));
+      const service = createNotificationCaptureService(database.db, stubRuntime({ extractOrderDetails: extract }));
 
       const [notebook, cup] = await ingest(service, [
         shoppingPage(lines),
@@ -451,7 +417,7 @@ describe("enriching captures on receipt", () => {
     it("prefers the model's confident category to a keyword in the goods", async () => {
       const service = createNotificationCaptureService(
         database.db,
-        runtime({
+        stubRuntime({
           extractOrderDetails: async () =>
             details({
               items: [{ name: "挂耳咖啡 礼盒", spec: null, quantity: 1, price: null }],
@@ -469,7 +435,7 @@ describe("enriching captures on receipt", () => {
     it("falls back to a keyword in the goods, then to the category it had", async () => {
       const service = createNotificationCaptureService(
         database.db,
-        runtime({
+        stubRuntime({
           extractOrderDetails: async (input) =>
             details({
               items: [{ name: input.pages[0]!.lines[0]!, spec: null, quantity: 1, price: null }],
@@ -495,7 +461,7 @@ describe("enriching captures on receipt", () => {
       const extract = vi.fn(async () =>
         details({ items: [{ name: "Linen notebook A5 dotted", spec: null, quantity: 1, price: null }] }),
       );
-      const service = createNotificationCaptureService(database.db, runtime({ extractOrderDetails: extract }));
+      const service = createNotificationCaptureService(database.db, stubRuntime({ extractOrderDetails: extract }));
       const page = shoppingPage(lines);
       const [first] = await ingest(service, [{ ...page, orderContext: undefined }]);
       service.confirm("user-a", first!, { decision: "post" });
@@ -565,7 +531,7 @@ describe("enriching captures on receipt", () => {
     it("leaves a capture alone when the user settles it while the model reads its goods", async () => {
       const service: ReturnType<typeof createNotificationCaptureService> = createNotificationCaptureService(
         database.db,
-        runtime({
+        stubRuntime({
           extractOrderDetails: async () => {
             const pending = service.list("user-a", {}).items[0]!;
             service.confirm("user-a", pending.id, { decision: "skip" });
@@ -593,7 +559,7 @@ describe("enriching captures on receipt", () => {
     it("keeps a correction the user makes while the model reads the goods", async () => {
       const service: ReturnType<typeof createNotificationCaptureService> = createNotificationCaptureService(
         database.db,
-        runtime({
+        stubRuntime({
           extractOrderDetails: async () => {
             const pending = service.list("user-a", {}).items[0]!;
             service.edit("user-a", pending.id, {
@@ -633,7 +599,7 @@ describe("enriching captures on receipt", () => {
       const extract = vi.fn(async () =>
         details({ items: [{ name: "Linen notebook A5 dotted", spec: null, quantity: 1, price: null }] }),
       );
-      const service = createNotificationCaptureService(database.db, runtime({ extractOrderDetails: extract }));
+      const service = createNotificationCaptureService(database.db, stubRuntime({ extractOrderDetails: extract }));
       const [captureId] = await ingest(service, [
         shoppingPage(lines, {
           platform: "alipay",

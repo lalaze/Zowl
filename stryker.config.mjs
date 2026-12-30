@@ -17,6 +17,7 @@ const config = {
   mutate: [
     ...ledgerCore.map((service) => `src/services/${service}/**/*.ts`),
     "!src/services/**/*.test.ts",
+    "!src/services/**/test-support.ts",
   ],
   reporters: ["clear-text", "progress", "html", "json"],
   jsonReporter: { fileName: "reports/mutation/mutation.json" },
