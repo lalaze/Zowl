@@ -12,14 +12,14 @@ import {
   type Translate,
 } from "./locale";
 
-export type LocaleState = { locale: Locale; preference: LanguagePreference };
+type LocaleState = { locale: Locale; preference: LanguagePreference };
 
 /**
  * The request's UI language: the saved cookie, else Accept-Language (which
  * the mobile app sets from its own language setting). Outside a request, such
  * as in unit tests calling route handlers directly, it falls back to English.
  */
-export async function getLocaleState(): Promise<LocaleState> {
+async function getLocaleState(): Promise<LocaleState> {
   try {
     const [cookieStore, headerList] = await Promise.all([cookies(), headers()]);
     const saved = cookieStore.get(localeCookieName)?.value;
@@ -44,10 +44,6 @@ export async function getLocale(): Promise<Locale> {
 
 export async function getLocaleForRender(): Promise<Locale> {
   return (await getLocaleStateForRender()).locale;
-}
-
-export async function getT(): Promise<Translate> {
-  return translator(await getLocale());
 }
 
 export async function getTForRender(): Promise<Translate> {

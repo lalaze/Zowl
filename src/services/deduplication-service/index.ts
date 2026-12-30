@@ -1,7 +1,7 @@
 import { and, eq, gte, inArray, isNull, lte, ne, notExists, sql } from "drizzle-orm";
 import { unionAll } from "drizzle-orm/sqlite-core";
 
-import { db, type Database } from "@/db/client";
+import type { Database } from "@/db/client";
 import {
   recurringExpenseOccurrences,
   transactions,
@@ -31,9 +31,9 @@ type CheckOptions = {
   skipRecurringRule?: boolean;
 };
 
-export const deduplicationAlgorithmVersion = 4;
+const deduplicationAlgorithmVersion = 4;
 
-export function createDeduplicationService(database: Database = db) {
+export function createDeduplicationService(database: Database) {
   let supplementalEvidenceTableExists = false;
 
   function hasSupplementalEvidenceTable() {
@@ -296,5 +296,3 @@ export function createDeduplicationService(database: Database = db) {
 
   return { check, checkCaptures };
 }
-
-export const deduplicationService = createDeduplicationService();

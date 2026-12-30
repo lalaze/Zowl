@@ -9,10 +9,8 @@ import { createDatabase } from "@/db/client";
 import { categories, notificationCaptures, transactions, users } from "@/db/schema";
 import { createLedgerTransactionService } from "@/services/ledger-transaction";
 import { localizeServerMessage } from "@/lib/i18n/server-messages";
-import {
-  createNotificationCaptureService,
-  NotificationCaptureServiceError,
-} from "@/services/notification-capture-service";
+import { createNotificationCaptureService } from "@/services/notification-capture-service";
+import { NotificationCaptureServiceError } from "@/services/notification-capture-service/error";
 
 type Service = ReturnType<typeof createNotificationCaptureService>;
 

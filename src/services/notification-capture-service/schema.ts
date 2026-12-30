@@ -100,15 +100,6 @@ export const notificationCaptureSettingsInputSchema = z
 export type NotificationCaptureEvent = z.infer<
   typeof notificationCaptureEventSchema
 >;
-export type NotificationCaptureEdit = z.infer<
-  typeof notificationCaptureEditSchema
->;
-export type NotificationCaptureConfirm = z.infer<
-  typeof notificationCaptureConfirmSchema
->;
-export type NotificationCaptureQuickConfirm = z.infer<
-  typeof notificationCaptureQuickConfirmSchema
->;
 export type NotificationCaptureSettingsInput = z.infer<
   typeof notificationCaptureSettingsInputSchema
 >;

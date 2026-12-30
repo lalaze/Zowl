@@ -14,10 +14,8 @@ import {
   transactions,
   users,
 } from "@/db/schema";
-import {
-  createNotificationCaptureService,
-  NotificationCaptureServiceError,
-} from "@/services/notification-capture-service";
+import { createNotificationCaptureService } from "@/services/notification-capture-service";
+import { NotificationCaptureServiceError } from "@/services/notification-capture-service/error";
 import type {
   AiCategorizationRuntime,
   AiCategoryBatchInput,

@@ -976,26 +976,6 @@ export const notificationCaptureSettings = sqliteTable(
   ],
 );
 
-export type User = typeof users.$inferSelect;
-export type AiCategorizationSetting =
-  typeof aiCategorizationSettings.$inferSelect;
-export type Category = typeof categories.$inferSelect;
-export type Transaction = typeof transactions.$inferSelect;
-export type PostingConfirmation = typeof postingConfirmations.$inferSelect;
-export type PostingConfirmationItem =
-  typeof postingConfirmationItems.$inferSelect;
-export type TransactionRevision = typeof transactionRevisions.$inferSelect;
-export type StoredFile = typeof storedFiles.$inferSelect;
-export type ImportBatch = typeof importBatches.$inferSelect;
-export type ImportItem = typeof importItems.$inferSelect;
-export type RecognitionJob = typeof recognitionJobs.$inferSelect;
-export type RecognitionItem = typeof recognitionItems.$inferSelect;
-export type NotificationCapture = typeof notificationCaptures.$inferSelect;
-export type NotificationCaptureSetting =
-  typeof notificationCaptureSettings.$inferSelect;
-export type TransactionSupplementalEvidence =
-  typeof transactionSupplementalEvidence.$inferSelect;
-
 export const recurringExpenses = sqliteTable("recurring_expenses", {
   id: text("id").primaryKey(),
   userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),

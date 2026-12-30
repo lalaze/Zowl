@@ -51,7 +51,7 @@ export const emptyCategoryForm: CategoryFormValue = {
   color: "#10b981",
 };
 
-export const categoryKindLabels: Record<CategoryKind, string> = {
+const categoryKindLabels: Record<CategoryKind, string> = {
   expense: "Expense",
   income: "Income",
   both: "Income and expense",
