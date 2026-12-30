@@ -221,7 +221,7 @@ describe("Ledger posting confirmation", () => {
       userId: "user-a",
       sourceKind: "manual",
       matchedCandidateRef: null,
-      algorithmVersion: 4,
+      algorithmVersion: 5,
       overrideDigest: null,
       createdAt: NOW,
     };
@@ -340,7 +340,7 @@ describe("Ledger posting confirmation", () => {
         reasonCode: null,
         matchedTransactionId: null,
         matchedCandidateRef: null,
-        algorithmVersion: 4,
+        algorithmVersion: 5,
       },
       duplicateOverride: null,
       createdAt: NOW,
@@ -365,7 +365,7 @@ describe("Ledger posting confirmation", () => {
       reasonCode: "same_amount_merchant_near_time",
       matchedTransactionId: earlierId,
       matchedCandidateRef: null,
-      algorithmVersion: 4,
+      algorithmVersion: 5,
     };
     expect(review.items).toEqual([
       {

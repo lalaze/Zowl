@@ -41,7 +41,7 @@ type CheckOptions = {
   kept?: boolean;
 };
 
-const deduplicationAlgorithmVersion = 4;
+const deduplicationAlgorithmVersion = 5;
 
 /** The normalized form of a candidate that the cohort indexes and compares. */
 export function cohortCandidate(ref: string, input: DeduplicationInput): CohortCandidate {
@@ -204,6 +204,8 @@ export function createDeduplicationService(database: Database) {
       source: entry.source,
       merchantName: entry.merchantName,
       transactionTime: entry.transactionTime,
+      // One confirmation holds captures or statement rows, never a pair of both.
+      platformTransactionId: candidate.platformTransactionId,
       occurrenceId: null,
       timezone: "UTC",
     }));
@@ -211,17 +213,18 @@ export function createDeduplicationService(database: Database) {
     return { ...assessment, transactionId: null, matchedCandidateRef };
   }
 
-  type FactCheck = Omit<DeduplicationInput, "platformTransactionId" | "description"> & { fingerprint: string };
+  type FactCheck = Omit<DeduplicationInput, "description"> & { fingerprint: string };
   function unsettled() {
     return notExists(database.select({ id: recurringExpenseOccurrences.id }).from(recurringExpenseOccurrences)
       .where(eq(recurringExpenseOccurrences.resultTransactionId, transactions.id)));
   }
 
-  type Nearby = Pick<typeof transactions.$inferSelect, "id" | "source" | "merchantName" | "transactionTime"> & { occurrenceId: string | null; timezone: string };
+  type Nearby = Pick<typeof transactions.$inferSelect, "id" | "source" | "merchantName" | "transactionTime" | "platformTransactionId"> & { occurrenceId: string | null; timezone: string };
 
   function checkCaptures(userId: string, inputs: Omit<DeduplicationInput, "platformTransactionId">[]) {
     return checkFacts(userId, inputs.map((input) => ({
       ...input,
+      platformTransactionId: null,
       transactionTime: normalizeTransactionTime(input.transactionTime),
       fingerprint: createTransactionFingerprint(input),
     })));
@@ -255,6 +258,7 @@ export function createDeduplicationService(database: Database) {
         merchantName: transactions.merchantName,
         transactionTime: transactions.transactionTime,
         source: transactions.source,
+        platformTransactionId: transactions.platformTransactionId,
         updatedAt: transactions.updatedAt,
       }).from(transactions).innerJoin(users, eq(users.id, transactions.userId)).leftJoin(recurringExpenseOccurrences, and(
         eq(recurringExpenseOccurrences.resultTransactionId, transactions.id),
@@ -336,6 +340,22 @@ export function createDeduplicationService(database: Database) {
         transactionId: bankPaymentMatch.id,
         reason: "A bank debit and payment-app transaction have the same amount within 5 minutes; merchant labels may differ",
         reasonCode: "bank_payment_near_time" as const,
+        algorithmVersion: deduplicationAlgorithmVersion,
+        fingerprint,
+      };
+    }
+
+    // Only a statement row carries WeChat's transaction number. Alipay statements
+    // complete their captures instead (bill enrichment).
+    const captureStatementMatch = input.source === "wechat" && candidates.find((candidate) =>
+      candidate.source === "wechat" && !candidate.platformTransactionId !== !input.platformTransactionId,
+    );
+    if (captureStatementMatch) {
+      return {
+        status: "possible_duplicate" as const,
+        transactionId: captureStatementMatch.id,
+        reason: "A phone capture and a WeChat statement row have the same amount within 5 minutes; merchant names may differ",
+        reasonCode: "capture_statement_near_time" as const,
         algorithmVersion: deduplicationAlgorithmVersion,
         fingerprint,
       };

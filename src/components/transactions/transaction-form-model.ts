@@ -123,6 +123,12 @@ export function duplicateReviewMessage(
       "一笔银行扣款和一笔支付应用交易可能是同一笔付款。",
     );
   }
+  if (reasonCode === "capture_statement_near_time") {
+    return t(
+      "A phone capture and a WeChat statement row may describe the same payment.",
+      "一笔手机记录和一笔微信账单可能是同一笔付款。",
+    );
+  }
   if (reasonCode === "cross_source_platform_transaction_id") {
     return t(
       "A record from another source has the same platform transaction ID.",
