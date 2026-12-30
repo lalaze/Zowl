@@ -1,8 +1,9 @@
 import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 
-import BetterSqlite3 from "better-sqlite3";
+import BetterSqlite3, { type RunResult } from "better-sqlite3";
 import { drizzle } from "drizzle-orm/better-sqlite3";
+import type { BaseSQLiteDatabase } from "drizzle-orm/sqlite-core";
 
 import * as schema from "@/db/schema";
 import { normalizeMerchantName } from "@/lib/merchant";
@@ -45,4 +46,5 @@ if (process.env.NODE_ENV !== "production") {
 }
 
 export const db = database.db;
-export type Database = typeof db;
+/** A connection or a transaction on it. */
+export type Database = BaseSQLiteDatabase<"sync", RunResult, typeof schema>;

@@ -33,8 +33,7 @@ export function createAmendmentCommand(database: Database) {
     const commandDigest = ledgerCommandDigest(command);
 
     return database.transaction((transaction) => {
-      const transactionalDatabase = transaction as unknown as Database;
-      const existingOperation = transactionalDatabase
+      const existingOperation = transaction
         .select({
           transactionId: transactionRevisions.transactionId,
           revisionId: transactionRevisions.id,
@@ -65,7 +64,7 @@ export function createAmendmentCommand(database: Database) {
         };
       }
 
-      const current = transactionalDatabase
+      const current = transaction
         .select()
         .from(transactions)
         .where(
@@ -97,7 +96,7 @@ export function createAmendmentCommand(database: Database) {
         };
       }
 
-      const currentRevision = transactionalDatabase
+      const currentRevision = transaction
         .select({
           provenance: transactionRevisions.provenanceSnapshot,
         })
@@ -119,7 +118,7 @@ export function createAmendmentCommand(database: Database) {
       }
 
       assertLedgerCategory(
-        transactionalDatabase,
+        transaction,
         userId,
         command.facts.categoryId,
         command.facts.type,
@@ -130,7 +129,7 @@ export function createAmendmentCommand(database: Database) {
         current.currency === command.facts.currency &&
         current.transactionTime === command.facts.transactionTime;
       const assessment = createDeduplicationService(
-        transactionalDatabase,
+        transaction,
       ).check(
         userId,
         {
@@ -184,7 +183,7 @@ export function createAmendmentCommand(database: Database) {
           422,
         );
       }
-      transactionalDatabase
+      transaction
         .insert(transactionRevisions)
         .values({
           id: revisionId,
@@ -203,7 +202,7 @@ export function createAmendmentCommand(database: Database) {
           createdAt: now,
         })
         .run();
-      transactionalDatabase
+      transaction
         .update(transactions)
         .set({
           ...command.facts,
@@ -219,7 +218,7 @@ export function createAmendmentCommand(database: Database) {
         )
         .run();
       if (command.learnCategoryRule && command.facts.categoryId) {
-        transactionalDatabase
+        transaction
           .insert(merchantCategoryRules)
           .values({
             id: randomUUID(),

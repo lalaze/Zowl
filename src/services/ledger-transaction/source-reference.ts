@@ -76,20 +76,7 @@ export function assertSourceReference(
     }
 
     const normalized = storedItem.normalizedData as Record<string, unknown> | null;
-    const facts = ledgerFactsSchema.safeParse(
-      normalized
-        ? {
-            type: normalized.type,
-            amountMinor: normalized.amountMinor,
-            currency: normalized.currency,
-            merchantName: normalized.merchantName,
-            description: normalized.description,
-            categoryId: normalized.categoryId,
-            transactionTime: normalized.transactionTime,
-            paymentMethod: normalized.paymentMethod,
-          }
-        : null,
-    );
+    const facts = ledgerFactsSchema.safeParse(normalized);
     if (!facts.success) {
       invalidSourceReference("Import item canonical ledger fields are stale");
     }
@@ -202,20 +189,7 @@ export function assertSourceReference(
     invalidSourceReference("Screenshot source reference is missing, expired, or belongs to another user");
   }
   const normalized = storedItem.normalizedData as Record<string, unknown> | null;
-  const facts = ledgerFactsSchema.safeParse(
-    normalized
-      ? {
-          type: normalized.type,
-          amountMinor: normalized.amountMinor,
-          currency: normalized.currency,
-          merchantName: normalized.merchantName,
-          description: normalized.description,
-          categoryId: normalized.categoryId,
-          transactionTime: normalized.transactionTime,
-          paymentMethod: normalized.paymentMethod,
-        }
-      : null,
-  );
+  const facts = ledgerFactsSchema.safeParse(normalized);
   if (!facts.success) {
     invalidSourceReference("Screenshot item canonical ledger fields are stale");
   }

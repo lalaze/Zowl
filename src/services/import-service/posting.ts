@@ -176,7 +176,6 @@ function recordValidationIssues(
     reviews.map((review) => [review.sourceItemRef, review.validationIssues]),
   );
   return database.transaction((tx) => {
-    const transactionalDatabase = tx as unknown as Database;
     const invalidItems = stagedItems.flatMap((item) => {
       const issues = issuesByItemId.get(item.id);
       if (!issues) return [];
@@ -196,7 +195,7 @@ function recordValidationIssues(
         .run();
       return [{ ...item, validationErrors, decision: "pending" as const }];
     });
-    refreshImportBatchCounts(transactionalDatabase, userId, batchId);
+    refreshImportBatchCounts(tx, userId, batchId);
     return invalidItems;
   });
 }
@@ -436,8 +435,7 @@ export function createImportPostingWorkflow(
     );
 
     try {
-      database.transaction((tx) => {
-        const transactionalDatabase = tx as unknown as Database;
+      database.transaction((transactionalDatabase) => {
         const now = new Date().toISOString();
         const acquired = transactionalDatabase
           .update(importBatches)

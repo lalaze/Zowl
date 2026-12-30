@@ -54,6 +54,7 @@ export function createImportStagingWorkflow(
   const enrichmentMatcher = createAlipayBillEnrichmentMatcher(database);
 
   function stageItems(
+    source: Database,
     userId: string,
     batchId: string,
     parsedItems: ParsedTransaction[],
@@ -199,21 +200,20 @@ export function createImportStagingWorkflow(
       };
     });
 
-    database
+    source
       .delete(importItems)
       .where(
         and(eq(importItems.userId, userId), eq(importItems.batchId, batchId)),
       )
       .run();
     for (const group of chunks(values, 100)) {
-      database.insert(importItems).values(group).run();
+      source.insert(importItems).values(group).run();
     }
-    return refreshImportBatchCounts(database, userId, batchId);
+    return refreshImportBatchCounts(source, userId, batchId);
   }
 
   async function upload(userId: string, file: File) {
     const saved = await storage.saveBillFile(userId, file);
-    let batchId: string | null = null;
 
     try {
       const parsedFile = parseTabularFile({
@@ -233,30 +233,25 @@ export function createImportStagingWorkflow(
         throw new ImportServiceError("TOO_MANY_ROWS", "Maximum rows per import: 10,000 rows", 422);
       }
 
-      batchId = randomUUID();
+      const batchId = randomUUID();
       const now = new Date().toISOString();
-      database
-        .insert(importBatches)
-        .values({
-          id: batchId,
-          userId,
-          fileId: saved.record.id,
-          source: parser.source,
-          status: "parsing",
-          detectedHeaders: metadata.headers,
-          fieldMapping: metadata.mapping,
-          headerRowNumber: metadata.headerRowNumber,
-          createdAt: now,
-          updatedAt: now,
-        })
-        .run();
-
-      const counts = stageItems(userId, batchId, parsedItems);
-      database
-        .update(importBatches)
-        .set({ status: "reviewing", updatedAt: new Date().toISOString() })
-        .where(eq(importBatches.id, batchId))
-        .run();
+      const counts = database.transaction((tx) => {
+        tx.insert(importBatches)
+          .values({
+            id: batchId,
+            userId,
+            fileId: saved.record.id,
+            source: parser.source,
+            status: "reviewing",
+            detectedHeaders: metadata.headers,
+            fieldMapping: metadata.mapping,
+            headerRowNumber: metadata.headerRowNumber,
+            createdAt: now,
+            updatedAt: now,
+          })
+          .run();
+        return stageItems(tx, userId, batchId, parsedItems);
+      });
 
       return {
         batchId,
@@ -265,9 +260,6 @@ export function createImportStagingWorkflow(
         ...counts,
       };
     } catch (error) {
-      if (batchId) {
-        database.delete(importBatches).where(eq(importBatches.id, batchId)).run();
-      }
       await storage.delete(userId, saved.record.id);
 
       if (error instanceof TabularFileError) {
@@ -315,28 +307,8 @@ export function createImportStagingWorkflow(
     const parser = new GenericCsvBillParser(mapping);
     const metadata = parser.metadata(parsedFile);
     const parsedItems = await parser.parse(parsedFile);
-    const acquired = database
-      .update(importBatches)
-      .set({ status: "parsing", updatedAt: new Date().toISOString() })
-      .where(
-        and(
-          eq(importBatches.id, batchId),
-          eq(importBatches.userId, userId),
-          eq(importBatches.status, "reviewing"),
-        ),
-      )
-      .returning({ id: importBatches.id })
-      .all();
-    if (!acquired.length) {
-      throw new ImportServiceError(
-        "BATCH_CHANGED",
-        "Import batch status changed. Refresh and try again",
-        409,
-      );
-    }
-
-    try {
-      database
+    return database.transaction((tx) => {
+      const acquired = tx
         .update(importBatches)
         .set({
           fieldMapping: metadata.mapping,
@@ -348,37 +320,20 @@ export function createImportStagingWorkflow(
           and(
             eq(importBatches.id, batchId),
             eq(importBatches.userId, userId),
-            eq(importBatches.status, "parsing"),
+            eq(importBatches.status, "reviewing"),
           ),
         )
-        .run();
-      const counts = stageItems(userId, batchId, parsedItems);
-      database
-        .update(importBatches)
-        .set({ status: "reviewing", updatedAt: new Date().toISOString() })
-        .where(
-          and(
-            eq(importBatches.id, batchId),
-            eq(importBatches.userId, userId),
-            eq(importBatches.status, "parsing"),
-          ),
-        )
-        .run();
-      return { batchId, ...counts };
-    } catch (error) {
-      database
-        .update(importBatches)
-        .set({ status: "reviewing", updatedAt: new Date().toISOString() })
-        .where(
-          and(
-            eq(importBatches.id, batchId),
-            eq(importBatches.userId, userId),
-            eq(importBatches.status, "parsing"),
-          ),
-        )
-        .run();
-      throw error;
-    }
+        .returning({ id: importBatches.id })
+        .all();
+      if (!acquired.length) {
+        throw new ImportServiceError(
+          "BATCH_CHANGED",
+          "Import batch status changed. Refresh and try again",
+          409,
+        );
+      }
+      return { batchId, ...stageItems(tx, userId, batchId, parsedItems) };
+    });
   }
 
   return { upload, updateMapping };

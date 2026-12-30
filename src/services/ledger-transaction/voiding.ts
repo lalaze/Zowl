@@ -20,8 +20,7 @@ export function createVoidCommand(database: Database) {
     const command = transactionVoidCommandSchema.parse(input);
     const commandDigest = ledgerCommandDigest(command);
 
-    return database.transaction((transaction) => {
-      const transactionalDatabase = transaction as unknown as Database;
+    return database.transaction((transactionalDatabase) => {
       const existingOperation = transactionalDatabase
         .select({
           commandDigest: transactionRevisions.commandDigest,

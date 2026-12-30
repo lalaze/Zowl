@@ -81,11 +81,10 @@ export function createRecurringExpenseService(database: Database = db) {
   function update(userId: string, id: string, raw: unknown, now: Date, timezone: string) {
     const { version, paused, ...patch } = changeSchema.parse(raw);
     return database.transaction((tx) => {
-      const source = tx as unknown as Database;
-      const rule = getRule(source, userId, id);
+      const rule = getRule(tx, userId, id);
       if (rule.version !== version) changed();
       const input = ruleSchema.parse({ ...rule, ...patch });
-      if (input.categoryId !== rule.categoryId) assertLedgerCategory(source, userId, input.categoryId, "expense");
+      if (input.categoryId !== rule.categoryId) assertLedgerCategory(tx, userId, input.categoryId, "expense");
       let nextDueDate = rule.nextDueDate;
       if ((paused === false && rule.pausedAt) || input.dayOfMonth !== rule.dayOfMonth ||
           input.monthOfYear !== rule.monthOfYear) {
@@ -109,7 +108,7 @@ export function createRecurringExpenseService(database: Database = db) {
   function archive(userId: string, id: string, raw: unknown, now: Date) {
     const { version } = versionSchema.parse(raw);
     return database.transaction((tx) => {
-      const rule = getRule(tx as unknown as Database, userId, id);
+      const rule = getRule(tx, userId, id);
       if (rule.version !== version) changed();
       tx.delete(occurrences).where(and(pending(userId), eq(occurrences.recurringExpenseId, id))).run();
       return tx.update(rules).set({
@@ -122,7 +121,6 @@ export function createRecurringExpenseService(database: Database = db) {
     const today = calendarDate(now, timezone);
     const stamp = now.toISOString();
     return database.transaction((tx) => {
-      const source = tx as unknown as Database;
       const due = tx.select().from(rules).where(and(
         active(userId), isNull(rules.pausedAt), lte(rules.nextDueDate, today),
       )).all();
@@ -144,9 +142,9 @@ export function createRecurringExpenseService(database: Database = db) {
       for (const { row, rule } of rows) {
         const payee = normalizeMerchantName(rule.merchantName);
         if (!row.autoLinkAllowed || !payee || !rule.amountMinor) continue;
-        const found = matches(source, rule, row.dueDate, timezone);
+        const found = matches(tx, rule, row.dueDate, timezone);
         if (found.length === 1 && normalizeMerchantName(found[0].merchantName) === payee) {
-          settle(source, row, "auto_linked", found[0].id, stamp);
+          settle(tx, row, "auto_linked", found[0].id, stamp);
           count--;
         }
       }
@@ -178,10 +176,9 @@ export function createRecurringExpenseService(database: Database = db) {
   function resolve(userId: string, id: string, raw: unknown, now: Date, timezone: string) {
     const input = actionSchema.parse(raw);
     return database.transaction((tx) => {
-      const source = tx as unknown as Database;
       const row = tx.select().from(occurrences).where(and(eq(occurrences.id, id), eq(occurrences.userId, userId))).get();
       if (!row) throw new RecurringExpenseError("NOT_FOUND", "Fixed expense occurrence is unavailable", 404);
-      const rule = getRule(source, userId, row.recurringExpenseId);
+      const rule = getRule(tx, userId, row.recurringExpenseId);
       const stamp = now.toISOString();
       if (row.version !== input.version) {
         if (row.version === input.version + 1 && input.action === "post" && row.status === "posted" && row.resultTransactionId) {
@@ -196,18 +193,18 @@ export function createRecurringExpenseService(database: Database = db) {
           (input.action === "skip" && row.status === "skipped") ||
           (input.action === "link" && row.status === "linked" && row.resultTransactionId === input.transactionId)
         )) return row;
-        changed(row.status === "pending" ? project(source, rule, row, timezone) : row);
+        changed(row.status === "pending" ? project(tx, rule, row, timezone) : row);
       }
       if (input.action === "reopen") {
         if (row.status === "posted" || row.status === "pending") changed(row);
-        return settle(source, row, "pending", null, stamp);
+        return settle(tx, row, "pending", null, stamp);
       }
       if (row.status !== "pending") changed(row);
-      if (input.action === "skip") return settle(source, row, "skipped", null, stamp);
-      const current = project(source, rule, row, timezone);
+      if (input.action === "skip") return settle(tx, row, "skipped", null, stamp);
+      const current = project(tx, rule, row, timezone);
       if (input.action === "link") {
         if (!current.matches.some((match) => match.id === input.transactionId)) changed(current);
-        return settle(source, row, "linked", input.transactionId, stamp);
+        return settle(tx, row, "linked", input.transactionId, stamp);
       }
       if (current.matches.some((match) => !input.acknowledgedTransactionIds.includes(match.id))) changed(current);
       const amountMinor = input.amount ?? rule.amountMinor;
@@ -216,9 +213,9 @@ export function createRecurringExpenseService(database: Database = db) {
         throw new RecurringExpenseError("FUTURE_DATE", "Choose today or an earlier date", 422);
       }
       const categoryId = input.categoryId === undefined ? rule.categoryId : input.categoryId;
-      assertLedgerCategory(source, userId, categoryId, "expense");
+      assertLedgerCategory(tx, userId, categoryId, "expense");
       const noon = localTime(input.date, timezone, 12);
-      const ledger = createLedgerTransactionService(source);
+      const ledger = createLedgerTransactionService(tx);
       const confirm = (duplicateOverride?: { assessmentDigest: string }) => ledger.confirmPosting(userId, {
         identity: { id: `recurring:${id}`, version: row.version },
         items: [{
@@ -243,7 +240,7 @@ export function createRecurringExpenseService(database: Database = db) {
       if (result.status !== "completed" || result.items[0]?.outcome !== "posted") {
         throw new RecurringExpenseError("LEDGER_CONFLICT", "A payment may already be recorded. Check the ledger", 409, current);
       }
-      return settle(source, row, "posted", result.items[0].transactionId, stamp);
+      return settle(tx, row, "posted", result.items[0].transactionId, stamp);
     }, { behavior: "immediate" });
   }
 

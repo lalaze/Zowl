@@ -52,8 +52,7 @@ export function createPostingCommand(database: Database) {
 
     try {
       return database.transaction((transaction) => {
-        const transactionalDatabase = transaction as unknown as Database;
-      const existing = transactionalDatabase
+      const existing = transaction
         .select({
           id: postingConfirmations.id,
           commandDigest: postingConfirmations.commandDigest,
@@ -74,7 +73,7 @@ export function createPostingCommand(database: Database) {
             409,
           );
         }
-        const rows = transactionalDatabase
+        const rows = transaction
           .select({
             sourceItemRef: postingConfirmationItems.sourceItemRef,
             outcome: postingConfirmationItems.outcome,
@@ -117,7 +116,7 @@ export function createPostingCommand(database: Database) {
 
       const now = new Date().toISOString();
       const confirmationRowId = randomUUID();
-      transactionalDatabase
+      transaction
         .insert(postingConfirmations)
         .values({
           id: confirmationRowId,
@@ -130,17 +129,17 @@ export function createPostingCommand(database: Database) {
         })
         .run();
 
-      const deduplication = createDeduplicationService(transactionalDatabase);
+      const deduplication = createDeduplicationService(transaction);
       const outcomes: ConfirmationOutcomeItem[] = [];
       const cohortSourceByTransactionId = new Map<string | null, string>();
       for (const [index, item] of command.items.entries()) {
-        assertSourceReference(transactionalDatabase, userId, item);
+        assertSourceReference(transaction, userId, item);
         const { facts, provenance } = item.candidate;
         const categoryIssue =
           item.decision === "skip"
             ? null
             : ledgerCategoryIssue(
-                transactionalDatabase,
+                transaction,
                 userId,
                 facts.categoryId,
                 facts.type,
@@ -196,8 +195,11 @@ export function createPostingCommand(database: Database) {
           ]);
         }
 
-        if (reviewDecision === "skipped") {
-          transactionalDatabase
+        const record = (
+          outcome: ConfirmationOutcomeItem["outcome"],
+          posted: { transactionId: string; revisionId: string } | null = null,
+        ) => {
+          transaction
             .insert(postingConfirmationItems)
             .values({
               id: randomUUID(),
@@ -214,59 +216,33 @@ export function createPostingCommand(database: Database) {
               matchedCandidateRef: assessmentSnapshot.matchedCandidateRef,
               fingerprint: assessment.fingerprint,
               algorithmVersion: assessmentSnapshot.algorithmVersion,
-              overrideDigest: null,
-              outcome: "skipped",
-              resultTransactionId: null,
-              resultRevisionId: null,
+              overrideDigest: posted
+                ? (item.duplicateOverride?.assessmentDigest ?? null)
+                : null,
+              outcome,
+              resultTransactionId: posted?.transactionId ?? null,
+              resultRevisionId: posted?.revisionId ?? null,
               createdAt: now,
             })
             .run();
           outcomes.push({
             sourceItemRef: item.sourceItemRef,
-            outcome: "skipped",
-            transactionId: null,
-            revisionId: null,
+            outcome,
+            transactionId:
+              outcome === "duplicate"
+                ? assessment.transactionId
+                : (posted?.transactionId ?? null),
+            revisionId: posted?.revisionId ?? null,
           });
-          continue;
-        }
-
-        if (reviewDecision === "duplicate") {
-          transactionalDatabase
-            .insert(postingConfirmationItems)
-            .values({
-              id: randomUUID(),
-              confirmationRowId,
-              userId,
-              ordinal: index + 1,
-              sourceKind: provenance.kind,
-              sourceItemRef: item.sourceItemRef,
-              candidateDigest: ledgerCommandDigest(item.candidate),
-              decision: item.decision,
-              assessmentStatus: assessment.status,
-              reasonCode: assessmentSnapshot.reasonCode,
-              matchedTransactionId: assessmentSnapshot.matchedTransactionId,
-              matchedCandidateRef: assessmentSnapshot.matchedCandidateRef,
-              fingerprint: assessment.fingerprint,
-              algorithmVersion: assessmentSnapshot.algorithmVersion,
-              overrideDigest: null,
-              outcome: "duplicate",
-              resultTransactionId: null,
-              resultRevisionId: null,
-              createdAt: now,
-            })
-            .run();
-          outcomes.push({
-            sourceItemRef: item.sourceItemRef,
-            outcome: "duplicate",
-            transactionId: assessment.transactionId,
-            revisionId: null,
-          });
+        };
+        if (reviewDecision !== "post") {
+          record(reviewDecision);
           continue;
         }
 
         const transactionId = randomUUID();
         const revisionId = randomUUID();
-        transactionalDatabase
+        transaction
           .insert(transactions)
           .values({
             id: transactionId,
@@ -299,7 +275,7 @@ export function createPostingCommand(database: Database) {
             voidedAt: null,
           })
           .run();
-        transactionalDatabase
+        transaction
           .insert(transactionRevisions)
           .values({
             id: revisionId,
@@ -318,40 +294,11 @@ export function createPostingCommand(database: Database) {
             createdAt: now,
           })
           .run();
-        transactionalDatabase
-          .insert(postingConfirmationItems)
-          .values({
-            id: randomUUID(),
-            confirmationRowId,
-            userId,
-            ordinal: index + 1,
-            sourceKind: provenance.kind,
-            sourceItemRef: item.sourceItemRef,
-            candidateDigest: ledgerCommandDigest(item.candidate),
-            decision: item.decision,
-            assessmentStatus: assessment.status,
-            reasonCode: assessmentSnapshot.reasonCode,
-            matchedTransactionId: assessmentSnapshot.matchedTransactionId,
-            matchedCandidateRef: assessmentSnapshot.matchedCandidateRef,
-            fingerprint: assessment.fingerprint,
-            algorithmVersion: assessmentSnapshot.algorithmVersion,
-            overrideDigest: item.duplicateOverride?.assessmentDigest ?? null,
-            outcome: "posted",
-            resultTransactionId: transactionId,
-            resultRevisionId: revisionId,
-            createdAt: now,
-          })
-          .run();
-        outcomes.push({
-          sourceItemRef: item.sourceItemRef,
-          outcome: "posted",
-          transactionId,
-          revisionId,
-        });
+        record("posted", { transactionId, revisionId });
         cohortSourceByTransactionId.set(transactionId, item.sourceItemRef);
       }
 
-      transactionalDatabase
+      transaction
         .update(postingConfirmations)
         .set({
           status: "completed",

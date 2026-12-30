@@ -81,8 +81,7 @@ export function createScreenshotReviewCommands(
         404,
       );
     }
-    database.transaction((tx) => {
-      const transactionalDatabase = tx as unknown as Database;
+    database.transaction((transactionalDatabase) => {
       const acquired = transactionalDatabase
         .update(recognitionJobs)
         .set({ updatedAt: new Date().toISOString() })
@@ -214,8 +213,7 @@ export function createScreenshotReviewCommands(
         404,
       );
     }
-    database.transaction((tx) => {
-      const transactionalDatabase = tx as unknown as Database;
+    database.transaction((transactionalDatabase) => {
       const acquired = transactionalDatabase
         .update(recognitionJobs)
         .set({ updatedAt: new Date().toISOString() })

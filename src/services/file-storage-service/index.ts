@@ -50,94 +50,59 @@ export function createLocalFileStorage(database: Database = db): FileStorage {
     return candidate;
   }
 
+  async function store<Extension extends string>(
+    userId: string,
+    kind: "bill" | "screenshot",
+    file: { originalName: string; mimeType: string; extension: Extension; bytes: Buffer },
+  ) {
+    const { bytes, extension } = file;
+    const id = randomUUID();
+    const userDirectory = createHash("sha256").update(userId).digest("hex").slice(0, 20);
+    const storageKey = `${userDirectory}/${kind}/${id}.${extension}`;
+    const path = absolutePath(storageKey);
+    const record = {
+      id,
+      userId,
+      kind,
+      originalName: file.originalName,
+      storageKey,
+      mimeType: file.mimeType,
+      extension,
+      size: bytes.length,
+      sha256: createHash("sha256").update(bytes).digest("hex"),
+      deletedAt: null,
+      createdAt: new Date().toISOString(),
+    };
+
+    await mkdir(/* turbopackIgnore: true */ dirname(path), { recursive: true });
+    const handle = await open(/* turbopackIgnore: true */ path, "wx", 0o600);
+    try {
+      await handle.writeFile(bytes);
+    } finally {
+      await handle.close();
+    }
+
+    try {
+      database.insert(storedFiles).values(record).run();
+    } catch (error) {
+      await unlink(/* turbopackIgnore: true */ path).catch(() => undefined);
+      throw error;
+    }
+    return { record, bytes, extension };
+  }
+
   async function saveBillFile(userId: string, file: File) {
     if (!(file instanceof File)) {
       throw new FileStorageError("MISSING_FILE", "Choose a statement file", 400);
     }
-
     const validated = validateBillMetadata(file);
     const bytes = Buffer.from(await file.arrayBuffer());
     validateBillContent(validated.extension, bytes);
-    const id = randomUUID();
-    const userDirectory = createHash("sha256").update(userId).digest("hex").slice(0, 20);
-    const storageKey = `${userDirectory}/bill/${id}.${validated.extension}`;
-    const path = absolutePath(storageKey);
-    const now = new Date().toISOString();
-    const record = {
-      id,
-      userId,
-      kind: "bill" as const,
-      originalName: validated.originalName,
-      storageKey,
-      mimeType: validated.mimeType,
-      extension: validated.extension,
-      size: bytes.length,
-      sha256: createHash("sha256").update(bytes).digest("hex"),
-      deletedAt: null,
-      createdAt: now,
-    };
-
-    const directory = dirname(path);
-    await mkdir(/* turbopackIgnore: true */ directory, { recursive: true });
-    const handle = await open(/* turbopackIgnore: true */ path, "wx", 0o600);
-    try {
-      await handle.writeFile(bytes);
-    } finally {
-      await handle.close();
-    }
-
-    try {
-      database.insert(storedFiles).values(record).run();
-    } catch (error) {
-      await unlink(/* turbopackIgnore: true */ path).catch(() => undefined);
-      throw error;
-    }
-
-    return { record, bytes, extension: validated.extension };
+    return store(userId, "bill", { ...validated, bytes });
   }
 
   async function saveScreenshot(userId: string, file: File) {
-    const validated = await validateScreenshotFile(file);
-    const { bytes } = validated;
-    const id = randomUUID();
-    const userDirectory = createHash("sha256")
-      .update(userId)
-      .digest("hex")
-      .slice(0, 20);
-    const storageKey = `${userDirectory}/screenshot/${id}.${validated.extension}`;
-    const path = absolutePath(storageKey);
-    const now = new Date().toISOString();
-    const record = {
-      id,
-      userId,
-      kind: "screenshot" as const,
-      originalName: validated.originalName,
-      storageKey,
-      mimeType: validated.mimeType,
-      extension: validated.extension,
-      size: bytes.length,
-      sha256: createHash("sha256").update(bytes).digest("hex"),
-      deletedAt: null,
-      createdAt: now,
-    };
-
-    const directory = dirname(path);
-    await mkdir(/* turbopackIgnore: true */ directory, { recursive: true });
-    const handle = await open(/* turbopackIgnore: true */ path, "wx", 0o600);
-    try {
-      await handle.writeFile(bytes);
-    } finally {
-      await handle.close();
-    }
-
-    try {
-      database.insert(storedFiles).values(record).run();
-    } catch (error) {
-      await unlink(/* turbopackIgnore: true */ path).catch(() => undefined);
-      throw error;
-    }
-
-    return { record, bytes, extension: validated.extension };
+    return store(userId, "screenshot", await validateScreenshotFile(file));
   }
 
   async function read(userId: string, fileId: string) {

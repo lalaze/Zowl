@@ -155,8 +155,7 @@ export function createScreenshotPostingWorkflow(
     const outcomes = new Map(
       confirmation.items.map((item) => [item.sourceItemRef, item]),
     );
-    database.transaction((tx) => {
-      const transactionalDatabase = tx as unknown as Database;
+    database.transaction((transactionalDatabase) => {
       const now = new Date().toISOString();
       transactionalDatabase
         .update(recognitionJobs)

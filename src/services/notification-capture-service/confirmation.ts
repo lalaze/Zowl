@@ -36,8 +36,7 @@ export function createNotificationCaptureConfirmation(
     mode: "manual" | "automatic" = "manual",
   ) {
     const parsed = notificationCaptureConfirmSchema.parse(input);
-    return outer.transaction((transaction) => {
-      const source = transaction as unknown as Database;
+    return outer.transaction((source) => {
       const current = getCaptureRow(source, userId, captureId);
       if (!current) notFound();
       if (current.status === "completed") return completedResult(current);
@@ -189,8 +188,7 @@ export function createNotificationCaptureConfirmation(
 
   function confirmMany(userId: string, rawInput: unknown) {
     const input = notificationCaptureBulkConfirmSchema.parse(rawInput);
-    return database.transaction((tx) => {
-      const source = tx as unknown as Database;
+    return database.transaction((source) => {
       const outcomes = input.items.map((item) => {
         const current = getCaptureRow(source, userId, item.id);
         if (!current) notFound();
@@ -228,8 +226,7 @@ export function createNotificationCaptureConfirmation(
 
   function quickConfirm(userId: string, captureId: string, rawInput: unknown) {
     const input = notificationCaptureQuickConfirmSchema.parse(rawInput);
-    return database.transaction((transaction) => {
-      const source = transaction as unknown as Database;
+    return database.transaction((source) => {
       const current = getCaptureRow(source, userId, captureId);
       if (!current) notFound();
       if (current.status === "completed") return completedResult(current);
@@ -306,8 +303,7 @@ export function createNotificationCaptureConfirmation(
       >;
     },
   ) {
-    return database.transaction((transaction) => {
-      const source = transaction as unknown as Database;
+    return database.transaction((source) => {
       const current = getCaptureRow(source, userId, captureId);
       if (
         !current ||
