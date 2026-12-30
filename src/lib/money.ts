@@ -35,7 +35,10 @@ export function decimalToMinor(input: string, currency = "CNY"): number {
   if (!isSupportedCurrency(currency)) {
     throw new InvalidMoneyError("Only currencies with two decimal places are supported");
   }
-  const normalized = input.normalize("NFKC").trim().replaceAll(",", "");
+  const grouped = input.normalize("NFKC").trim();
+  // "12,50" is a decimal comma, not 1250.
+  if (/,\d{1,2}(?!\d)/u.test(grouped)) throw new InvalidMoneyError();
+  const normalized = grouped.replaceAll(",", "");
   const match = MONEY_PATTERN.exec(normalized);
 
   if (!match) {

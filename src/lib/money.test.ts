@@ -19,7 +19,7 @@ describe("money", () => {
     expect(decimalToMinor(input)).toBe(expected);
   });
 
-  it.each(["", "-1", "1.234", "12CNY", ".50"])(
+  it.each(["", "-1", "1.234", "12CNY", ".50", "12,5", "12,50", "1,50.00", "1,234,5"])(
     "rejects invalid decimal input %s",
     (input) => {
       expect(() => decimalToMinor(input)).toThrow(InvalidMoneyError);
