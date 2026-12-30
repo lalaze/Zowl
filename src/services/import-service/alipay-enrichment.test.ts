@@ -976,6 +976,218 @@ describe("Alipay bill enrichment", () => {
       });
     });
 
+    describe("rows that repeat the transaction ID of an enriching row", () => {
+      const listedAmounts = () =>
+        database.db
+          .select({ amount: transactions.amountMinor })
+          .from(transactions)
+          .all()
+          .map((row) => row.amount);
+
+      function edited(overrides: Partial<ImportItemEditInput> = {}): ImportItemEditInput {
+        return {
+          type: "expense",
+          amount: "35.80",
+          currency: "CNY",
+          merchantName: "Mountain Cafe",
+          description: "Latte coffee",
+          categoryId: null,
+          transactionTime: "2026-07-15T04:30:00.000Z",
+          paymentMethod: "Alipay balance",
+          platformTransactionId: "ALI-REPEAT",
+          status: "Transaction successful",
+          decision: "import",
+          ...overrides,
+        };
+      }
+
+      it.each([
+        ["after", [cafeRow("ALI-REPEAT"), cafeRow("ALI-REPEAT", { amount: "20.00" })], 1],
+        ["before", [cafeRow("ALI-REPEAT", { amount: "20.00" }), cafeRow("ALI-REPEAT")], 0],
+      ])("skips one with another amount listed %s it", async (_position, rows, repeated) => {
+        insertCapture("capture-repeat");
+        const { batchId, items } = await stage(rows);
+
+        expect(items[1 - repeated]).toMatchObject({
+          decision: "import",
+          enrichmentData: { targetId: "capture-repeat" },
+        });
+        expect(items[repeated]).toMatchObject({
+          decision: "skip",
+          duplicateStatus: "duplicate",
+          warnings: [{ code: "DUPLICATE_MATCH", matchedItemId: items[1 - repeated]!.id }],
+        });
+        expect(service.setItemDecision(userId, batchId, items[repeated]!.id, "import_anyway")).toBe("skip");
+
+        service.confirm(userId, batchId);
+        expect(listedAmounts()).toEqual([3_580]);
+      });
+
+      it("enriches once when both rows match a captured payment", async () => {
+        insertCapture("capture-first");
+        insertCapture("capture-second", { postedAt: "2026-07-15T06:00:00.000Z" });
+        const { batchId, items } = await stage([
+          cafeRow("ALI-REPEAT"),
+          cafeRow("ALI-REPEAT", { time: "2026-07-15 14:00:00" }),
+        ]);
+        expect(items.map((item) => item.decision)).toEqual(["import", "skip"]);
+
+        service.confirm(userId, batchId);
+        expect(listedAmounts()).toEqual([3_580]);
+        expect(evidenceRows()).toHaveLength(1);
+      });
+
+      it("enriches from a row that is listed twice", async () => {
+        insertCapture("capture-listed-twice");
+        const { batchId, items } = await stage([cafeRow("ALI-REPEAT"), cafeRow("ALI-REPEAT")]);
+        expect(items.map((item) => item.decision)).toEqual(["import", "skip"]);
+
+        service.confirm(userId, batchId);
+        expect(listedAmounts()).toEqual([3_580]);
+        expect(evidenceRows()).toHaveLength(1);
+      });
+
+      it("still posts a refund listed under the transaction ID of its purchase", async () => {
+        insertCapture("capture-refunded");
+        const { batchId } = await stage([
+          cafeRow("ALI-REPEAT"),
+          cafeRow("ALI-REPEAT", { time: "2026-07-16 09:00:00", type: "Refund" }),
+        ]);
+        service.confirm(userId, batchId);
+        expect(
+          database.db
+            .select({ type: transactions.type })
+            .from(transactions)
+            .all()
+            .map((row) => row.type)
+            .sort(),
+        ).toEqual(["expense", "refund"]);
+      });
+
+      it("skips the other row when an edit turns one into an enrichment", async () => {
+        insertCapture("capture-after-edit");
+        const { batchId, items } = await stage([
+          cafeRow("ALI-REPEAT", { amount: "20.00" }),
+          cafeRow("ALI-OTHER", { amount: "35.00" }),
+        ]);
+        service.updateItem(userId, batchId, items[1]!.id, edited());
+        expect(service.getReview(userId, batchId).items.map((item) => item.decision)).toEqual([
+          "skip",
+          "import",
+        ]);
+
+        service.confirm(userId, batchId);
+        expect(listedAmounts()).toEqual([3_580]);
+      });
+
+      it("skips a row edited to match a second captured payment under the same ID", async () => {
+        insertCapture("capture-first");
+        insertCapture("capture-second", { postedAt: "2026-07-15T06:00:00.000Z" });
+        const { batchId, items } = await stage([
+          cafeRow("ALI-REPEAT"),
+          cafeRow("ALI-REPEAT", { amount: "20.00", time: "2026-07-15 14:00:00" }),
+        ]);
+        expect(
+          service.updateItem(
+            userId,
+            batchId,
+            items[1]!.id,
+            edited({ transactionTime: "2026-07-15T06:00:00.000Z" }),
+          ),
+        ).toMatchObject({ decision: "skip", duplicateStatus: "duplicate" });
+
+        service.confirm(userId, batchId);
+        expect(evidenceRows()).toHaveLength(1);
+      });
+
+      it("posts one of them whichever the user skips and brings back", async () => {
+        insertCapture("capture-toggled");
+        const { batchId, items } = await stage([
+          cafeRow("ALI-REPEAT"),
+          cafeRow("ALI-REPEAT", { amount: "20.00" }),
+        ]);
+        const [enriching, repeated] = items.map((item) => item.id);
+        const decisions = () =>
+          service.getReview(userId, batchId).items.map((item) => item.decision);
+
+        service.setItemDecision(userId, batchId, enriching!, "skip");
+        expect(decisions()).toEqual(["skip", "skip"]);
+        service.setItemDecision(userId, batchId, repeated!, "import");
+        expect(decisions()).toEqual(["skip", "import"]);
+        service.setItemDecision(userId, batchId, enriching!, "import");
+        expect(decisions()).toEqual(["import", "skip"]);
+
+        service.confirm(userId, batchId);
+        expect(listedAmounts()).toEqual([3_580]);
+      });
+
+      it("does not bring back an enriching row whose ID another one took over", async () => {
+        insertCapture("capture-first", {
+          facts: { merchantName: "My merchant" },
+          fieldOrigins: {
+            merchantName: "manual_edit",
+            description: "system_default",
+            paymentMethod: "system_default",
+            categoryId: "categorization_rule",
+          },
+        });
+        insertCapture("capture-second", { postedAt: "2026-07-15T06:00:00.000Z" });
+        const { batchId, items } = await stage([
+          cafeRow("ALI-REPEAT"),
+          cafeRow("ALI-REPEAT", { time: "2026-07-15 14:00:00" }),
+        ]);
+        service.setItemDecision(userId, batchId, items[0]!.id, "skip");
+        service.updateItem(
+          userId,
+          batchId,
+          items[1]!.id,
+          edited({ transactionTime: "2026-07-15T06:00:00.000Z" }),
+        );
+
+        expect(
+          service.setEnrichmentResolution(userId, batchId, items[0]!.id, { merchantName: "use_bill" }),
+        ).toMatchObject({ decision: "skip", duplicateStatus: "duplicate" });
+        service.confirm(userId, batchId);
+        expect(evidenceRows()).toHaveLength(1);
+      });
+    });
+
+    describe("a statement imported again", () => {
+      it("does not enrich a late capture with a payment the first import posted", async () => {
+        const first = await stage([cafeRow("ALI-AGAIN")]);
+        service.confirm(userId, first.batchId);
+        const posted = database.db.select().from(transactions).get()!;
+        amend(posted.id, { merchantName: "Coffee with a friend" });
+        insertCapture("capture-uploaded-late", { postedAt: "2026-07-15T04:31:00.000Z" });
+
+        const second = await stage([cafeRow("ALI-AGAIN")]);
+        expect(second.items[0]).toMatchObject({
+          enrichmentData: null,
+          duplicateStatus: "duplicate",
+          duplicateTransactionId: posted.id,
+          decision: "skip",
+        });
+        service.confirm(userId, second.batchId);
+        expect(database.db.select().from(transactions).all()).toHaveLength(1);
+      });
+
+      it("refuses to enrich with a payment another batch posted during review", async () => {
+        const first = await stage([cafeRow("ALI-AGAIN")]);
+        insertCapture("capture-uploaded-late", { postedAt: "2026-07-15T04:31:00.000Z" });
+        const second = await stage([cafeRow("ALI-AGAIN")]);
+        service.confirm(userId, first.batchId);
+        amend(database.db.select().from(transactions).get()!.id, {
+          merchantName: "Coffee with a friend",
+        });
+
+        expect(confirmError(second.batchId)).toMatchObject({
+          code: "ENRICHMENT_TARGET_CHANGED",
+          status: 409,
+        });
+        expect(database.db.select().from(transactions).all()).toHaveLength(1);
+      });
+    });
+
     it("does not look for a target for a closed statement row", async () => {
       insertCapture("capture-closed");
 

@@ -84,7 +84,7 @@ export function createFileDuplicateReview(database: Database, userId: string) {
   const cohort = createCandidateCohort();
   const rowNumbers = new Map<string, number>();
 
-  function candidateOf(row: FileRow) {
+  function candidateOf(row: Pick<FileRow, "id" | "data">) {
     return cohortCandidate(row.id, row.data);
   }
 
@@ -166,6 +166,15 @@ export function createFileDuplicateReview(database: Database, userId: string) {
     cohort.add(candidateOf(row));
   }
 
+  /**
+   * Any other row with this one's platform ID is a copy of it, wherever it is
+   * listed, so it is added before the first row is assessed.
+   */
+  function includeEnriching(row: Pick<FileRow, "id" | "rowNumber" | "data">) {
+    rowNumbers.set(row.id, row.rowNumber);
+    cohort.addCompleting(candidateOf(row));
+  }
+
   /** Whether the stored result no longer agrees with the earlier rows. */
   function isStale(row: StoredRow) {
     if (isTargetEnrichment(row.enrichmentData)) return false;
@@ -183,7 +192,7 @@ export function createFileDuplicateReview(database: Database, userId: string) {
     );
   }
 
-  return { assess, include, isStale };
+  return { assess, include, includeEnriching, isStale };
 }
 
 const factsKey = sql<string>`json_extract(${importItems.normalizedData}, '$.type') || '|' || json_extract(${importItems.normalizedData}, '$.amountMinor') || '|' || json_extract(${importItems.normalizedData}, '$.currency')`;
@@ -237,6 +246,25 @@ function affectedRows(
   }
 }
 
+/** Whether another row of the batch already enriches a captured payment with this platform ID. */
+export function isEnrichedByAnotherRow(
+  database: Database,
+  userId: string,
+  batchId: string,
+  itemId: string,
+  data: NormalizedImportTransaction,
+) {
+  return affectedRows(database, userId, batchId, [data]).some(
+    (row) =>
+      row.id !== itemId &&
+      row.decision !== "skip" &&
+      isTargetEnrichment(row.enrichmentData) &&
+      Boolean(data.platformTransactionId) &&
+      row.data.platformTransactionId === data.platformTransactionId &&
+      row.data.source === data.source,
+  );
+}
+
 /**
  * Brings the duplicate results of a batch up to date after one row changed.
  * `seeds` holds the row's data before and after the change. `reassess` names a
@@ -251,7 +279,13 @@ export function refreshFileDuplicates(
 ) {
   const review = createFileDuplicateReview(database, userId);
   const updatedAt = new Date().toISOString();
-  for (const row of affectedRows(database, userId, batchId, seeds)) {
+  const rows = affectedRows(database, userId, batchId, seeds);
+  for (const row of rows) {
+    if (isTargetEnrichment(row.enrichmentData) && row.decision !== "skip") {
+      review.includeEnriching(row);
+    }
+  }
+  for (const row of rows) {
     let decision = row.decision;
     const requested = reassess?.itemId === row.id;
     if (requested || review.isStale(row)) {

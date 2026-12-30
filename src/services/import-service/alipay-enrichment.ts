@@ -86,6 +86,54 @@ export function ambiguousEnrichment(
   };
 }
 
+/** Whether an earlier statement row with this platform ID already completed a payment. */
+function isLinkedPayment(database: Database, userId: string, platformTransactionId: string) {
+  return Boolean(
+    database
+      .select({ id: transactionSupplementalEvidence.id })
+      .from(transactionSupplementalEvidence)
+      .where(
+        and(
+          eq(transactionSupplementalEvidence.userId, userId),
+          eq(transactionSupplementalEvidence.source, "alipay"),
+          eq(transactionSupplementalEvidence.platformTransactionId, platformTransactionId),
+        ),
+      )
+      .get(),
+  );
+}
+
+/** Whether an earlier statement row with this platform ID was posted as the payment itself. */
+function isPostedPayment(database: Database, userId: string, platformTransactionId: string) {
+  return Boolean(
+    database
+      .select({ id: transactions.id })
+      .from(transactions)
+      .where(
+        and(
+          eq(transactions.userId, userId),
+          eq(transactions.source, "alipay"),
+          eq(transactions.platformTransactionId, platformTransactionId),
+          // A refund can be listed under the ID of its purchase.
+          ne(transactions.type, "refund"),
+          isNull(transactions.voidedAt),
+        ),
+      )
+      .get(),
+  );
+}
+
+export function isPaymentRecorded(
+  database: Database,
+  userId: string,
+  platformTransactionId: string,
+) {
+  return (
+    isLinkedPayment(database, userId, platformTransactionId) ||
+    isPostedPayment(database, userId, platformTransactionId)
+  );
+}
+
 export function createAlipayBillEnrichmentMatcher(database: Database) {
   const categorization = createCategorizationService(database);
 
@@ -229,20 +277,7 @@ export function createAlipayBillEnrichmentMatcher(database: Database) {
   ): BillEnrichmentData | null {
     if (
       data.platformTransactionId &&
-      database
-        .select({ id: transactionSupplementalEvidence.id })
-        .from(transactionSupplementalEvidence)
-        .where(
-          and(
-            eq(transactionSupplementalEvidence.userId, userId),
-            eq(transactionSupplementalEvidence.source, "alipay"),
-            eq(
-              transactionSupplementalEvidence.platformTransactionId,
-              data.platformTransactionId,
-            ),
-          ),
-        )
-        .get()
+      isLinkedPayment(database, userId, data.platformTransactionId)
     ) {
       return null;
     }
@@ -264,6 +299,12 @@ export function createAlipayBillEnrichmentMatcher(database: Database) {
         proposed,
         matches.map((candidate) => candidate.targetId),
       );
+    }
+    if (
+      data.platformTransactionId &&
+      isPostedPayment(database, userId, data.platformTransactionId)
+    ) {
+      return null;
     }
 
     const target = matches[0]!;
