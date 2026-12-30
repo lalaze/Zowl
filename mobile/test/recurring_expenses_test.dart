@@ -261,6 +261,29 @@ void main() {
     },
   );
 
+  testWidgets('a payment of the entered amount is offered after a refusal', (
+    tester,
+  ) async {
+    await open(tester);
+    await tester.enterText(find.byType(TextFormField), '20.00');
+    status = 409;
+    page = _page(matches: ['actual']);
+    await tap(tester, find.text('Confirm and post'));
+    expect(requests[1].data['amount'], '20.00');
+    expect(find.text('Store actual'), findsOneWidget);
+    expect(find.text('20.00'), findsOneWidget);
+    status = 200;
+    await tap(tester, find.text('Record separately'));
+    expect(requests[3].data['acknowledgedTransactionIds'], ['actual']);
+    expect(requests[3].data['amount'], '20.00');
+    await tap(tester, find.text('This one'));
+    expect(requests[5].data, {
+      'action': 'link',
+      'version': 3,
+      'transactionId': 'actual',
+    });
+  });
+
   testWidgets('link, skip, and undo target the selected period', (
     tester,
   ) async {

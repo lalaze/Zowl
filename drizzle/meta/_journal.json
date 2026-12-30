@@ -176,6 +176,13 @@
       "when": 1798655947172,
       "tag": "0025_allow-reposting-voided",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "6",
+      "when": 1798655970705,
+      "tag": "0026_recurring_entered_amount",
+      "breakpoints": true
     }
   ]
 }

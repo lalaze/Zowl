@@ -155,7 +155,7 @@ it("lets a voided platform ID be posted again and changes nothing but that index
     expect(indexSql()).toBe(oldIndex);
     expect(() => post("again", "ALI-2")).toThrow(/UNIQUE constraint failed/);
 
-    migrate(database.db, { migrationsFolder: migrations });
+    migrateThrough(database, "0025_allow-reposting-voided");
 
     expect(everythingElse()).toEqual(before);
     expect(indexSql()).toBe(`${oldIndex} and "transactions"."voided_at" is null`);

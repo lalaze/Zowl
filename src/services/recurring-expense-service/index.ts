@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { and, desc, eq, getTableColumns, gte, isNull, lt, lte, ne, sql } from "drizzle-orm";
+import { and, desc, eq, getTableColumns, gte, isNull, lt, lte, ne, or, sql } from "drizzle-orm";
 
 import { db, type Database } from "@/db/client";
 import { recurringExpenses as rules, recurringExpenseOccurrences as occurrences, transactionRevisions, transactions } from "@/db/schema";
@@ -33,9 +33,14 @@ function getRule(source: Database, userId: string, id: string) {
   return rule;
 }
 
-function matches(source: Database, rule: Rule, dueDate: string, timezone: string) {
+function matches(source: Database, rule: Rule, dueDate: string, timezone: string, enteredAmountMinor: number | null = null) {
   const payee = normalizeMerchantName(rule.merchantName);
-  if (rule.amountMinor === null && !payee) return [];
+  const wanted = or(
+    rule.amountMinor !== null ? eq(transactions.amountMinor, rule.amountMinor)
+      : payee ? sql`normalize_merchant(${transactions.merchantName}) = ${payee}` : undefined,
+    enteredAmountMinor !== null ? eq(transactions.amountMinor, enteredAmountMinor) : undefined,
+  );
+  if (!wanted) return [];
   return source.select({
     id: transactions.id, merchantName: transactions.merchantName, amountMinor: transactions.amountMinor,
     transactionTime: transactions.transactionTime, description: transactions.description,
@@ -46,16 +51,14 @@ function matches(source: Database, rule: Rule, dueDate: string, timezone: string
       eq(transactions.currency, "CNY"), eq(transactions.type, "expense"),
       gte(transactions.transactionTime, localTime(shiftDay(dueDate, -3), timezone)),
       lt(transactions.transactionTime, localTime(shiftDay(dueDate, 4), timezone)),
-      rule.amountMinor === null
-        ? sql`normalize_merchant(${transactions.merchantName}) = ${payee}`
-        : eq(transactions.amountMinor, rule.amountMinor),
+      wanted,
     )).orderBy(transactions.transactionTime, transactions.id).all();
 }
 
 function project(source: Database, rule: Rule, occurrence: Occurrence, timezone: string) {
   const { name, amountMinor, merchantName, categoryId } = rule;
   return { ...occurrence, name, amountMinor, merchantName, categoryId,
-    matches: matches(source, rule, occurrence.dueDate, timezone) };
+    matches: matches(source, rule, occurrence.dueDate, timezone, occurrence.enteredAmountMinor) };
 }
 
 function pending(userId: string) {
@@ -98,7 +101,7 @@ export function createRecurringExpenseService(database: Database = db) {
       }
       const updatedAt = now.toISOString();
       if (Object.keys(patch).length) {
-        tx.update(occurrences).set({ version: sql`${occurrences.version} + 1`, updatedAt })
+        tx.update(occurrences).set({ version: sql`${occurrences.version} + 1`, enteredAmountMinor: null, updatedAt })
           .where(and(pending(userId), eq(occurrences.recurringExpenseId, id))).run();
       }
       return tx.update(rules).set({
@@ -178,7 +181,7 @@ export function createRecurringExpenseService(database: Database = db) {
 
   function resolve(userId: string, id: string, raw: unknown, now: Date, timezone: string) {
     const input = actionSchema.parse(raw);
-    return database.transaction((tx) => {
+    const outcome = database.transaction((tx) => {
       const row = tx.select().from(occurrences).where(and(eq(occurrences.id, id), eq(occurrences.userId, userId))).get();
       if (!row) throw new RecurringExpenseError("NOT_FOUND", "Fixed expense occurrence is unavailable", 404);
       const rule = getRule(tx, userId, row.recurringExpenseId);
@@ -204,12 +207,17 @@ export function createRecurringExpenseService(database: Database = db) {
       }
       if (row.status !== "pending") changed(row);
       if (input.action === "skip") return settle(tx, row, "skipped", null, stamp);
-      const current = project(tx, rule, row, timezone);
+      const enteredAmountMinor = input.action === "post" ? input.amount ?? null : row.enteredAmountMinor;
+      const current = project(tx, rule, { ...row, enteredAmountMinor }, timezone);
       if (input.action === "link") {
         if (!current.matches.some((match) => match.id === input.transactionId)) changed(current);
         return settle(tx, row, "linked", input.transactionId, stamp);
       }
-      if (current.matches.some((match) => !input.acknowledgedTransactionIds.includes(match.id))) changed(current);
+      if (current.matches.some((match) => !input.acknowledgedTransactionIds.includes(match.id))) {
+        // Committed before the refusal, so the list a client reloads offers the same payments.
+        tx.update(occurrences).set({ enteredAmountMinor }).where(eq(occurrences.id, id)).run();
+        return { unseen: current };
+      }
       const amountMinor = input.amount ?? rule.amountMinor;
       if (!amountMinor) throw new RecurringExpenseError("AMOUNT_REQUIRED", "Enter an amount for this expense", 422);
       if (input.date > calendarDate(now, timezone)) {
@@ -245,6 +253,8 @@ export function createRecurringExpenseService(database: Database = db) {
       }
       return settle(tx, row, "posted", result.items[0].transactionId, stamp);
     }, { behavior: "immediate" });
+    if ("unseen" in outcome) changed(outcome.unseen);
+    return outcome;
   }
 
   return { create, update, archive, list, sync, resolve };
