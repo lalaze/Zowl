@@ -18,6 +18,9 @@ const nextConfig: NextConfig = {
   poweredByHeader: false,
   experimental: {
     typedEnv: true,
+    // With a compile cache of several hundred MB on disk, the first request to a route can take
+    // longer than a browser test waits. Those tests run without it (playwright.config.ts).
+    turbopackFileSystemCacheForDev: process.env.NEXT_DEV_DISK_CACHE !== "off",
     // src/proxy.ts makes Next copy each non-GET request body before routing, and the copy stops
     // at this size (10 MiB by default). It must exceed the largest upload: a screenshot job.
     proxyClientMaxBodySize: 42 * 1024 * 1024,

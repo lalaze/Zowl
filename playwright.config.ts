@@ -48,6 +48,7 @@ export default defineConfig({
         ...serverEnvironment,
         DATABASE_URL: ".data/zowl-e2e.sqlite",
         FILE_STORAGE_ROOT: "storage/e2e",
+        NEXT_DEV_DISK_CACHE: "off",
         DEMO_EMAIL: "e2e@zowl.local",
         DEMO_PASSWORD: "zowl-e2e-password",
         RECEIPT_RECOGNITION_PROVIDER: "mock",
