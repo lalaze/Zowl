@@ -17,7 +17,6 @@ import {
 } from "@/db/schema";
 import {
   createAccountSettingsService,
-  getRecognitionProviderMetadata,
   profileSettingsInputSchema,
 } from "@/services/category-management-service/account-settings";
 import {
@@ -741,23 +740,5 @@ describe("account settings service", () => {
       referencePolicy: expect.stringContaining("Existing transactions and import records remain"),
     });
     expect(remove).toHaveBeenCalledWith("user-a", "file-a");
-  });
-
-  it("discloses third-party mode without exposing endpoint or API key", () => {
-    const metadata = getRecognitionProviderMetadata({
-      RECEIPT_RECOGNITION_PROVIDER: "http",
-      RECEIPT_RECOGNITION_HTTP_ENDPOINT: "https://recognition.example.test/v1",
-      RECEIPT_RECOGNITION_HTTP_API_KEY: "super-secret-key",
-      NODE_ENV: "production",
-    });
-    const serialized = JSON.stringify(metadata);
-
-    expect(metadata).toMatchObject({
-      mode: "third-party",
-      configured: true,
-      sendsImagesToThirdParty: true,
-    });
-    expect(serialized).not.toContain("recognition.example.test");
-    expect(serialized).not.toContain("super-secret-key");
   });
 });

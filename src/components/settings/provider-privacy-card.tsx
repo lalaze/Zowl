@@ -8,33 +8,26 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import type { QuickScreenshotProviderInfo } from "@/components/transactions/quick-screenshot-entry";
 import { translator, type Locale } from "@/lib/i18n/locale";
 
-export type RecognitionProviderMetadata = {
-  mode: "mock" | "third-party" | "unavailable";
-  providerLabel: string;
-  configured: boolean;
-  sendsImagesToThirdParty: boolean;
-  disclosure: string;
-  retentionPolicy: string;
-};
-
 export function ProviderPrivacyCard({
-  metadata,
+  provider,
   locale,
 }: {
-  metadata: RecognitionProviderMetadata;
+  provider: QuickScreenshotProviderInfo;
   locale: Locale;
 }) {
   const t = translator(locale);
-  const Icon = metadata.sendsImagesToThirdParty
+  const configured = provider.id !== "unavailable";
+  const Icon = provider.sendsImagesToThirdParty
     ? Cloud
-    : metadata.configured
+    : configured
       ? ShieldCheck
       : ShieldOff;
-  const badgeVariant = metadata.sendsImagesToThirdParty
+  const badgeVariant = provider.sendsImagesToThirdParty
     ? "warning"
-    : metadata.configured
+    : configured
       ? "success"
       : "danger";
 
@@ -44,9 +37,9 @@ export function ProviderPrivacyCard({
         <div className="flex flex-wrap items-center justify-between gap-3">
           <CardTitle>{t("Screenshot recognition and privacy", "截图识别与隐私")}</CardTitle>
           <Badge variant={badgeVariant}>
-            {metadata.sendsImagesToThirdParty
+            {provider.sendsImagesToThirdParty
               ? t("Sent to a third party", "会发送至第三方")
-              : metadata.configured
+              : configured
                 ? t("No external transfer", "不向外发送")
                 : t("Recognition unavailable", "识别不可用")}
           </Badge>
@@ -61,22 +54,22 @@ export function ProviderPrivacyCard({
       <CardContent className="space-y-3">
         <div
           className={`flex gap-3 rounded-2xl border-2 border-divider p-4 text-foreground ${
-            metadata.sendsImagesToThirdParty
+            provider.sendsImagesToThirdParty
               ? "bg-tint-amber"
               : "bg-tint-leaf"
           }`}
         >
           <Icon className="mt-0.5 size-5 shrink-0" />
           <div className="min-w-0 space-y-1">
-            <p className="text-sm font-bold">{metadata.providerLabel}</p>
-            <p className="text-sm leading-6">{metadata.disclosure}</p>
+            <p className="text-sm font-bold">{provider.label}</p>
+            <p className="text-sm leading-6">{provider.disclosure}</p>
           </div>
         </div>
         <div className="flex gap-3 rounded-2xl border-2 border-divider bg-surface p-4 text-muted">
           <HardDrive className="mt-0.5 size-5 shrink-0 text-subtle" />
           <div>
             <p className="text-sm font-bold text-foreground">{t("Third-party retention policy", "第三方留存说明")}</p>
-            <p className="mt-1 text-sm leading-6">{metadata.retentionPolicy}</p>
+            <p className="mt-1 text-sm leading-6">{provider.retentionPolicy}</p>
           </div>
         </div>
       </CardContent>

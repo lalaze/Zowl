@@ -14,12 +14,6 @@ import {
   fileStorageService,
   type FileStorage,
 } from "@/services/file-storage-service";
-import { createReceiptRecognitionProvider } from "@/services/receipt-recognition-service";
-import type { ReceiptRecognitionEnvironment } from "@/services/receipt-recognition-service/factory";
-import {
-  createSafeAiCategorizationRuntime,
-  type AiCategorizationEnvironment,
-} from "@/services/ai-categorization-service";
 
 export const storedFileIdSchema = z
   .string()
@@ -60,51 +54,6 @@ export class AccountSettingsError extends Error {
     super(message);
     this.name = "AccountSettingsError";
   }
-}
-
-export function getRecognitionProviderMetadata(
-  env: ReceiptRecognitionEnvironment = process.env,
-) {
-  try {
-    const provider = createReceiptRecognitionProvider({ env });
-    if (provider.sendsImagesToThirdParty) {
-      return {
-        mode: "third-party" as const,
-        providerLabel: "Configured external HTTP JSON Recognition service",
-        configured: true,
-        sendsImagesToThirdParty: true,
-        disclosure:
-          "Original screenshots are sent to the third-party service configured by the deployer, solely to extract transaction fields.",
-        retentionPolicy:
-          "Third-party retention depends on the provider agreement. Check before uploading.",
-      };
-    }
-    return {
-      mode: "mock" as const,
-      providerLabel: "Mock Local demo",
-      configured: true,
-      sendsImagesToThirdParty: false,
-      disclosure:
-        "Screenshots are not sent externally;Mock leaves transaction facts blank for manual confirmation against the original image.",
-      retentionPolicy: "Mock No third-party copies are created.",
-    };
-  } catch {
-    return {
-      mode: "unavailable" as const,
-      providerLabel: "Screenshot recognition configuration unavailable",
-      configured: false,
-      sendsImagesToThirdParty: false,
-      disclosure:
-        "The current configuration does not trigger external recognition. Uploaded originals remain available for manual entry.",
-      retentionPolicy: "No third-party service is called and no third-party copy is created.",
-    };
-  }
-}
-
-export function getAiCategorizationProviderMetadata(
-  env: AiCategorizationEnvironment = process.env,
-) {
-  return createSafeAiCategorizationRuntime({ env }).metadata;
 }
 
 export function createAccountSettingsService(

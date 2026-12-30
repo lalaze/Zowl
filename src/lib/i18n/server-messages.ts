@@ -282,28 +282,19 @@ const exactMessages: Record<string, string> = {
     "截图识别超时，请稍后重试或手动填写",
   "The current runtime has no available fetch": "当前运行环境没有可用的 fetch",
 
-  // Screenshot recognition provider metadata (label / providerLabel, disclosure, retentionPolicy)
+  // Screenshot recognition provider metadata (label, disclosure, retentionPolicy)
   "Mock Local demo": "Mock 本地演示",
   "Recognition service is currently unavailable": "识别服务当前不可用",
   "Configured third-party recognition service": "已配置的第三方识别服务",
-  "Configured external HTTP JSON Recognition service": "已配置的外部 HTTP JSON 识别服务",
   "Screenshot recognition configuration unavailable": "截图识别配置不可用",
   "Original screenshots are sent to the configured recognition service solely to extract transaction fields.":
     "原始截图会发送给已配置的识别服务，仅用于提取交易字段。",
-  "Original screenshots are sent to the third-party service configured by the deployer, solely to extract transaction fields.":
-    "原始截图会发送给部署者配置的第三方服务，仅用于提取交易字段。",
   "No images are sent externally. Use retained originals to fill in fields after upload.":
     "不会向外部发送图片。上传后可对照保留的原图填写字段。",
   "Screenshots are not sent externally. Complete missing fields using the original image.":
     "截图不会发送到外部。请对照原图补全缺失的字段。",
-  "Screenshots are not sent externally;Mock leaves transaction facts blank for manual confirmation against the original image.":
-    "截图不会发送到外部；Mock 模式不填写交易信息，需要对照原图手动确认。",
-  "The current configuration does not trigger external recognition. Uploaded originals remain available for manual entry.":
-    "当前配置不会触发外部识别，上传的原图仍可用于手动填写。",
   "Third-party retention depends on the agreement between the deployer and provider.":
     "第三方是否留存取决于部署者与服务商的协议。",
-  "Third-party retention depends on the provider agreement. Check before uploading.":
-    "第三方是否留存取决于与服务商的协议，请在上传前确认。",
   "No third-party service is called and no third-party copy is created.":
     "不会调用第三方服务，也不会产生第三方副本。",
   "Mock No third-party copies are created.": "Mock 模式不会产生第三方副本。",
