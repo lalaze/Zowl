@@ -1188,6 +1188,20 @@ describe("Alipay bill enrichment", () => {
       });
     });
 
+    it("completes a payment whose ID a transfer in the same statement also has", async () => {
+      insertCapture("capture-with-transfer");
+      const { batchId, items } = await stage([
+        cafeRow("ALI-SHARED", { type: "Excluded from income and expenses", amount: "20.00" }),
+        cafeRow("ALI-SHARED"),
+      ]);
+      expect(items.map((item) => item.decision)).toEqual(["import", "import"]);
+
+      expect(service.confirm(userId, batchId).batch).toMatchObject({ status: "completed" });
+      expect(
+        database.db.select().from(transactions).all().map((row) => [row.type, row.amountMinor]).sort(),
+      ).toEqual([["expense", 3_580], ["transfer", 2_000]]);
+    });
+
     it("does not look for a target for a closed statement row", async () => {
       insertCapture("capture-closed");
 

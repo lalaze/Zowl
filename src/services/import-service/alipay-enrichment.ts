@@ -114,8 +114,8 @@ function isPostedPayment(database: Database, userId: string, platformTransaction
           eq(transactions.userId, userId),
           eq(transactions.source, "alipay"),
           eq(transactions.platformTransactionId, platformTransactionId),
-          // A refund can be listed under the ID of its purchase.
-          ne(transactions.type, "refund"),
+          // A refund, transfer or income can be listed under the ID of the purchase.
+          eq(transactions.type, "expense"),
           isNull(transactions.voidedAt),
         ),
       )
