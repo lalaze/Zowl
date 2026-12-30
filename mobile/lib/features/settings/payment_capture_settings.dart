@@ -15,6 +15,7 @@ import '../common/page_states.dart';
 import '../common/sky.dart';
 import '../common/ze_labels.dart';
 import '../common/ze_surfaces.dart';
+import 'queued_captures.dart';
 
 class PaymentCaptureSettingsTile extends ConsumerWidget {
   const PaymentCaptureSettingsTile({super.key});
@@ -138,7 +139,14 @@ class _PaymentCaptureSettingsScreenState
 
   Future<void> _setEnabled(bool enabled) async {
     if (!enabled) {
-      await _run(() => _bridge.setEnabled(false));
+      await _run(() async {
+        final settled = await settleQueuedCaptures(
+          context,
+          ref,
+          proceedLabel: tr('Turn off anyway', '仍要关闭'),
+        );
+        if (settled) await _bridge.setEnabled(false);
+      });
       return;
     }
     final confirmed = await confirmDialog(

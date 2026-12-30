@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:zowl_mobile/core/l10n.dart';
 import 'package:zowl_mobile/core/models.dart';
+import 'package:zowl_mobile/core/providers.dart';
 import 'package:zowl_mobile/features/settings/admin_account_screen.dart';
 
 import 'support/test_harness.dart';
@@ -111,6 +113,31 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('请输入有效邮箱'), findsOneWidget);
     expect(find.text('密码至少需要 12 个字符'), findsOneWidget);
+  });
+
+  testWidgets('changing the own password asks about queued payments first', (
+    tester,
+  ) async {
+    final harness = await showAdminScreen(tester);
+    harness.capture
+      ..enableForTest()
+      ..setQueuedForTest(1);
+    await ProviderScope.containerOf(
+      tester.element(find.byType(AdminAccountScreen)),
+    ).read(authControllerProvider.future);
+
+    await tester.tap(find.text('Change password').first);
+    await tester.pumpAndSettle();
+    expect(find.text('1 payment record not uploaded yet'), findsOneWidget);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(find.text('Confirm change'), findsNothing);
+
+    // Another account's password leaves this phone signed in.
+    await tester.tap(find.text('Change password').last);
+    await tester.pumpAndSettle();
+    expect(find.text('Confirm change'), findsOneWidget);
+    expect(harness.capture.status.queuedCount, 1);
   });
 
   testWidgets('administrator can reset and disable a member account', (

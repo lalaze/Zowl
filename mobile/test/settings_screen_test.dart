@@ -116,6 +116,125 @@ void main() {
     expect(harness.capture.clearCalls, 1);
   });
 
+  Future<MobileTestHarness> openSession(
+    WidgetTester tester, {
+    int queued = 3,
+  }) async {
+    final harness = await MobileTestHarness.create();
+    harness.capture
+      ..enableForTest()
+      ..setQueuedForTest(queued);
+    await _show(tester, harness);
+    await tester.ensureVisible(find.text('Account and session'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Account and session'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Sign out'));
+    await tester.pumpAndSettle();
+    return harness;
+  }
+
+  testWidgets('signing out asks before it deletes queued payments', (
+    tester,
+  ) async {
+    final harness = await openSession(tester);
+    expect(harness.repository.logoutCalls, 0);
+    expect(harness.capture.clearCalls, 0);
+    expect(find.text('3 payment records not uploaded yet'), findsOneWidget);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(harness.repository.logoutCalls, 0);
+    expect(harness.capture.status.queuedCount, 3);
+
+    await tester.tap(find.text('Sign out'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Sign out anyway'));
+    await tester.pumpAndSettle();
+    expect(harness.capture.flushCalls, 0);
+    expect(harness.repository.logoutCalls, 1);
+    expect(harness.capture.clearCalls, 1);
+  });
+
+  testWidgets('signing out can upload first, under the signed-in account', (
+    tester,
+  ) async {
+    final harness = await openSession(tester);
+    final capture = harness.capture;
+    // One request takes at most 20 payments, so a queue can need several.
+    capture.onFlush = () =>
+        capture.setQueuedForTest(capture.status.queuedCount > 2 ? 2 : 0);
+    await tester.tap(find.text('Upload first'));
+    await tester.pumpAndSettle();
+    expect(capture.configuredUserId, testUser.id);
+    expect(capture.flushCalls, 2);
+    expect(harness.repository.logoutCalls, 1);
+    expect(capture.clearCalls, 1);
+  });
+
+  testWidgets('an upload that does not finish leaves the choice to the user', (
+    tester,
+  ) async {
+    final harness = await openSession(tester);
+    await tester.tap(find.text('Upload first'));
+    await tester.pump(const Duration(seconds: 5));
+    expect(find.text('Uploading…'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 30));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('did not finish'), findsOneWidget);
+    expect(harness.repository.logoutCalls, 0);
+    expect(harness.capture.status.queuedCount, 3);
+
+    // A payment captured while the question was open is asked about too.
+    harness.capture.setQueuedForTest(4);
+    await tester.tap(find.text('Sign out anyway'));
+    await tester.pumpAndSettle();
+    expect(harness.repository.logoutCalls, 0);
+    expect(find.text('4 payment records not uploaded yet'), findsOneWidget);
+    await tester.tap(find.text('Sign out anyway'));
+    await tester.pumpAndSettle();
+    expect(harness.repository.logoutCalls, 1);
+  });
+
+  testWidgets('turning capture off asks before it deletes queued payments', (
+    tester,
+  ) async {
+    applyLanguage(AppLanguage.zh);
+    addTearDown(() => applyLanguage(AppLanguage.en));
+    final harness = await MobileTestHarness.create();
+    harness.capture
+      ..enableForTest()
+      ..setQueuedForTest(2);
+    await tester.pumpWidget(
+      harness.screen(const PaymentCaptureSettingsScreen(), textScale: 2),
+    );
+    await tester.pumpAndSettle();
+    final master = find.widgetWithText(SwitchListTile, '总开关');
+    Future<void> turnOff() async {
+      await tester.scrollUntilVisible(
+        master,
+        160,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.tap(master);
+      await tester.pumpAndSettle();
+    }
+
+    await turnOff();
+    expect(harness.capture.status.enabled, isTrue);
+    expect(find.text('还有 2 条付款记录没上传'), findsOneWidget);
+    await tester.tap(find.text('取消'));
+    await tester.pumpAndSettle();
+    expect(harness.capture.status.enabled, isTrue);
+    expect(harness.capture.status.queuedCount, 2);
+
+    await turnOff();
+    harness.capture.onFlush = () => harness.capture.setQueuedForTest(0);
+    await tester.tap(find.text('先上传'));
+    await tester.pumpAndSettle();
+    expect(harness.capture.status.enabled, isFalse);
+    expect(harness.capture.flushCalls, 1);
+  });
+
   testWidgets('Android payment capture settings disclose and configure access', (
     tester,
   ) async {

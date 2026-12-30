@@ -16,6 +16,7 @@ import '../common/ze_labels.dart';
 import '../common/ze_rows.dart';
 import '../common/ze_surfaces.dart';
 import 'payment_capture_settings.dart';
+import 'queued_captures.dart';
 
 String _avatarName((String, String, IconData) avatar) =>
     tr(avatar.$1, avatar.$2);
@@ -298,7 +299,13 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   foregroundColor: context.ze.danger,
                   backgroundColor: context.ze.toneSoft(ZeTone.danger),
                 ),
-                onPressed: () {
+                onPressed: () async {
+                  final settled = await settleQueuedCaptures(
+                    context,
+                    ref,
+                    proceedLabel: tr('Sign out anyway', '仍要退出'),
+                  );
+                  if (!settled || !context.mounted) return;
                   Navigator.pop(context);
                   ref.read(authControllerProvider.notifier).logout();
                 },
