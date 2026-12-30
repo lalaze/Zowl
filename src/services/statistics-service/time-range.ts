@@ -63,6 +63,7 @@ export function zonedDateTimeToUtc(
   });
 
   let candidate = desired;
+  let previous = desired;
   for (let iteration = 0; iteration < 4; iteration += 1) {
     const parts = Object.fromEntries(
       formatter
@@ -78,11 +79,13 @@ export function zonedDateTimeToUtc(
       parts.minute,
       parts.second,
     );
-    const adjustment = desired - observedAsUtc;
-    candidate += adjustment;
-    if (adjustment === 0) break;
+    previous = candidate;
+    candidate += desired - observedAsUtc;
+    if (candidate === previous) break;
   }
-  return new Date(candidate);
+  // A clock change can skip this local time, and the search then alternates
+  // between the two sides of the gap. Take the side after it.
+  return new Date(Math.max(previous, candidate));
 }
 
 export function getMonthRange(month: string, timeZone: string) {
