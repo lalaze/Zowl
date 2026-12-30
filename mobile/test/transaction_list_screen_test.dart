@@ -232,6 +232,37 @@ void main() {
     },
   );
 
+  testWidgets('a payment pushed onto the next page is counted once', (
+    tester,
+  ) async {
+    final harness = await MobileTestHarness.create();
+    // A payment posted elsewhere moved the last row of page one to page two.
+    harness.repository.transactionsHandler = (request) async => TransactionPage(
+      items: request.page == 1
+          ? List.generate(12, _transaction)
+          : [_transaction(11), _transaction(12)],
+      pagination: Pagination(
+        page: request.page,
+        limit: 12,
+        total: 14,
+        totalPages: 2,
+      ),
+    );
+    await tester.pumpWidget(harness.screen(const TransactionListScreen()));
+    await tester.pumpAndSettle();
+    final ledger = find.byType(CustomScrollView);
+
+    await tester.fling(ledger, const Offset(0, -2000), 3000);
+    await tester.pumpAndSettle();
+    expect(find.text('Paged merchant 11'), findsOneWidget);
+    expect(find.text('Paged merchant 12'), findsOneWidget);
+
+    // Thirteen payments of 10.00 to 10.12.
+    await tester.drag(ledger, const Offset(0, 700));
+    await tester.pumpAndSettle();
+    expect(find.text('-¥130.78', skipOffstage: false), findsOneWidget);
+  });
+
   testWidgets('refreshing keeps the ledger visible and ignores stale pages', (
     tester,
   ) async {

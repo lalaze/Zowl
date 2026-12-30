@@ -210,8 +210,11 @@ class _TransactionListScreenState extends ConsumerState<TransactionListScreen> {
     try {
       final result = await _fetch(page: _page + 1);
       if (mounted && generation == _generation) {
+        // A payment posted since page one pushes rows already shown onto the
+        // next page.
+        final shown = {for (final item in _items) item.id};
         setState(() {
-          _items.addAll(result.items);
+          _items.addAll(result.items.where((item) => !shown.contains(item.id)));
           _regroup();
           _page = result.pagination.page;
           _totalPages = result.pagination.totalPages;
