@@ -165,6 +165,36 @@ describe("import posting confirmation", () => {
       expect(importedTransactions()).toHaveLength(501);
     });
 
+    it("posts a refunded WeChat purchase as the expense its refund row takes back", async () => {
+      const { batchId } = await service.upload(
+        userId,
+        new File(
+          [
+            [
+              "微信支付账单明细",
+              "交易时间,交易类型,交易对方,商品,收/支,金额(元),支付方式,当前状态,交易单号",
+              "2026-07-15 12:00:00,商户消费,示例书店,图书,支出,¥100.00,零钱,已全额退款,WX-1",
+              "2026-07-16 09:00:00,示例书店-退款,示例书店,/,收入,¥100.00,零钱,已全额退款,WX-2",
+            ].join("\n"),
+          ],
+          "wechat.csv",
+          { type: "text/csv" },
+        ),
+      );
+      service.confirm(userId, batchId);
+
+      expect(
+        database.db
+          .select({ type: transactions.type, amountMinor: transactions.amountMinor })
+          .from(transactions)
+          .orderBy(transactions.transactionTime)
+          .all(),
+      ).toEqual([
+        { type: "expense", amountMinor: 10_000 },
+        { type: "refund", amountMinor: 10_000 },
+      ]);
+    });
+
     it("counts each confirmation outcome on the completed batch", async () => {
       insertTransaction(database.db, userId, "existing-exact", {
         source: "alipay",

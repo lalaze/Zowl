@@ -22,16 +22,20 @@ function cleanText(value: string | undefined, maxLength: number) {
   return cleaned ? cleaned.slice(0, maxLength) : null;
 }
 
-function normalizeType(parsed: ParsedTransaction) {
-  const material = [parsed.type, parsed.status, parsed.description]
-    .filter(Boolean)
-    .join(" ")
-    .normalize("NFKC")
-    .toLocaleLowerCase("en-US");
+function searchableText(...values: Array<string | undefined>) {
+  return values.filter(Boolean).join(" ").normalize("NFKC").toLocaleLowerCase("en-US");
+}
 
-  if (/退款|refund/u.test(material)) return "refund" as const;
+function normalizeType(parsed: ParsedTransaction) {
+  const direction = searchableText(parsed.type);
+  const material = searchableText(parsed.type, parsed.status, parsed.description);
+  // Money that left stays an expense when its status says it was refunded
+  // later: the refund is a row of its own.
+  const paidOut = /支出|expense/u.test(direction) && !/退款|refund|收入|income/u.test(direction);
+
+  if (!paidOut && /退款|refund/u.test(material)) return "refund" as const;
   if (/不计收支|转账|transfer|excluded from income and expenses/u.test(material)) return "transfer" as const;
-  if (/收入|已收入|income|工资/u.test(material)) return "income" as const;
+  if (!paidOut && /收入|已收入|income|工资/u.test(material)) return "income" as const;
   if (/支出|已支出|expense/u.test(material)) return "expense" as const;
   return null;
 }

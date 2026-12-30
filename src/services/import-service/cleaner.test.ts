@@ -131,6 +131,11 @@ describe("transaction type", () => {
     [{ type: "收入", status: "退款成功" }, "refund"],
     [{ type: "不计收支", description: "订单退款" }, "refund"],
     [{ type: "Income", description: "expense reimbursement" }, "income"],
+    [{ type: "支出", status: "已全额退款" }, "expense"],
+    [{ type: "支出", status: "已退款(￥30.00)" }, "expense"],
+    [{ type: "Expense", description: "Non-refundable ticket" }, "expense"],
+    [{ type: "支出", description: "收入证明打印" }, "expense"],
+    [{ type: "支出", description: "转账备注:房租" }, "transfer"],
   ] as const)("reads %j as %s", (overrides, expected) => {
     const result = cleanParsedTransaction(parsedRow(overrides));
     expect(result.data.type).toBe(expected);
