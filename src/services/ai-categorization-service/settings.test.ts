@@ -9,7 +9,7 @@ import { aiCategorizationSettings, users } from "@/db/schema";
 import {
   createAiCategorizationSettingsService,
   type AiCategorizationSettingsInput,
-} from "@/services/ai-categorization-service";
+} from "@/services/ai-categorization-service/settings";
 
 const encryptionKey = Buffer.alloc(32, 7).toString("base64");
 

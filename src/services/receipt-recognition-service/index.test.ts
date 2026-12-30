@@ -1,16 +1,16 @@
 import { describe, expect, it, vi } from "vitest";
 
+import { MAX_PROVIDER_RESPONSE_BYTES } from "@/lib/limited-json";
+import { ReceiptRecognitionError } from "@/services/receipt-recognition-service/error";
+import { createReceiptRecognitionProvider } from "@/services/receipt-recognition-service/factory";
+import { HttpJsonReceiptRecognitionProvider } from "@/services/receipt-recognition-service/http-json-provider";
+import { MockReceiptRecognitionProvider } from "@/services/receipt-recognition-service/mock-provider";
 import {
-  createReceiptRecognitionProvider,
-  HttpJsonReceiptRecognitionProvider,
-  MockReceiptRecognitionProvider,
-  MAX_PROVIDER_RESPONSE_BYTES,
   receiptRecognitionJsonSchema,
   receiptRecognitionResultSchema,
-  ReceiptRecognitionError,
-  type ReceiptRecognitionInput,
   type ReceiptRecognitionResult,
-} from "@/services/receipt-recognition-service";
+} from "@/services/receipt-recognition-service/schema";
+import type { ReceiptRecognitionInput } from "@/services/receipt-recognition-service/types";
 
 const image: ReceiptRecognitionInput = {
   bytes: new Uint8Array([0x89, 0x50, 0x4e, 0x47]),

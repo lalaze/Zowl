@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { readLimitedJson, type LimitedJsonFailure } from "@/lib/limited-json";
 import { AiCategorizationError } from "@/services/ai-categorization-service/error";
 import {
   orderDetailsJsonSchema,
@@ -19,7 +20,11 @@ import type {
   OrderDetailsResult,
 } from "@/services/ai-categorization-service/types";
 
-export const MAX_AI_PROVIDER_RESPONSE_BYTES = 1024 * 1024;
+const responseFailureMessages: Record<LimitedJsonFailure, string> = {
+  INVALID_PROVIDER_CONTENT_TYPE: "AI categorization service did not return JSON content",
+  PROVIDER_RESPONSE_TOO_LARGE: "AI categorization response is too large",
+  INVALID_PROVIDER_JSON: "AI categorization service did not return valid JSON",
+};
 /** The person reads `reason` next to the suggestion, so it follows their UI language. */
 const reasonLanguage = { en: "English", zh: "Simplified Chinese" } as const;
 const MIN_TIMEOUT_MS = 100;
@@ -114,78 +119,6 @@ const chatCompletionSchema = z
       .min(1),
   })
   .passthrough();
-
-function isJsonContentType(value: string | null) {
-  const mediaType = value?.split(";", 1)[0]?.trim().toLowerCase();
-  return (
-    mediaType === "application/json" ||
-    (mediaType?.startsWith("application/") && mediaType.endsWith("+json")) ||
-    false
-  );
-}
-
-async function readLimitedJson(response: Response) {
-  if (!isJsonContentType(response.headers.get("content-type"))) {
-    void response.body?.cancel().catch(() => undefined);
-    throw new AiCategorizationError(
-      "INVALID_PROVIDER_CONTENT_TYPE",
-      "AI categorization service did not return JSON content",
-    );
-  }
-  const declaredLength = Number(response.headers.get("content-length"));
-  if (
-    Number.isFinite(declaredLength) &&
-    declaredLength > MAX_AI_PROVIDER_RESPONSE_BYTES
-  ) {
-    void response.body?.cancel().catch(() => undefined);
-    throw new AiCategorizationError(
-      "PROVIDER_RESPONSE_TOO_LARGE",
-      "AI categorization response is too large",
-    );
-  }
-  if (!response.body) {
-    throw new AiCategorizationError(
-      "INVALID_PROVIDER_JSON",
-      "AI categorization service did not return valid JSON",
-    );
-  }
-
-  const reader = response.body.getReader();
-  const chunks: Uint8Array[] = [];
-  let totalLength = 0;
-  try {
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      totalLength += value.byteLength;
-      if (totalLength > MAX_AI_PROVIDER_RESPONSE_BYTES) {
-        void reader.cancel().catch(() => undefined);
-        throw new AiCategorizationError(
-          "PROVIDER_RESPONSE_TOO_LARGE",
-          "AI categorization response is too large",
-        );
-      }
-      chunks.push(value);
-    }
-  } finally {
-    reader.releaseLock();
-  }
-
-  const bytes = new Uint8Array(totalLength);
-  let offset = 0;
-  for (const chunk of chunks) {
-    bytes.set(chunk, offset);
-    offset += chunk.byteLength;
-  }
-  try {
-    return JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
-  } catch {
-    throw new AiCategorizationError(
-      "INVALID_PROVIDER_JSON",
-      "AI categorization service did not return valid JSON",
-    );
-  }
-}
 
 function parseContent(content: unknown) {
   if (typeof content === "object" && content !== null) return content;
@@ -439,7 +372,10 @@ export class OpenAiCompatibleCategorizationProvider
         );
       }
       const envelope = chatCompletionSchema.safeParse(
-        await readLimitedJson(response),
+        await readLimitedJson(
+          response,
+          (code) => new AiCategorizationError(code, responseFailureMessages[code]),
+        ),
       );
       if (!envelope.success) {
         throw new AiCategorizationError(

@@ -1,16 +1,21 @@
 import { describe, expect, it, vi } from "vitest";
 
+import { MAX_PROVIDER_RESPONSE_BYTES } from "@/lib/limited-json";
+import { AiCategorizationError } from "@/services/ai-categorization-service/error";
 import {
-  AiCategorizationError,
   createAiCategorizationRuntime,
   createSafeAiCategorizationRuntime,
+} from "@/services/ai-categorization-service/factory";
+import {
   isLoopbackAiProviderHostname,
   isPrivateAiProviderHostname,
   OpenAiCompatibleCategorizationProvider,
-  sanitizeAiCategoryBatchInput,
-  type AiCategoryBatchInput,
-  type OrderDetailsInput,
-} from "@/services/ai-categorization-service";
+} from "@/services/ai-categorization-service/openai-compatible-provider";
+import { sanitizeAiCategoryBatchInput } from "@/services/ai-categorization-service/schema";
+import type {
+  AiCategoryBatchInput,
+  OrderDetailsInput,
+} from "@/services/ai-categorization-service/types";
 
 const input: AiCategoryBatchInput = {
   categories: [
@@ -214,6 +219,22 @@ describe("OpenAI-compatible AI categorization provider", () => {
     const request = vi.fn(async () => response());
     await expect(provider(request).classifyBatch(input)).rejects.toMatchObject({
       code,
+    });
+  });
+
+  it.each([
+    ["INVALID_PROVIDER_CONTENT_TYPE", "did not return JSON content", "{}", { "content-type": "text/plain" }],
+    ["PROVIDER_RESPONSE_TOO_LARGE", "is too large", "{}", { "content-type": "application/json", "content-length": String(MAX_PROVIDER_RESPONSE_BYTES + 1) }],
+    ["PROVIDER_RESPONSE_TOO_LARGE", "is too large", new Uint8Array(MAX_PROVIDER_RESPONSE_BYTES + 1), { "content-type": "application/json", "content-length": "1" }],
+    ["INVALID_PROVIDER_JSON", "did not return valid JSON", "{", { "content-type": "application/json" }],
+  ])("rejects an unusable body with %s: %s", async (code, message, body, headers) => {
+    const request = vi.fn(async () => new Response(body, { headers: new Headers(headers) }));
+
+    await expect(provider(request).classifyBatch(input)).rejects.toMatchObject({
+      name: "AiCategorizationError",
+      code,
+      status: 502,
+      message: expect.stringContaining(message),
     });
   });
 
