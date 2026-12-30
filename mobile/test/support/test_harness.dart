@@ -285,9 +285,6 @@ class FakeZowlRepository extends ZowlRepository {
   NotificationCapturePage notificationCapturePage = testNotificationCapturePage;
   NotificationCaptureSettings notificationCaptureSettingsValue =
       const NotificationCaptureSettings(
-        autoPostAlipay: false,
-        autoPostWechat: false,
-        autoPostCmb: false,
         autoPostMaxAmountMinor: 50000,
         autoPostTrustedMaxAmountMinor: 500000,
       );

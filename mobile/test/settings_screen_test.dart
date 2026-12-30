@@ -434,11 +434,6 @@ void main() {
           (input) async {
             final current = harness.repository.notificationCaptureSettingsValue;
             final updated = NotificationCaptureSettings(
-              autoPostAlipay:
-                  input['autoPostAlipay'] as bool? ?? current.autoPostAlipay,
-              autoPostWechat:
-                  input['autoPostWechat'] as bool? ?? current.autoPostWechat,
-              autoPostCmb: input['autoPostCmb'] as bool? ?? current.autoPostCmb,
               autoPostPaymentPages:
                   input['autoPostPaymentPages'] as bool? ??
                   current.autoPostPaymentPages,
