@@ -423,6 +423,16 @@ describe("Alipay bill enrichment", () => {
       expect(database.db.select().from(transactions).all()).toHaveLength(2);
     });
 
+    it("posts a capture at the exact time of a statement payment of another merchant", async () => {
+      service.confirm(userId, (await stage([cafeRow("ALI-OTHER")])).batchId);
+      insertCapture("capture-same-moment", { facts: { merchantName: "Harbor Bakery" } });
+
+      expect(captureService.confirm(userId, "capture-same-moment", { decision: "post" })).toMatchObject({
+        status: "completed",
+      });
+      expect(database.db.select().from(transactions).all()).toHaveLength(2);
+    });
+
     it("posts a payment that a later statement lists next to an enriched one", async () => {
       const { transactionId } = postedCaptureTransaction("enriched-earlier");
       service.confirm(userId, (await stage([cafeRow("ALI-FIRST")])).batchId);

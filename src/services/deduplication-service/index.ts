@@ -3,7 +3,6 @@ import { unionAll } from "drizzle-orm/sqlite-core";
 
 import type { Database } from "@/db/client";
 import {
-  importSources,
   recurringExpenseOccurrences,
   transactions,
   users,
@@ -40,6 +39,8 @@ type CheckOptions = {
   cohort?: CandidateCohort;
   /** The user chose to post this candidate whatever it matches in the cohort. */
   kept?: boolean;
+  /** The candidate is a row of a statement file, which can be imported twice. */
+  statementRow?: boolean;
 };
 
 const deduplicationAlgorithmVersion = 4;
@@ -159,7 +160,7 @@ export function createDeduplicationService(database: Database) {
 
     const sameFacts = checkFacts(userId, [{ ...input, transactionTime, fingerprint }], options)[0]!;
     const posted =
-      sameFacts.status === "unique" && !input.platformTransactionId && !options.excludeTransactionId
+      sameFacts.status === "unique" && options.statementRow && !input.platformTransactionId
         ? (sameMoment(userId, candidate) ?? sameFacts)
         : sameFacts;
     // A posted match outranks a possible one in the cohort: whoever keeps the
@@ -177,7 +178,6 @@ export function createDeduplicationService(database: Database) {
    * by its merchant. Once the user renames that, only the exact moment is left.
    */
   function sameMoment(userId: string, candidate: CohortCandidate) {
-    if (!importSources.some((source) => source === candidate.source)) return null;
     const match = database
       .select({ id: transactions.id })
       .from(transactions)

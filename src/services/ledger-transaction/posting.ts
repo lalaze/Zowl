@@ -155,6 +155,7 @@ export function createPostingCommand(database: Database) {
           skipRecurringRule: fromOccurrence,
           cohort,
           kept: item.duplicateOverride?.coversCohort,
+          statementRow: provenance.kind === "file_import",
         });
         const assessmentSnapshot = toDuplicateAssessment(assessment);
         const categoryIssue =

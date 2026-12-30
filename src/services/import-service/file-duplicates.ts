@@ -92,7 +92,7 @@ export function createFileDuplicateReview(database: Database, userId: string) {
     const result = deduplication.check(
       userId,
       row.data,
-      compareWithFile ? { cohort, kept: choice === "kept" } : {},
+      { statementRow: true, ...(compareWithFile ? { cohort, kept: choice === "kept" } : {}) },
     );
     const assessment = toDuplicateAssessment(result);
     const digest = reviewDigest(assessment);
