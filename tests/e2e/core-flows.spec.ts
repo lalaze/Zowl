@@ -416,7 +416,7 @@ test.describe.serial("core money flows", () => {
     ).toBeVisible();
   });
 
-  test("surfaces a possible duplicate discovered during final confirmation", async ({
+  test("lists a possible duplicate inside a statement before confirmation", async ({
     page,
   }) => {
     await login(page);
@@ -434,7 +434,10 @@ test.describe.serial("core money flows", () => {
       buffer: Buffer.from(csv),
     });
     await page.getByRole("button", { name: "Parse and preview" }).click();
-    await page.getByRole("button", { name: "Confirm import 2 transactions" }).click();
+    await expect(
+      page.getByRole("button", { name: "Confirm import 1 transactions" }),
+    ).toBeDisabled();
+    await page.getByRole("link", { name: "Review each item" }).click();
 
     await expect(page).toHaveURL(/reviewDuplicates=1/u);
     const duplicateDialog = page.getByRole("dialog", {
