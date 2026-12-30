@@ -20,6 +20,7 @@ import {
   createLedgerTransactionService,
   LedgerTransactionError,
 } from "@/services/ledger-transaction";
+import { stagedCandidateFacts } from "@/services/ledger-transaction/staged-outcome";
 
 export const historicalAiPreviewSchema = z
   .object({
@@ -244,16 +245,7 @@ export function createHistoricalAiReclassificationService(
           transactionId: current.id,
           expectedRevisionId: current.currentRevisionId,
           operationId: `ai-reclass:${input.operationId}:${index}`,
-          facts: {
-            type: current.type,
-            amountMinor: current.amountMinor,
-            currency: current.currency,
-            merchantName: current.merchantName,
-            description: current.description,
-            categoryId: target.id,
-            transactionTime: current.transactionTime,
-            paymentMethod: current.paymentMethod,
-          },
+          facts: { ...stagedCandidateFacts(current), categoryId: target.id },
           learnCategoryRule:
             change.learnCategoryRule && Boolean(current.merchantName),
         });

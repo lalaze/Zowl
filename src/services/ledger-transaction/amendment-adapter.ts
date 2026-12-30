@@ -1,9 +1,9 @@
 import { db, type Database } from "@/db/client";
-import { decimalToMinor } from "@/lib/money";
 import {
   createLedgerTransactionService,
   LedgerTransactionError,
 } from "@/services/ledger-transaction";
+import { transactionInputFacts } from "@/services/ledger-transaction/validation";
 import { createTransactionService } from "@/services/transaction-service";
 import {
   transactionAmendmentInputSchema,
@@ -20,31 +20,11 @@ export function createTransactionAmendmentAdapter(database: Database = db) {
     input: TransactionAmendmentInput,
   ) {
     const parsed = transactionAmendmentInputSchema.parse(input);
-    let amountMinor: number;
-    try {
-      amountMinor = decimalToMinor(parsed.amount, parsed.currency);
-    } catch (error) {
-      throw new LedgerTransactionError(
-        "INVALID_AMOUNT",
-        error instanceof Error ? error.message : "Invalid amount format",
-        422,
-      );
-    }
-
     const outcome = ledger.amendTransaction(userId, {
       transactionId,
       expectedRevisionId: parsed.expectedRevisionId,
       operationId: parsed.operationId,
-      facts: {
-        type: parsed.type,
-        amountMinor,
-        currency: parsed.currency,
-        merchantName: parsed.merchantName,
-        description: parsed.description,
-        categoryId: parsed.categoryId,
-        transactionTime: parsed.transactionTime,
-        paymentMethod: parsed.paymentMethod,
-      },
+      facts: transactionInputFacts(parsed),
       duplicateOverride: parsed.duplicateOverride,
       learnCategoryRule: parsed.learnCategoryRule,
     });

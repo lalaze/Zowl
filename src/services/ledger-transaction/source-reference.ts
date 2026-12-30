@@ -21,6 +21,22 @@ function invalidSourceReference(message: string): never {
   throw new LedgerTransactionError("INVALID_SOURCE_REFERENCE", message, 409);
 }
 
+/** The command must repeat the stored row's decision and candidate exactly. */
+function assertUnchanged(
+  item: PostingConfirmationCommand["items"][number],
+  storedDecision: string,
+  expectedCandidate: PostingConfirmationCommand["items"][number]["candidate"],
+  message: string,
+) {
+  const expectedDecision = storedDecision === "skip" ? "skip" : "post";
+  if (
+    item.decision !== expectedDecision ||
+    ledgerCommandDigest(expectedCandidate) !== ledgerCommandDigest(item.candidate)
+  ) {
+    invalidSourceReference(message);
+  }
+}
+
 export function assertSourceReference(
   database: Database,
   userId: string,
@@ -97,13 +113,7 @@ export function assertSourceReference(
           typeof normalized?.status === "string" ? normalized.status : null,
       },
     };
-    const expectedDecision = storedItem.decision === "skip" ? "skip" : "post";
-    if (
-      item.decision !== expectedDecision ||
-      ledgerCommandDigest(expectedCandidate) !== ledgerCommandDigest(item.candidate)
-    ) {
-      invalidSourceReference("Import item changed before final confirmation");
-    }
+    assertUnchanged(item, storedItem.decision, expectedCandidate, "Import item changed before final confirmation");
     return;
   }
 
@@ -144,15 +154,7 @@ export function assertSourceReference(
         confidenceBasisPoints: storedCapture.confidenceBasisPoints,
       },
     };
-    const expectedDecision =
-      storedCapture.decision === "skip" ? "skip" : "post";
-    if (
-      item.decision !== expectedDecision ||
-      ledgerCommandDigest(expectedCandidate) !==
-        ledgerCommandDigest(item.candidate)
-    ) {
-      invalidSourceReference("Notification candidate changed before final confirmation");
-    }
+    assertUnchanged(item, storedCapture.decision, expectedCandidate, "Notification candidate changed before final confirmation");
     return;
   }
 
@@ -216,11 +218,5 @@ export function assertSourceReference(
       confidenceBasisPoints: confidence,
     },
   };
-  const expectedDecision = storedItem.decision === "skip" ? "skip" : "post";
-  if (
-    item.decision !== expectedDecision ||
-    ledgerCommandDigest(expectedCandidate) !== ledgerCommandDigest(item.candidate)
-  ) {
-    invalidSourceReference("Screenshot item changed before final confirmation");
-  }
+  assertUnchanged(item, storedItem.decision, expectedCandidate, "Screenshot item changed before final confirmation");
 }

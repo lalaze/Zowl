@@ -164,16 +164,7 @@ export function createAlipayBillEnrichmentMatcher(database: Database) {
       ) {
         return [];
       }
-      const facts = ledgerFactsSchema.parse({
-        type: transaction.type,
-        amountMinor: transaction.amountMinor,
-        currency: transaction.currency,
-        merchantName: transaction.merchantName,
-        description: transaction.description,
-        categoryId: transaction.categoryId,
-        transactionTime: transaction.transactionTime,
-        paymentMethod: transaction.paymentMethod,
-      });
+      const facts = ledgerFactsSchema.parse(transaction);
       const originalFacts = parsedCapture.data;
       const origins = resolvedFieldOrigins(capture);
       for (const field of Object.keys(origins) as BillEnrichmentField[]) {

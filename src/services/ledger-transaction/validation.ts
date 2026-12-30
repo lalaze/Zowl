@@ -3,8 +3,14 @@ import { and, eq } from "drizzle-orm";
 import type { Database } from "@/db/client";
 import { categories } from "@/db/schema";
 import { categoryKindSupportsTransaction } from "@/lib/category-kind";
+import { decimalToMinor } from "@/lib/money";
 import { LedgerTransactionError } from "@/services/ledger-transaction/error";
-import type { SourceProvenance } from "@/services/ledger-transaction/schema";
+import type {
+  LedgerFacts,
+  SourceProvenance,
+} from "@/services/ledger-transaction/schema";
+import { stagedCandidateFacts } from "@/services/ledger-transaction/staged-outcome";
+import type { TransactionInput } from "@/services/transaction-service/schema";
 
 type TransactionType = "expense" | "income" | "transfer" | "refund";
 
@@ -39,6 +45,21 @@ export function assertLedgerCategory(
   if (issue) {
     throw new LedgerTransactionError("INVALID_CATEGORY", issue.message, 422);
   }
+}
+
+/** The ledger facts of a transaction form, whose amount is still decimal text. */
+export function transactionInputFacts(input: TransactionInput): LedgerFacts {
+  let amountMinor: number;
+  try {
+    amountMinor = decimalToMinor(input.amount, input.currency);
+  } catch (error) {
+    throw new LedgerTransactionError(
+      "INVALID_AMOUNT",
+      error instanceof Error ? error.message : "Invalid amount format",
+      422,
+    );
+  }
+  return stagedCandidateFacts({ ...input, amountMinor });
 }
 
 export function transactionSource(provenance: SourceProvenance) {
