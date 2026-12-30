@@ -81,6 +81,8 @@ export function createRecurringExpenseService(database: Database = db) {
 
   function update(userId: string, id: string, raw: unknown, now: Date, timezone: string) {
     const { version, paused, ...patch } = changeSchema.parse(raw);
+    // A page left open can edit a rule before anything has read the date that just came due.
+    sync(userId, now, timezone);
     return database.transaction((tx) => {
       const rule = getRule(tx, userId, id);
       if (rule.version !== version) changed();

@@ -60,6 +60,12 @@ it("pauses, resumes without backfill, changes cadence and archives only pending 
   expect(database.db.select().from(recurringExpenseOccurrences).all()).toMatchObject([{ status: "skipped" }]);
 });
 
+it.each([{ paused: true }, { dayOfMonth: 5 }])("keeps a date that came due before the edit %j", (patch) => {
+  const { id } = service.create("a", rule, new Date("2027-01-30T06:00Z"), zone);
+  service.update("a", id, { version: 1, ...patch }, now, zone);
+  expect(list().pending.map((o) => o.dueDate)).toEqual(["2027-01-31"]);
+});
+
 it("auto-links a unique normalized payee, excludes settled transactions, and honors undo", () => {
   service.create("a", rule, now, zone);
   payment("ok");
