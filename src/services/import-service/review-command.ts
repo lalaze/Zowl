@@ -16,8 +16,11 @@ import type { ImportItemEditInput } from "@/services/import-service/cleaner";
 import { ImportServiceError } from "@/services/import-service/error";
 import { storedNormalizedSchema } from "@/services/import-service/schema";
 import {
-  getImportBatchRow,
+  assertBatchReviewing,
+  ownedImportItem,
   refreshImportBatchCounts,
+  requireImportBatch,
+  requireImportItem,
 } from "@/services/import-service/state";
 import type { NormalizedImportTransaction } from "@/services/import-service/types";
 import type {
@@ -34,33 +37,21 @@ export function createImportReviewCommands(database: Database) {
   const deduplication = createDeduplicationService(database);
   const enrichmentMatcher = createAlipayBillEnrichmentMatcher(database);
 
+  /** A missing batch reads as a missing item here, unlike in updateItem. */
+  function requireEditableItem(userId: string, batchId: string, itemId: string) {
+    const item = requireImportItem(database, userId, batchId, itemId);
+    assertBatchReviewing(requireImportBatch(database, userId, batchId));
+    return item;
+  }
+
   function updateItem(
     userId: string,
     batchId: string,
     itemId: string,
     input: ImportItemEditInput,
   ) {
-    const batch = getImportBatchRow(database, userId, batchId);
-    if (!batch) {
-      throw new ImportServiceError("BATCH_NOT_FOUND", "Import batch not found", 404);
-    }
-    if (batch.status !== "reviewing") {
-      throw new ImportServiceError("BATCH_NOT_EDITABLE", "Import batch is no longer editable", 409);
-    }
-    const item = database
-      .select()
-      .from(importItems)
-      .where(
-        and(
-          eq(importItems.id, itemId),
-          eq(importItems.batchId, batchId),
-          eq(importItems.userId, userId),
-        ),
-      )
-      .get();
-    if (!item) {
-      throw new ImportServiceError("ITEM_NOT_FOUND", "Import record not found", 404);
-    }
+    assertBatchReviewing(requireImportBatch(database, userId, batchId));
+    const item = requireImportItem(database, userId, batchId, itemId);
 
     const current = storedNormalizedSchema.safeParse(item.normalizedData);
     if (!current.success) {
@@ -178,26 +169,10 @@ export function createImportReviewCommands(database: Database) {
         resultTransactionId: null,
         updatedAt: new Date().toISOString(),
       })
-      .where(
-        and(
-          eq(importItems.id, itemId),
-          eq(importItems.batchId, batchId),
-          eq(importItems.userId, userId),
-        ),
-      )
+      .where(ownedImportItem(userId, batchId, itemId))
       .run();
     refreshImportBatchCounts(database, userId, batchId);
-    return database
-      .select()
-      .from(importItems)
-      .where(
-        and(
-          eq(importItems.id, itemId),
-          eq(importItems.batchId, batchId),
-          eq(importItems.userId, userId),
-        ),
-      )
-      .get()!;
+    return requireImportItem(database, userId, batchId, itemId);
   }
 
   function setItemDecision(
@@ -206,24 +181,7 @@ export function createImportReviewCommands(database: Database) {
     itemId: string,
     decision: "skip" | "import" | "import_anyway",
   ) {
-    const item = database
-      .select()
-      .from(importItems)
-      .where(
-        and(
-          eq(importItems.id, itemId),
-          eq(importItems.batchId, batchId),
-          eq(importItems.userId, userId),
-        ),
-      )
-      .get();
-    const batch = getImportBatchRow(database, userId, batchId);
-    if (!item || !batch) {
-      throw new ImportServiceError("ITEM_NOT_FOUND", "Import record not found", 404);
-    }
-    if (batch.status !== "reviewing") {
-      throw new ImportServiceError("BATCH_NOT_EDITABLE", "Import batch is no longer editable", 409);
-    }
+    const item = requireEditableItem(userId, batchId, itemId);
     if (
       item.enrichmentData?.status === "conflict" &&
       decision !== "skip"
@@ -248,7 +206,7 @@ export function createImportReviewCommands(database: Database) {
     database
       .update(importItems)
       .set({ decision: resolvedDecision, updatedAt: new Date().toISOString() })
-      .where(eq(importItems.id, itemId))
+      .where(ownedImportItem(userId, batchId, itemId))
       .run();
     refreshImportBatchCounts(database, userId, batchId);
     return resolvedDecision;
@@ -262,24 +220,7 @@ export function createImportReviewCommands(database: Database) {
       Record<BillEnrichmentField, BillEnrichmentResolution>
     >,
   ) {
-    const batch = getImportBatchRow(database, userId, batchId);
-    const item = database
-      .select()
-      .from(importItems)
-      .where(
-        and(
-          eq(importItems.id, itemId),
-          eq(importItems.batchId, batchId),
-          eq(importItems.userId, userId),
-        ),
-      )
-      .get();
-    if (!batch || !item) {
-      throw new ImportServiceError("ITEM_NOT_FOUND", "Import record not found", 404);
-    }
-    if (batch.status !== "reviewing") {
-      throw new ImportServiceError("BATCH_NOT_EDITABLE", "Import batch is no longer editable", 409);
-    }
+    const item = requireEditableItem(userId, batchId, itemId);
     const enrichment = item.enrichmentData;
     if (!enrichment?.targetKind) {
       throw new ImportServiceError(
@@ -302,20 +243,10 @@ export function createImportReviewCommands(database: Database) {
         decision: resolved ? "import" : "pending",
         updatedAt: new Date().toISOString(),
       })
-      .where(
-        and(
-          eq(importItems.id, itemId),
-          eq(importItems.batchId, batchId),
-          eq(importItems.userId, userId),
-        ),
-      )
+      .where(ownedImportItem(userId, batchId, itemId))
       .run();
     refreshImportBatchCounts(database, userId, batchId);
-    return database
-      .select()
-      .from(importItems)
-      .where(eq(importItems.id, itemId))
-      .get()!;
+    return requireImportItem(database, userId, batchId, itemId);
   }
 
   return { updateItem, setItemDecision, setEnrichmentResolution };

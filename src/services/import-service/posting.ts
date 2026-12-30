@@ -19,8 +19,10 @@ import { ImportServiceError } from "@/services/import-service/error";
 import type { createImportReviewQueries } from "@/services/import-service/review-query";
 import { confirmableNormalizedSchema } from "@/services/import-service/schema";
 import {
-  getImportBatchRow,
+  ownedImportBatch,
+  ownedImportItem,
   refreshImportBatchCounts,
+  requireImportBatch,
 } from "@/services/import-service/state";
 import type {
   BillEnrichmentField,
@@ -118,13 +120,7 @@ function recordNeedsReview(
           decision: "pending",
           updatedAt: now,
         })
-        .where(
-          and(
-            eq(importItems.id, review.sourceItemRef),
-            eq(importItems.batchId, batchId),
-            eq(importItems.userId, userId),
-          ),
-        )
+        .where(ownedImportItem(userId, batchId, review.sourceItemRef))
         .run();
     }
     tx.update(importBatches)
@@ -132,9 +128,7 @@ function recordNeedsReview(
         confirmationVersion: confirmationVersion + 1,
         updatedAt: now,
       })
-      .where(
-        and(eq(importBatches.id, batchId), eq(importBatches.userId, userId)),
-      )
+      .where(ownedImportBatch(userId, batchId))
       .run();
   });
 }
@@ -185,13 +179,7 @@ function recordValidationIssues(
       }));
       tx.update(importItems)
         .set({ validationErrors, decision: "pending", updatedAt: now })
-        .where(
-          and(
-            eq(importItems.id, item.id),
-            eq(importItems.batchId, batchId),
-            eq(importItems.userId, userId),
-          ),
-        )
+        .where(ownedImportItem(userId, batchId, item.id))
         .run();
       return [{ ...item, validationErrors, decision: "pending" as const }];
     });
@@ -293,7 +281,7 @@ function applyBillEnrichmentItem(
         resultCode: "SKIPPED_BY_USER",
         updatedAt: now,
       })
-      .where(eq(importItems.id, item.id))
+      .where(ownedImportItem(userId, item.batchId, item.id))
       .run();
     return;
   }
@@ -401,7 +389,7 @@ function applyBillEnrichmentItem(
       duplicateTransactionId: null,
       updatedAt: now,
     })
-    .where(eq(importItems.id, item.id))
+    .where(ownedImportItem(userId, item.batchId, item.id))
     .run();
 }
 
@@ -412,10 +400,7 @@ export function createImportPostingWorkflow(
   getReview: GetReview,
 ) {
   function confirm(userId: string, batchId: string) {
-    const batch = getImportBatchRow(database, userId, batchId);
-    if (!batch) {
-      throw new ImportServiceError("BATCH_NOT_FOUND", "Import batch not found", 404);
-    }
+    const batch = requireImportBatch(database, userId, batchId);
     if (batch.status === "completed") return getReview(userId, batchId);
     if (batch.status !== "reviewing") {
       throw new ImportServiceError("BATCH_NOT_CONFIRMABLE", "This batch cannot be confirmed", 409);
@@ -442,8 +427,7 @@ export function createImportPostingWorkflow(
           .set({ updatedAt: now })
           .where(
             and(
-              eq(importBatches.id, batchId),
-              eq(importBatches.userId, userId),
+              ownedImportBatch(userId, batchId),
               eq(importBatches.status, "reviewing"),
               eq(importBatches.confirmationVersion, batch.confirmationVersion),
             ),
@@ -484,7 +468,7 @@ export function createImportPostingWorkflow(
                 resultCode: "SKIPPED_INVALID",
                 updatedAt: now,
               })
-              .where(eq(importItems.id, item.id))
+              .where(ownedImportItem(userId, batchId, item.id))
               .run();
             continue;
           }
@@ -514,7 +498,7 @@ export function createImportPostingWorkflow(
           transactionalDatabase
             .update(importItems)
             .set(stagedOutcomeColumns(outcome, item, now))
-            .where(eq(importItems.id, item.id))
+            .where(ownedImportItem(userId, batchId, item.id))
             .run();
         }
 
@@ -531,9 +515,7 @@ export function createImportPostingWorkflow(
             completedAt: now,
             updatedAt: now,
           })
-          .where(
-            and(eq(importBatches.id, batchId), eq(importBatches.userId, userId)),
-          )
+          .where(ownedImportBatch(userId, batchId))
           .run();
       });
     } catch (error) {

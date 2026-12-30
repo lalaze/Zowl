@@ -23,8 +23,10 @@ import { ImportServiceError } from "@/services/import-service/error";
 import { GenericCsvBillParser } from "@/services/import-service/parsers/generic-csv-bill-parser";
 import { resolveBillParser } from "@/services/import-service/parsers";
 import {
-  getImportBatchRow,
+  ownedImportBatch,
+  ownedImportItems,
   refreshImportBatchCounts,
+  requireImportBatch,
 } from "@/services/import-service/state";
 import {
   parseTabularFile,
@@ -202,9 +204,7 @@ export function createImportStagingWorkflow(
 
     source
       .delete(importItems)
-      .where(
-        and(eq(importItems.userId, userId), eq(importItems.batchId, batchId)),
-      )
+      .where(ownedImportItems(userId, batchId))
       .run();
     for (const group of chunks(values, 100)) {
       source.insert(importItems).values(group).run();
@@ -281,10 +281,7 @@ export function createImportStagingWorkflow(
     batchId: string,
     mapping: FieldMapping,
   ) {
-    const batch = getImportBatchRow(database, userId, batchId);
-    if (!batch) {
-      throw new ImportServiceError("BATCH_NOT_FOUND", "Import batch not found", 404);
-    }
+    const batch = requireImportBatch(database, userId, batchId);
     if (batch.status !== "reviewing" || batch.source !== "other") {
       throw new ImportServiceError("BATCH_NOT_EDITABLE", "Field mapping cannot be changed for this batch", 409);
     }
@@ -318,8 +315,7 @@ export function createImportStagingWorkflow(
         })
         .where(
           and(
-            eq(importBatches.id, batchId),
-            eq(importBatches.userId, userId),
+            ownedImportBatch(userId, batchId),
             eq(importBatches.status, "reviewing"),
           ),
         )
