@@ -395,7 +395,7 @@ void main() {
           'data': {'status': 'completed', 'outcomes': []},
         }),
       ]);
-      expect(await repository.pendingRecognitionJobs(), hasLength(1));
+      expect(await repository.recognitionJobs(pendingOnly: true), hasLength(1));
       await repository.confirmNotificationCaptures([testNotificationCapture]);
       expect(adapter.requests[0].queryParameters, {'status': 'pending'});
       expect(adapter.requests[1].path, '/api/captures/notifications/confirm');

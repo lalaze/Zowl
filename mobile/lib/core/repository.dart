@@ -249,18 +249,10 @@ class ZowlRepository {
         decode: (json) => RecognitionProviderInfo.fromJson(_map(json)),
       );
 
-  Future<List<RecognitionJob>> recognitionJobs() =>
+  Future<List<RecognitionJob>> recognitionJobs({bool pendingOnly = false}) =>
       api.requestData<List<RecognitionJob>>(
         '/api/imports/screenshots',
-        decode: (json) => (json as List)
-            .map((item) => RecognitionJob.fromJson(_map(item)))
-            .toList(),
-      );
-
-  Future<List<RecognitionJob>> pendingRecognitionJobs() =>
-      api.requestData<List<RecognitionJob>>(
-        '/api/imports/screenshots',
-        query: {'status': 'pending'},
+        query: pendingOnly ? {'status': 'pending'} : null,
         decode: (json) => (json as List)
             .map((item) => RecognitionJob.fromJson(_map(item)))
             .toList(),

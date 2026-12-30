@@ -463,10 +463,7 @@ class FakeZowlRepository extends ZowlRepository {
       providerHandler?.call() ?? Future.value(providerInfo);
 
   @override
-  Future<List<RecognitionJob>> pendingRecognitionJobs() => recognitionJobs();
-
-  @override
-  Future<List<RecognitionJob>> recognitionJobs() =>
+  Future<List<RecognitionJob>> recognitionJobs({bool pendingOnly = false}) =>
       jobsHandler?.call() ?? Future.value(jobs);
 
   @override

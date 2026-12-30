@@ -238,7 +238,7 @@ final notificationCapturePageProvider = FutureProvider<NotificationCapturePage>(
 );
 
 final recognitionJobsProvider = FutureProvider<List<RecognitionJob>>(
-  (ref) => ref.watch(repositoryProvider).pendingRecognitionJobs(),
+  (ref) => ref.watch(repositoryProvider).recognitionJobs(pendingOnly: true),
 );
 
 /// Screenshot candidates that were recognised but neither posted nor skipped.

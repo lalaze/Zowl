@@ -263,10 +263,9 @@ class _GoldenRepository extends ZowlRepository {
       );
 
   @override
-  Future<List<RecognitionJob>> pendingRecognitionJobs() => recognitionJobs();
-
-  @override
-  Future<List<RecognitionJob>> recognitionJobs() async => const [
+  Future<List<RecognitionJob>> recognitionJobs({
+    bool pendingOnly = false,
+  }) async => const [
     RecognitionJob(
       id: 'job-golden',
       status: 'reviewing',
