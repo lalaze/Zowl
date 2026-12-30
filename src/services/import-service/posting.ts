@@ -12,6 +12,7 @@ import {
 import type { AiCategorizationRuntimeResolver } from "@/services/ai-categorization-service";
 import type { createImportAiCategorizationWorkflow } from "@/services/import-service/ai-categorization";
 import {
+  isPaymentRecorded,
   isTargetEnrichment,
   type TargetEnrichment,
 } from "@/services/import-service/alipay-enrichment";
@@ -290,6 +291,16 @@ function applyBillEnrichmentItem(
     return;
   }
   const normalized = confirmableNormalizedSchema.parse(item.normalizedData);
+  if (
+    normalized.platformTransactionId &&
+    isPaymentRecorded(transactionalDatabase, userId, normalized.platformTransactionId)
+  ) {
+    throw new ImportServiceError(
+      "ENRICHMENT_TARGET_CHANGED",
+      "Transaction to enrich changed. Review again",
+      409,
+    );
+  }
   const { resolved, adoptedFields } = resolvedValues(enrichment);
   let transactionId: string;
   let resultCode: "ENRICHED_CAPTURE_POSTED" | "ENRICHED_TRANSACTION";

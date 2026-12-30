@@ -18,6 +18,7 @@ type Entry = CohortCandidate & { order: number; time: number };
  */
 export function createCandidateCohort() {
   const byPlatformId = new Map<string, Map<string, Entry>>();
+  const completing = new Map<string, CohortCandidate>();
   const byFingerprint = new Map<string, Entry>();
   const byWindow = new Map<string, Entry[]>();
   const sources = new Set<string>();
@@ -54,6 +55,21 @@ export function createCandidateCohort() {
         else byWindow.set(key, [entry]);
       }
     }
+  }
+
+  function paymentKey(candidate: CohortCandidate) {
+    return candidate.platformTransactionId
+      ? `${candidate.source}|${candidate.type}|${candidate.platformTransactionId}`
+      : null;
+  }
+
+  /**
+   * A candidate that completes a payment recorded elsewhere. It posts nothing
+   * itself, so only a candidate with the same platform ID and type matches it.
+   */
+  function addCompleting(candidate: CohortCandidate) {
+    const key = paymentKey(candidate);
+    if (key) completing.set(key, candidate);
   }
 
   function latest(candidate: CohortCandidate, trait: string, windowMs: number) {
@@ -93,6 +109,8 @@ export function createCandidateCohort() {
   }
 
   function samePlatformId(candidate: CohortCandidate) {
+    const completes = completing.get(paymentKey(candidate) ?? "");
+    if (completes) return completes;
     const bySource = candidate.platformTransactionId
       ? byPlatformId.get(candidate.platformTransactionId)
       : undefined;
@@ -101,6 +119,7 @@ export function createCandidateCohort() {
 
   return {
     add,
+    addCompleting,
     nearby,
     samePlatformId,
     sameFingerprint: (candidate: CohortCandidate) => byFingerprint.get(candidate.fingerprint),

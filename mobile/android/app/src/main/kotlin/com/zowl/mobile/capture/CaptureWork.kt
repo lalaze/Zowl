@@ -13,6 +13,12 @@ import java.util.concurrent.TimeUnit
 
 /** What the capture workers share: how their work waits for the network and how they call the server. */
 internal object CaptureWork {
+    // About a quarter of an hour of backoff. Later captures, logins and syncs start new work that tries again.
+    private const val MAX_UNREAD_ATTEMPTS = 5
+
+    /** Whether to come back for a queue that could not be read, without holding up later work for hours. */
+    fun retriesUnread(hasUnread: Boolean, runAttemptCount: Int) = hasUnread && runAttemptCount < MAX_UNREAD_ATTEMPTS
+
     fun enqueue(
         context: Context,
         uniqueName: String,

@@ -15,6 +15,7 @@ import type { ImportItemEditInput } from "@/services/import-service/cleaner";
 import { ImportServiceError } from "@/services/import-service/error";
 import {
   duplicateWarning,
+  isEnrichedByAnotherRow,
   refreshFileDuplicates,
   type RowChoice,
 } from "@/services/import-service/file-duplicates";
@@ -122,7 +123,13 @@ export function createImportReviewCommands(database: Database) {
       platformTransactionId: input.platformTransactionId,
       status: input.status,
     };
-    const enrichmentData = enrichmentMatcher.match(userId, data);
+    const matched = enrichmentMatcher.match(userId, data);
+    const enrichmentData =
+      isTargetEnrichment(matched) &&
+      input.decision !== "skip" &&
+      isEnrichedByAnotherRow(database, userId, batchId, itemId, data)
+        ? null
+        : matched;
     const choice: RowChoice =
       input.decision === "skip"
         ? "skip"
@@ -173,6 +180,34 @@ export function createImportReviewCommands(database: Database) {
     return withVoidedNotes(database, userId, batchId, [updated])[0]!;
   }
 
+  /**
+   * A skipped enriching row that comes back after another row took its platform
+   * ID is a copy of that row.
+   */
+  function yieldRepeatedEnrichment(
+    tx: Database,
+    userId: string,
+    batchId: string,
+    item: ReturnType<typeof requireEditableItem>,
+    decision: "skip" | "import" | "import_anyway",
+  ) {
+    const data = item.normalizedData as NormalizedImportTransaction;
+    if (
+      decision === "skip" ||
+      item.decision !== "skip" ||
+      !isTargetEnrichment(item.enrichmentData) ||
+      !isEnrichedByAnotherRow(tx, userId, batchId, item.id, data)
+    ) {
+      return false;
+    }
+    tx.update(importItems)
+      .set({ enrichmentData: null })
+      .where(ownedImportItem(userId, batchId, item.id))
+      .run();
+    refreshFileDuplicates(tx, userId, batchId, [data], { itemId: item.id, choice: "none" });
+    return true;
+  }
+
   function setItemDecision(
     userId: string,
     batchId: string,
@@ -205,6 +240,10 @@ export function createImportReviewCommands(database: Database) {
             ? "import"
             : decision;
     return database.transaction((tx) => {
+      if (yieldRepeatedEnrichment(tx, userId, batchId, item, decision)) {
+        refreshImportBatchCounts(tx, userId, batchId);
+        return requireImportItem(tx, userId, batchId, itemId).decision;
+      }
       if (comesBack) {
         const kept =
           decision === "import_anyway" && item.duplicateStatus === "possible_duplicate";
@@ -224,7 +263,7 @@ export function createImportReviewCommands(database: Database) {
           })
           .where(ownedImportItem(userId, batchId, itemId))
           .run();
-        if (decision === "skip" && item.decision !== "skip") {
+        if ((decision === "skip") !== (item.decision === "skip")) {
           refreshFileDuplicates(tx, userId, batchId, [data]);
         }
       }
@@ -257,16 +296,24 @@ export function createImportReviewCommands(database: Database) {
       status: resolved ? ("ready" as const) : ("conflict" as const),
       resolutions: merged,
     };
-    database
-      .update(importItems)
-      .set({
-        enrichmentData: updated,
-        decision: resolved ? "import" : "pending",
-        updatedAt: new Date().toISOString(),
-      })
-      .where(ownedImportItem(userId, batchId, itemId))
-      .run();
-    refreshImportBatchCounts(database, userId, batchId);
+    database.transaction((tx) => {
+      if (!yieldRepeatedEnrichment(tx, userId, batchId, item, "import")) {
+        tx.update(importItems)
+          .set({
+            enrichmentData: updated,
+            decision: resolved ? "import" : "pending",
+            updatedAt: new Date().toISOString(),
+          })
+          .where(ownedImportItem(userId, batchId, itemId))
+          .run();
+        if (item.decision === "skip") {
+          refreshFileDuplicates(tx, userId, batchId, [
+            item.normalizedData as NormalizedImportTransaction,
+          ]);
+        }
+      }
+      refreshImportBatchCounts(tx, userId, batchId);
+    });
     return requireImportItem(database, userId, batchId, itemId);
   }
 

@@ -39,6 +39,8 @@ type CheckOptions = {
   cohort?: CandidateCohort;
   /** The user chose to post this candidate whatever it matches in the cohort. */
   kept?: boolean;
+  /** The candidate is a row of a statement file, which can be imported twice. */
+  statementRow?: boolean;
 };
 
 const deduplicationAlgorithmVersion = 5;
@@ -156,7 +158,11 @@ export function createDeduplicationService(database: Database) {
       }
     }
 
-    const posted = checkFacts(userId, [{ ...input, transactionTime, fingerprint }], options)[0]!;
+    const sameFacts = checkFacts(userId, [{ ...input, transactionTime, fingerprint }], options)[0]!;
+    const posted =
+      sameFacts.status === "unique" && options.statementRow && !input.platformTransactionId
+        ? (sameMoment(userId, candidate) ?? sameFacts)
+        : sameFacts;
     // A posted match outranks a possible one in the cohort: whoever keeps the
     // candidate must have seen it. An exact copy is skipped without a question,
     // unless the candidate is kept and would post.
@@ -165,6 +171,39 @@ export function createDeduplicationService(database: Database) {
       inCohort.status === "duplicate" &&
       !(options.kept && inCohort.reasonCode === "exact_fingerprint");
     return copyIsSkipped || posted.status === "unique" ? inCohort : posted;
+  }
+
+  /**
+   * A statement row without an ID, such as one a spreadsheet shortened, is known
+   * by its merchant. Once the user renames that, only the exact moment is left.
+   */
+  function sameMoment(userId: string, candidate: CohortCandidate) {
+    const match = database
+      .select({ id: transactions.id })
+      .from(transactions)
+      .where(
+        and(
+          eq(transactions.userId, userId),
+          isNull(transactions.voidedAt),
+          eq(transactions.source, candidate.source),
+          eq(transactions.type, candidate.type),
+          eq(transactions.amountMinor, candidate.amountMinor),
+          eq(transactions.currency, candidate.currency),
+          eq(transactions.transactionTime, candidate.transactionTime),
+        ),
+      )
+      .orderBy(transactions.id)
+      .get();
+    return match
+      ? {
+          status: "possible_duplicate" as const,
+          transactionId: match.id,
+          reason: "Same amount within 30 seconds; merchant or payment channel differs or is missing",
+          reasonCode: "same_amount_uncertain_merchant_near_time" as const,
+          algorithmVersion: deduplicationAlgorithmVersion,
+          fingerprint: candidate.fingerprint,
+        }
+      : null;
   }
 
   /** Assesses a candidate against the cohort alone, without reading the ledger. */

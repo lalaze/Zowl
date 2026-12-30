@@ -18,8 +18,26 @@ data class CaptureQueueSnapshot(
     }
 }
 
+/**
+ * Adds back the events of queues that could not be read when they were replaced, for the same account only.
+ * Their order context is dropped: item recognition may have been switched off in the meantime.
+ */
+internal fun mergeSetAside(contents: EnvelopeContents<CaptureQueueSnapshot>): CaptureQueueSnapshot? {
+    val newest = contents.current ?: contents.setAside.lastOrNull()?.copy(events = emptyList()) ?: return null
+    val older = contents.setAside
+        .filter { it.ownerUserId == newest.ownerUserId }
+        .flatMap { it.withoutOrderContext().events }
+    val currentKeys = newest.events.mapTo(mutableSetOf()) { it.idempotencyKey }
+    return newest.copy(
+        events = older.distinctBy { it.idempotencyKey }.filterNot { it.idempotencyKey in currentKeys } + newest.events,
+    )
+}
+
 class EncryptedCaptureQueue(context: Context) {
-    private val file = EncryptedEnvelopeFile(context, "payment-capture-queue.enc", QUEUE_VERSION)
+    private val file = EncryptedEnvelopeFile(context, "payment-capture-queue.enc")
+
+    /** Whether the last read left payments for a later attempt. */
+    val hasUnread: Boolean get() = file.hasUnread
 
     fun enqueue(
         event: CapturedPayment,
@@ -59,7 +77,10 @@ class EncryptedCaptureQueue(context: Context) {
         snapshot(limit)?.events ?: emptyList()
 
     fun discardOrderContext() = synchronized(lock) {
-        val current = readEnvelope() ?: return@synchronized
+        val current = readEnvelope()
+        // Set aside, it loses its order context once it can be read.
+        file.setAsideUnread()
+        if (current == null) return@synchronized
         if (current.events.any { it.orderContext != null }) {
             write(current.withoutOrderContext())
         }
@@ -78,7 +99,7 @@ class EncryptedCaptureQueue(context: Context) {
 
     fun clearIfOwnedBy(ownerUserId: String) =
         synchronized(lock) {
-            if (readEnvelope()?.ownerUserId == ownerUserId) file.delete()
+            if (readEnvelope()?.ownerUserId == ownerUserId) file.deleteRead()
         }
 
     fun count(): Int =
@@ -98,7 +119,9 @@ class EncryptedCaptureQueue(context: Context) {
 
     // Legacy ownerless arrays and malformed payloads are untrusted, so the file is dropped.
     private fun readEnvelope(): CaptureQueueSnapshot? =
-        file.read { json ->
+        mergeSetAside(file.read { text ->
+            val json = JSONObject(text)
+            if (json.getInt("version") != QUEUE_VERSION) error("Unsupported queue version")
             val ownerUserId = json.getString("ownerUserId")
             if (ownerUserId.isBlank()) error("Missing queue owner")
             val events = json.getJSONArray("events")
@@ -106,26 +129,28 @@ class EncryptedCaptureQueue(context: Context) {
                 ownerUserId,
                 List(events.length()) { index -> fromJson(events.getJSONObject(index)) },
             )
-        }
+        })
 
     private fun write(snapshot: CaptureQueueSnapshot) {
-        if (snapshot.events.isEmpty()) return file.delete()
-        file.write {
-            put("ownerUserId", snapshot.ownerUserId)
-            put("events", JSONArray(snapshot.events.map(::toApiJson)))
-        }
+        if (snapshot.events.isEmpty()) return file.deleteRead()
+        file.write(
+            JSONObject()
+                .put("version", QUEUE_VERSION)
+                .put("ownerUserId", snapshot.ownerUserId)
+                .put("events", JSONArray(snapshot.events.map(::toApiJson)))
+                .toString(),
+        )
     }
 
     private fun isExpired(event: CapturedPayment): Boolean =
         runCatching {
-            Instant.parse(event.postedAt).toEpochMilli() < System.currentTimeMillis() - RETENTION_MILLIS
+            Instant.parse(event.postedAt).toEpochMilli() < System.currentTimeMillis() - EncryptedEnvelopeFile.RETENTION_MILLIS
         }.getOrDefault(true)
 
     companion object {
         private val lock = CaptureAccountLock.monitor
         private const val QUEUE_VERSION = 2
         private const val MAX_ITEMS = 100
-        private const val RETENTION_MILLIS = 7L * 24 * 60 * 60 * 1000
 
         fun toApiJson(event: CapturedPayment): JSONObject =
             eventJson(event).apply {

@@ -4,8 +4,18 @@ import android.content.Context
 import org.json.JSONArray
 import org.json.JSONObject
 
+/** Adds back the actions of queues that could not be read when they were replaced. The latest answer counts. */
+internal fun mergeSetAside(contents: EnvelopeContents<List<QuickConfirmAction>>): List<QuickConfirmAction> =
+    (contents.setAside.flatten() + contents.current.orEmpty())
+        .asReversed()
+        .distinctBy { it.ownerUserId to it.captureId }
+        .asReversed()
+
 class EncryptedQuickConfirmQueue(context: Context) {
-    private val file = EncryptedEnvelopeFile(context, "payment-quick-confirm-queue.enc", QUEUE_VERSION)
+    private val file = EncryptedEnvelopeFile(context, "payment-quick-confirm-queue.enc")
+
+    /** Whether the last read left actions for a later attempt. */
+    val hasUnread: Boolean get() = file.hasUnread
 
     fun enqueue(action: QuickConfirmAction) =
         synchronized(lock) {
@@ -57,7 +67,9 @@ class EncryptedQuickConfirmQueue(context: Context) {
         }
 
     private fun read(): List<QuickConfirmAction> =
-        file.read { envelope ->
+        mergeSetAside(file.read { text ->
+            val envelope = JSONObject(text)
+            if (envelope.getInt("version") != QUEUE_VERSION) error("Unsupported queue version")
             val actions = envelope.getJSONArray("actions")
             List(actions.length()) { index ->
                 val action = actions.getJSONObject(index)
@@ -72,10 +84,10 @@ class EncryptedQuickConfirmQueue(context: Context) {
                     createdAtEpochMillis = action.getLong("createdAtEpochMillis"),
                 )
             }
-        }.orEmpty()
+        })
 
     private fun write(actions: List<QuickConfirmAction>) {
-        if (actions.isEmpty()) return file.delete()
+        if (actions.isEmpty()) return file.deleteRead()
         val values = JSONArray()
         actions.forEach { action ->
             values.put(
@@ -87,16 +99,15 @@ class EncryptedQuickConfirmQueue(context: Context) {
                     .put("createdAtEpochMillis", action.createdAtEpochMillis),
             )
         }
-        file.write { put("actions", values) }
+        file.write(JSONObject().put("version", QUEUE_VERSION).put("actions", values).toString())
     }
 
     private fun isExpired(action: QuickConfirmAction): Boolean =
-        action.createdAtEpochMillis < System.currentTimeMillis() - RETENTION_MILLIS
+        action.createdAtEpochMillis < System.currentTimeMillis() - EncryptedEnvelopeFile.RETENTION_MILLIS
 
     companion object {
         private val lock = CaptureAccountLock.monitor
         private const val QUEUE_VERSION = 1
         private const val MAX_ITEMS = 100
-        private const val RETENTION_MILLIS = 7L * 24 * 60 * 60 * 1000
     }
 }

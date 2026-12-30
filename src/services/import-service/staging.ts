@@ -89,8 +89,15 @@ export function createImportStagingWorkflow(
     });
 
     const enrichmentClaims = new Map<string, typeof rows>();
+    const enrichingIds = new Set<string>();
     for (const row of rows) {
       if (isTargetEnrichment(row.enrichmentData)) {
+        const platformId = row.data.platformTransactionId;
+        if (platformId && enrichingIds.has(platformId)) {
+          row.enrichmentData = null;
+          continue;
+        }
+        if (platformId) enrichingIds.add(platformId);
         const targetId = row.enrichmentData.targetId;
         const claimed = enrichmentClaims.get(targetId) ?? [];
         claimed.push(row);
@@ -106,9 +113,20 @@ export function createImportStagingWorkflow(
       }
     }
 
-    const values = rows.map(({ parsed, cleaned, data, requiredFacts, enrichmentData }) => {
+    const identified = rows.map((row) => ({ ...row, id: randomUUID() }));
+    for (const { id, parsed, data, requiredFacts, enrichmentData } of identified) {
+      if (requiredFacts && isTargetEnrichment(enrichmentData)) {
+        duplicates.includeEnriching({
+          id,
+          rowNumber: parsed.rowNumber,
+          data: { ...data, ...requiredFacts },
+        });
+      }
+    }
+
+    const values = identified.map(({ id, parsed, cleaned, data, requiredFacts, enrichmentData }) => {
       const row = {
-        id: randomUUID(),
+        id,
         rowNumber: parsed.rowNumber,
         enrichmentData,
         warnings: cleaned.warnings,
