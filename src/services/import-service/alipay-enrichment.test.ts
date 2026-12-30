@@ -370,6 +370,9 @@ describe("Alipay bill enrichment", () => {
 
       const { items } = await stage([cafeRow("ALI-FIRST")]);
       expect(items[0]!.enrichmentData).toMatchObject({ targetId: transactionId });
+
+      const other = await stage([cafeRow("ALI-SECOND", { time: "2026-07-15 12:33:00" })]);
+      expect(other.items[0]!.enrichmentData).toBeNull();
     });
 
     it("posts a payment that a later statement lists next to an enriched one", async () => {

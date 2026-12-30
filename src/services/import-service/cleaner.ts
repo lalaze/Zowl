@@ -35,7 +35,7 @@ function normalizeType(parsed: ParsedTransaction) {
   const isRefundRow =
     /退款成功|refund success/u.test(searchableText(parsed.status)) ||
     (/^[^\d]*[-−(]/u.test(searchableText(parsed.amount)) &&
-      /退款|refund/u.test(searchableText(parsed.description)));
+      /(?<!不可|不能|不支持)退款|(?<!non-?|not )refund/u.test(searchableText(parsed.description)));
   const paidOut =
     !isRefundRow &&
     /支出|expense/u.test(direction) &&

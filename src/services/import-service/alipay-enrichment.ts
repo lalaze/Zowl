@@ -1,7 +1,8 @@
-import { and, eq, gte, isNull, lte, ne } from "drizzle-orm";
+import { and, eq, gte, isNull, lte, ne, sql } from "drizzle-orm";
 
 import type { Database } from "@/db/client";
 import {
+  importItems,
   notificationCaptures,
   transactions,
   transactionSupplementalEvidence,
@@ -87,10 +88,18 @@ export function createAlipayBillEnrichmentMatcher(database: Database) {
   const categorization = createCategorizationService(database);
 
   /** An earlier statement already said which payment this transaction is. */
-  function isLinkedToAnotherPayment(transactionId: string, platformTransactionId: string) {
+  function isLinkedToAnotherPayment(
+    transactionId: string,
+    platformTransactionId: string,
+    transactionTime: string | null,
+  ) {
     return database
-      .select({ id: transactionSupplementalEvidence.platformTransactionId })
+      .select({
+        id: transactionSupplementalEvidence.platformTransactionId,
+        time: sql<string | null>`json_extract(${importItems.normalizedData}, '$.transactionTime')`,
+      })
       .from(transactionSupplementalEvidence)
+      .innerJoin(importItems, eq(importItems.id, transactionSupplementalEvidence.importItemId))
       .where(
         and(
           eq(transactionSupplementalEvidence.transactionId, transactionId),
@@ -99,7 +108,8 @@ export function createAlipayBillEnrichmentMatcher(database: Database) {
         ),
       )
       .all()
-      .some(({ id }) => id !== null && !isShortenedId(id));
+      // A shortened ID says nothing, but the row it came from has the payment's time.
+      .some(({ id, time }) => id !== null && (!isShortenedId(id) || time !== transactionTime));
   }
 
   function candidates(
@@ -181,7 +191,7 @@ export function createAlipayBillEnrichmentMatcher(database: Database) {
       ) {
         return [];
       }
-      if (data.platformTransactionId && isLinkedToAnotherPayment(transaction.id, data.platformTransactionId)) {
+      if (data.platformTransactionId && isLinkedToAnotherPayment(transaction.id, data.platformTransactionId, data.transactionTime)) {
         return [];
       }
       const facts = ledgerFactsSchema.parse(transaction);

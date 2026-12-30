@@ -134,6 +134,8 @@ describe("transaction type", () => {
     [{ type: "支出", status: "已全额退款" }, "expense"],
     [{ type: "支出", status: "已退款(￥30.00)" }, "expense"],
     [{ type: "Expense", description: "Non-refundable ticket" }, "expense"],
+    [{ type: "Expense", amount: "-30.00", description: "Non-refundable ticket" }, "expense"],
+    [{ type: "支出", amount: "-88.00", description: "不可退款机票" }, "expense"],
     [{ type: "支出", status: "退款成功" }, "refund"],
     [{ type: "Expense", amount: "-30.00", description: "Refund: Headphones" }, "refund"],
     [{ type: "Expense", amount: "(30.00)", description: "Refund: Headphones" }, "refund"],
