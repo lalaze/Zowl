@@ -15,16 +15,6 @@ SessionUser _$SessionUserFromJson(Map<String, dynamic> json) => SessionUser(
   role: json['role'] as String? ?? 'member',
 );
 
-Map<String, dynamic> _$SessionUserToJson(SessionUser instance) =>
-    <String, dynamic>{
-      'id': instance.id,
-      'email': instance.email,
-      'displayName': instance.displayName,
-      'role': instance.role,
-      'avatarPreset': instance.avatarPreset,
-      'timezone': instance.timezone,
-    };
-
 AdminAccount _$AdminAccountFromJson(Map<String, dynamic> json) => AdminAccount(
   id: json['id'] as String,
   email: json['email'] as String,
@@ -33,16 +23,6 @@ AdminAccount _$AdminAccountFromJson(Map<String, dynamic> json) => AdminAccount(
   disabled: json['disabled'] as bool,
   createdAt: json['createdAt'] as String,
 );
-
-Map<String, dynamic> _$AdminAccountToJson(AdminAccount instance) =>
-    <String, dynamic>{
-      'id': instance.id,
-      'email': instance.email,
-      'displayName': instance.displayName,
-      'role': instance.role,
-      'disabled': instance.disabled,
-      'createdAt': instance.createdAt,
-    };
 
 AdminAccountPage _$AdminAccountPageFromJson(Map<String, dynamic> json) =>
     AdminAccountPage(
@@ -54,26 +34,12 @@ AdminAccountPage _$AdminAccountPageFromJson(Map<String, dynamic> json) =>
       ),
     );
 
-Map<String, dynamic> _$AdminAccountPageToJson(AdminAccountPage instance) =>
-    <String, dynamic>{
-      'items': instance.items,
-      'pagination': instance.pagination,
-    };
-
 TokenSession _$TokenSessionFromJson(Map<String, dynamic> json) => TokenSession(
   tokenType: json['tokenType'] as String,
   accessToken: json['accessToken'] as String,
   expiresAt: json['expiresAt'] as String,
   user: SessionUser.fromJson(json['user'] as Map<String, dynamic>),
 );
-
-Map<String, dynamic> _$TokenSessionToJson(TokenSession instance) =>
-    <String, dynamic>{
-      'tokenType': instance.tokenType,
-      'accessToken': instance.accessToken,
-      'expiresAt': instance.expiresAt,
-      'user': instance.user,
-    };
 
 Category _$CategoryFromJson(Map<String, dynamic> json) => Category(
   id: json['id'] as String,
@@ -83,15 +49,6 @@ Category _$CategoryFromJson(Map<String, dynamic> json) => Category(
   color: json['color'] as String?,
   sortOrder: (json['sortOrder'] as num?)?.toInt() ?? 0,
 );
-
-Map<String, dynamic> _$CategoryToJson(Category instance) => <String, dynamic>{
-  'id': instance.id,
-  'name': instance.name,
-  'kind': instance.kind,
-  'icon': instance.icon,
-  'color': instance.color,
-  'sortOrder': instance.sortOrder,
-};
 
 TransactionItem _$TransactionItemFromJson(Map<String, dynamic> json) =>
     TransactionItem(
@@ -115,42 +72,12 @@ TransactionItem _$TransactionItemFromJson(Map<String, dynamic> json) =>
       orderDetails: OrderDetails.parse(json['orderDetails']),
     );
 
-Map<String, dynamic> _$TransactionItemToJson(TransactionItem instance) =>
-    <String, dynamic>{
-      'id': instance.id,
-      'type': instance.type,
-      'amountMinor': instance.amountMinor,
-      'currency': instance.currency,
-      'amount': instance.amount,
-      'merchantName': instance.merchantName,
-      'description': instance.description,
-      'categoryId': instance.categoryId,
-      'categoryName': instance.categoryName,
-      'categoryIcon': instance.categoryIcon,
-      'categoryColor': instance.categoryColor,
-      'transactionTime': instance.transactionTime,
-      'source': instance.source,
-      'paymentMethod': instance.paymentMethod,
-      'platformTransactionId': instance.platformTransactionId,
-      'currentRevisionId': instance.currentRevisionId,
-      'revisionNumber': instance.revisionNumber,
-      'orderDetails': instance.orderDetails,
-    };
-
 Pagination _$PaginationFromJson(Map<String, dynamic> json) => Pagination(
   page: (json['page'] as num).toInt(),
   limit: (json['limit'] as num).toInt(),
   total: (json['total'] as num).toInt(),
   totalPages: (json['totalPages'] as num).toInt(),
 );
-
-Map<String, dynamic> _$PaginationToJson(Pagination instance) =>
-    <String, dynamic>{
-      'page': instance.page,
-      'limit': instance.limit,
-      'total': instance.total,
-      'totalPages': instance.totalPages,
-    };
 
 TransactionCurrencyTotal _$TransactionCurrencyTotalFromJson(
   Map<String, dynamic> json,
@@ -161,16 +88,6 @@ TransactionCurrencyTotal _$TransactionCurrencyTotalFromJson(
   incomeMinor: (json['incomeMinor'] as num?)?.toInt() ?? 0,
   transferMinor: (json['transferMinor'] as num?)?.toInt() ?? 0,
 );
-
-Map<String, dynamic> _$TransactionCurrencyTotalToJson(
-  TransactionCurrencyTotal instance,
-) => <String, dynamic>{
-  'currency': instance.currency,
-  'expenseMinor': instance.expenseMinor,
-  'refundMinor': instance.refundMinor,
-  'incomeMinor': instance.incomeMinor,
-  'transferMinor': instance.transferMinor,
-};
 
 TransactionPage _$TransactionPageFromJson(
   Map<String, dynamic> json,
@@ -183,13 +100,6 @@ TransactionPage _$TransactionPageFromJson(
       ?.map((e) => TransactionCurrencyTotal.fromJson(e as Map<String, dynamic>))
       .toList(),
 );
-
-Map<String, dynamic> _$TransactionPageToJson(TransactionPage instance) =>
-    <String, dynamic>{
-      'items': instance.items,
-      'pagination': instance.pagination,
-      'totals': instance.totals,
-    };
 
 FlowSummary _$FlowSummaryFromJson(Map<String, dynamic> json) => FlowSummary(
   grossExpenseMinor: (json['grossExpenseMinor'] as num).toInt(),
@@ -205,21 +115,6 @@ FlowSummary _$FlowSummaryFromJson(Map<String, dynamic> json) => FlowSummary(
   transactionCount: (json['transactionCount'] as num).toInt(),
 );
 
-Map<String, dynamic> _$FlowSummaryToJson(FlowSummary instance) =>
-    <String, dynamic>{
-      'grossExpenseMinor': instance.grossExpenseMinor,
-      'refundMinor': instance.refundMinor,
-      'netExpenseMinor': instance.netExpenseMinor,
-      'incomeMinor': instance.incomeMinor,
-      'transferMinor': instance.transferMinor,
-      'balanceMinor': instance.balanceMinor,
-      'expenseCount': instance.expenseCount,
-      'refundCount': instance.refundCount,
-      'incomeCount': instance.incomeCount,
-      'transferCount': instance.transferCount,
-      'transactionCount': instance.transactionCount,
-    };
-
 DistributionItem _$DistributionItemFromJson(Map<String, dynamic> json) =>
     DistributionItem(
       amountMinor: (json['amountMinor'] as num).toInt(),
@@ -232,18 +127,6 @@ DistributionItem _$DistributionItemFromJson(Map<String, dynamic> json) =>
       icon: json['icon'] as String?,
     );
 
-Map<String, dynamic> _$DistributionItemToJson(DistributionItem instance) =>
-    <String, dynamic>{
-      'categoryId': instance.categoryId,
-      'name': instance.name,
-      'source': instance.source,
-      'color': instance.color,
-      'icon': instance.icon,
-      'amountMinor': instance.amountMinor,
-      'transactionCount': instance.transactionCount,
-      'sharePercent': instance.sharePercent,
-    };
-
 TrendPoint _$TrendPointFromJson(Map<String, dynamic> json) => TrendPoint(
   label: json['label'] as String,
   netExpenseMinor: (json['netExpenseMinor'] as num).toInt(),
@@ -252,26 +135,11 @@ TrendPoint _$TrendPointFromJson(Map<String, dynamic> json) => TrendPoint(
   month: json['month'] as String?,
 );
 
-Map<String, dynamic> _$TrendPointToJson(TrendPoint instance) =>
-    <String, dynamic>{
-      'label': instance.label,
-      'date': instance.date,
-      'month': instance.month,
-      'netExpenseMinor': instance.netExpenseMinor,
-      'incomeMinor': instance.incomeMinor,
-    };
-
 CurrencyBreakdown _$CurrencyBreakdownFromJson(Map<String, dynamic> json) =>
     CurrencyBreakdown(
       currency: json['currency'] as String,
       summary: FlowSummary.fromJson(json['summary'] as Map<String, dynamic>),
     );
-
-Map<String, dynamic> _$CurrencyBreakdownToJson(CurrencyBreakdown instance) =>
-    <String, dynamic>{
-      'currency': instance.currency,
-      'summary': instance.summary,
-    };
 
 MonthChange _$MonthChangeFromJson(Map<String, dynamic> json) => MonthChange(
   currentMinor: (json['currentMinor'] as num).toInt(),
@@ -280,15 +148,6 @@ MonthChange _$MonthChangeFromJson(Map<String, dynamic> json) => MonthChange(
   status: json['status'] as String,
   ratePercent: (json['ratePercent'] as num?)?.toDouble(),
 );
-
-Map<String, dynamic> _$MonthChangeToJson(MonthChange instance) =>
-    <String, dynamic>{
-      'currentMinor': instance.currentMinor,
-      'previousMinor': instance.previousMinor,
-      'deltaMinor': instance.deltaMinor,
-      'ratePercent': instance.ratePercent,
-      'status': instance.status,
-    };
 
 MonthChanges _$MonthChangesFromJson(Map<String, dynamic> json) => MonthChanges(
   netExpense: json['netExpense'] == null
@@ -302,25 +161,11 @@ MonthChanges _$MonthChangesFromJson(Map<String, dynamic> json) => MonthChanges(
       : MonthChange.fromJson(json['balance'] as Map<String, dynamic>),
 );
 
-Map<String, dynamic> _$MonthChangesToJson(MonthChanges instance) =>
-    <String, dynamic>{
-      'netExpense': instance.netExpense,
-      'income': instance.income,
-      'balance': instance.balance,
-    };
-
 PeakExpense _$PeakExpenseFromJson(Map<String, dynamic> json) => PeakExpense(
   transactionId: json['transactionId'] as String,
   amountMinor: (json['amountMinor'] as num).toInt(),
   merchantName: json['merchantName'] as String?,
 );
-
-Map<String, dynamic> _$PeakExpenseToJson(PeakExpense instance) =>
-    <String, dynamic>{
-      'transactionId': instance.transactionId,
-      'merchantName': instance.merchantName,
-      'amountMinor': instance.amountMinor,
-    };
 
 PeakSpendingDay _$PeakSpendingDayFromJson(Map<String, dynamic> json) =>
     PeakSpendingDay(
@@ -331,14 +176,6 @@ PeakSpendingDay _$PeakSpendingDayFromJson(Map<String, dynamic> json) =>
           ? null
           : PeakExpense.fromJson(json['topExpense'] as Map<String, dynamic>),
     );
-
-Map<String, dynamic> _$PeakSpendingDayToJson(PeakSpendingDay instance) =>
-    <String, dynamic>{
-      'date': instance.date,
-      'netExpenseMinor': instance.netExpenseMinor,
-      'expenseCount': instance.expenseCount,
-      'topExpense': instance.topExpense,
-    };
 
 StatisticsOverview _$StatisticsOverviewFromJson(Map<String, dynamic> json) =>
     StatisticsOverview(
@@ -385,21 +222,6 @@ StatisticsOverview _$StatisticsOverviewFromJson(Map<String, dynamic> json) =>
           const [],
     );
 
-Map<String, dynamic> _$StatisticsOverviewToJson(StatisticsOverview instance) =>
-    <String, dynamic>{
-      'month': instance.month,
-      'currency': instance.currency,
-      'summary': instance.summary,
-      'changes': instance.changes,
-      'peakSpendingDay': instance.peakSpendingDay,
-      'excludedCurrencies': instance.excludedCurrencies,
-      'categoryDistribution': instance.categoryDistribution,
-      'sourceDistribution': instance.sourceDistribution,
-      'dailyTrend': instance.dailyTrend,
-      'monthlyTrend': instance.monthlyTrend,
-      'recentTransactions': instance.recentTransactions,
-    };
-
 RecognitionProviderInfo _$RecognitionProviderInfoFromJson(
   Map<String, dynamic> json,
 ) => RecognitionProviderInfo(
@@ -409,16 +231,6 @@ RecognitionProviderInfo _$RecognitionProviderInfoFromJson(
   disclosure: json['disclosure'] as String,
   retentionPolicy: json['retentionPolicy'] as String,
 );
-
-Map<String, dynamic> _$RecognitionProviderInfoToJson(
-  RecognitionProviderInfo instance,
-) => <String, dynamic>{
-  'id': instance.id,
-  'label': instance.label,
-  'sendsImagesToThirdParty': instance.sendsImagesToThirdParty,
-  'disclosure': instance.disclosure,
-  'retentionPolicy': instance.retentionPolicy,
-};
 
 RecognitionJob _$RecognitionJobFromJson(Map<String, dynamic> json) =>
     RecognitionJob(
@@ -430,17 +242,6 @@ RecognitionJob _$RecognitionJobFromJson(Map<String, dynamic> json) =>
       importedCount: (json['importedCount'] as num?)?.toInt() ?? 0,
       skippedCount: (json['skippedCount'] as num?)?.toInt() ?? 0,
     );
-
-Map<String, dynamic> _$RecognitionJobToJson(RecognitionJob instance) =>
-    <String, dynamic>{
-      'id': instance.id,
-      'status': instance.status,
-      'createdAt': instance.createdAt,
-      'providerId': instance.providerId,
-      'totalCount': instance.totalCount,
-      'importedCount': instance.importedCount,
-      'skippedCount': instance.skippedCount,
-    };
 
 RecognitionItem _$RecognitionItemFromJson(Map<String, dynamic> json) =>
     RecognitionItem(
@@ -468,32 +269,6 @@ RecognitionItem _$RecognitionItemFromJson(Map<String, dynamic> json) =>
       validationErrors: json['validationErrors'] as List<dynamic>? ?? const [],
     );
 
-Map<String, dynamic> _$RecognitionItemToJson(RecognitionItem instance) =>
-    <String, dynamic>{
-      'resultTransactionId': instance.resultTransactionId,
-      'id': instance.id,
-      'fileId': instance.fileId,
-      'fileName': instance.fileName,
-      'previewUrl': instance.previewUrl,
-      'status': instance.status,
-      'transactionTime': instance.transactionTime,
-      'type': instance.type,
-      'amountMinor': instance.amountMinor,
-      'amount': instance.amount,
-      'currency': instance.currency,
-      'merchantName': instance.merchantName,
-      'categoryId': instance.categoryId,
-      'description': instance.description,
-      'paymentMethod': instance.paymentMethod,
-      'platformTransactionId': instance.platformTransactionId,
-      'transactionStatus': instance.transactionStatus,
-      'confidence': instance.confidence,
-      'duplicateKind': instance.duplicateKind,
-      'decision': instance.decision,
-      'warnings': instance.warnings,
-      'validationErrors': instance.validationErrors,
-    };
-
 RecognitionReview _$RecognitionReviewFromJson(Map<String, dynamic> json) =>
     RecognitionReview(
       job: RecognitionJob.fromJson(json['job'] as Map<String, dynamic>),
@@ -501,6 +276,3 @@ RecognitionReview _$RecognitionReviewFromJson(Map<String, dynamic> json) =>
           .map((e) => RecognitionItem.fromJson(e as Map<String, dynamic>))
           .toList(),
     );
-
-Map<String, dynamic> _$RecognitionReviewToJson(RecognitionReview instance) =>
-    <String, dynamic>{'job': instance.job, 'items': instance.items};

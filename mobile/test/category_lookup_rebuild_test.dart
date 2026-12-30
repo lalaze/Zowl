@@ -26,7 +26,7 @@ void main() {
                   valueListenable: showRows,
                   builder: (context, show, _) => show
                       ? ListView(
-                          children: const [
+                          children: [
                             TransactionRow(item: testTransaction),
                             TransactionRow(item: testTransaction),
                           ],

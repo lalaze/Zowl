@@ -283,7 +283,7 @@ void main() {
     applyLanguage(AppLanguage.zh);
     addTearDown(() => applyLanguage(AppLanguage.en));
     final harness = await MobileTestHarness.create();
-    harness.repository.statisticsValue = const StatisticsOverview(
+    harness.repository.statisticsValue = StatisticsOverview(
       month: '2026-07',
       currency: 'CNY',
       summary: testSummary,

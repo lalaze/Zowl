@@ -369,7 +369,7 @@ void main() {
             dailyTrend: const [
               TrendPoint(label: '1Day', netExpenseMinor: 3500, incomeMinor: 0),
             ],
-            recentTransactions: const [testTransaction],
+            recentTransactions: [testTransaction],
           );
 
       await tester.pumpWidget(
@@ -477,7 +477,7 @@ void main() {
                 incomeMinor: 0,
               ),
             ],
-            recentTransactions: const [testTransaction],
+            recentTransactions: [testTransaction],
           );
 
       await tester.pumpWidget(

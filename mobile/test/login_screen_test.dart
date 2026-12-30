@@ -11,7 +11,7 @@ import 'support/test_harness.dart';
 
 Finder _field(String label) => find.widgetWithText(TextFormField, label);
 
-const _session = TokenSession(
+final _session = TokenSession(
   tokenType: 'Bearer',
   accessToken: 'token',
   expiresAt: '2026-08-01T00:00:00.000Z',
