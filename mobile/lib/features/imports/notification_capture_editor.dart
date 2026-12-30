@@ -42,40 +42,25 @@ class _EditCaptureSheetState extends State<_EditCaptureSheet> {
     super.dispose();
   }
 
-  String? _nullable(String value) {
-    final trimmed = value.trim();
-    return trimmed.isEmpty ? null : trimmed;
-  }
-
   Future<void> _pickTime() async {
-    final date = await showDatePicker(
-      context: context,
+    final time = await pickDateTime(
+      context,
+      _time,
       firstDate: DateTime(2020),
       lastDate: DateTime.now().add(const Duration(days: 1)),
-      initialDate: _time,
     );
-    if (date == null || !mounted) return;
-    final time = await showTimePicker(
-      context: context,
-      initialTime: TimeOfDay.fromDateTime(_time),
-    );
-    if (time == null) return;
-    setState(() {
-      _time = DateTime(date.year, date.month, date.day, time.hour, time.minute);
-    });
+    if (time != null && mounted) setState(() => _time = time);
   }
 
   void _submit() {
     if (!_formKey.currentState!.validate()) return;
-    final amount = double.tryParse(_amount.text.trim());
-    if (amount == null) return;
     Navigator.pop(context, {
-      'amountMinor': (amount * 100).round(),
-      'merchantName': _nullable(_merchant.text),
-      'description': _nullable(_description.text),
+      'amountMinor': parseMinorUnits(_amount.text),
+      'merchantName': trimmedOrNull(_merchant.text),
+      'description': trimmedOrNull(_description.text),
       'categoryId': _categoryId,
       'transactionTime': _time.toUtc().toIso8601String(),
-      'paymentMethod': _nullable(_payment.text),
+      'paymentMethod': trimmedOrNull(_payment.text),
     });
   }
 
@@ -117,12 +102,9 @@ class _EditCaptureSheetState extends State<_EditCaptureSheet> {
                   labelText: tr('Amount', '金额'),
                   prefixText: '$prefix ',
                 ),
-                validator: (value) {
-                  final amount = double.tryParse(value?.trim() ?? '');
-                  return amount == null || amount <= 0
-                      ? tr('Enter a valid amount', '请输入有效金额')
-                      : null;
-                },
+                validator: (value) => parseMinorUnits(value!) == null
+                    ? tr('Enter a valid amount', '请输入有效金额')
+                    : null,
               ),
               const SizedBox(height: 10),
               TextFormField(

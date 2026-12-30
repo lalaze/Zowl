@@ -358,6 +358,18 @@ void main() {
     expect(monthKey(DateTime(2026, 2, 1)), '2026-02');
   });
 
+  test('reads typed amounts as exact minor units', () {
+    expect(parseMinorUnits('5'), 500);
+    expect(parseMinorUnits(' 25.5 '), 2550);
+    expect(parseMinorUnits('0.01'), 1);
+    expect(parseMinorUnits('.5'), 50);
+    expect(parseMinorUnits('5.'), 500);
+    expect(parseMinorUnits('9999999999999.99'), 999999999999999);
+    for (final input in ['', '.', '0', '0.00', '-1', '1.005', '1e3', 'abc']) {
+      expect(parseMinorUnits(input), isNull, reason: input);
+    }
+  });
+
   test('labels list days and sources in English', () {
     final now = DateTime(2026, 11, 12, 9);
     expect(

@@ -8,6 +8,28 @@ extension ZeMessageContext on BuildContext {
   }
 }
 
+/// Asks for a date, then a time. Null when either picker is cancelled.
+Future<DateTime?> pickDateTime(
+  BuildContext context,
+  DateTime initial, {
+  required DateTime firstDate,
+  required DateTime lastDate,
+}) async {
+  final date = await showDatePicker(
+    context: context,
+    initialDate: initial,
+    firstDate: firstDate,
+    lastDate: lastDate,
+  );
+  if (date == null || !context.mounted) return null;
+  final time = await showTimePicker(
+    context: context,
+    initialTime: TimeOfDay.fromDateTime(initial),
+  );
+  if (time == null) return null;
+  return DateTime(date.year, date.month, date.day, time.hour, time.minute);
+}
+
 Future<bool> confirmDialog(
   BuildContext context, {
   required String title,

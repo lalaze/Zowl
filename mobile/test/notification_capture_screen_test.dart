@@ -327,6 +327,14 @@ void main() {
     await tester.pumpAndSettle();
 
     final amount = find.widgetWithText(TextFormField, 'Amount');
+    await tester.enterText(amount, '25.505');
+    await tester.ensureVisible(find.text('Save changes'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Save changes'));
+    await tester.pumpAndSettle();
+    expect(find.text('Enter a valid amount'), findsOneWidget);
+    expect(harness.repository.notificationCaptureInputs, isEmpty);
+
     await tester.enterText(amount, '25.50');
     await tester.ensureVisible(find.text('Save changes'));
     await tester.pumpAndSettle();

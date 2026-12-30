@@ -5,11 +5,11 @@ extension _TransactionFormLogic on _TransactionFormScreenState {
     'type': _type,
     'amount': _amount.text.trim(),
     'currency': _currency.text.trim().toUpperCase(),
-    'merchantName': _nullable(_merchant.text),
-    'description': _nullable(_description.text),
+    'merchantName': trimmedOrNull(_merchant.text),
+    'description': trimmedOrNull(_description.text),
     'categoryId': _categoryId,
     'transactionTime': _time.toUtc().toIso8601String(),
-    'paymentMethod': _nullable(_payment.text),
+    'paymentMethod': trimmedOrNull(_payment.text),
   };
 
   void _refreshOperationIdentity(Map<String, dynamic> facts) {
