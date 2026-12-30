@@ -2,7 +2,6 @@ import { and, eq, isNull, sql } from "drizzle-orm";
 
 import type { Database } from "@/db/client";
 import { notificationCaptures, transactions } from "@/db/schema";
-import { isPaymentPageParser } from "@/lib/capture-source";
 import { normalizeMerchantName } from "@/lib/merchant";
 import type { createNotificationCaptureConfirmation } from "@/services/notification-capture-service/confirmation";
 import {
@@ -70,7 +69,7 @@ export function createNotificationCaptureAutomation(
     ) {
       return;
     }
-    if (!settings.autoPostPaymentPages || !isPaymentPageParser(capture.parserId)) return;
+    if (!settings.autoPostPaymentPages) return;
 
     const facts = parseFacts(capture.normalizedData);
     const duplicate = deduplicate(userId, capture.platform, facts);

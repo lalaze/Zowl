@@ -212,14 +212,6 @@ describe("automatic posting on receipt", () => {
       },
     );
 
-    it("never lets the page switch post notifications", async () => {
-      service.updateSettings("user-a", { autoPostPaymentPages: true });
-      const notification = { ...event(), parserId: "alipay-payment-success" };
-      expect((await service.ingest("user-a", { events: [notification] })).items[0]).toMatchObject({
-        reviewStatus: "reviewing",
-      });
-    });
-
     it("applies one user's authorization to that user alone", async () => {
       service.updateSettings("user-a", { autoPostPaymentPages: true });
       expect((await receive({}, "user-b")).resultCode).toBeNull();

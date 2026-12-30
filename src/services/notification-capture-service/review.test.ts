@@ -29,7 +29,7 @@ describe("reviewing notification capture candidates", () => {
       platform: "alipay",
       sourcePackage: "com.eg.android.AlipayGphone",
       postedAt: "2026-07-27T04:30:00.000Z",
-      parserId: "alipay-payment-success",
+      parserId: "alipay_payment_page_v1",
       parserVersion: 1,
       evidenceDigest: key("b"),
       confidenceBasisPoints: 9_500,
@@ -179,7 +179,7 @@ describe("reviewing notification capture candidates", () => {
           event({
             idempotencyKey: key("c"),
             sourcePackage: " com.eg.android.AlipayGphone ",
-            parserId: " alipay-payment-success ",
+            parserId: " alipay_payment_page_v1 ",
             confidenceBasisPoints: 10_000,
             postedAt: "2026-07-27T12:30:00+08:00",
             merchantName: "   ",
@@ -195,7 +195,7 @@ describe("reviewing notification capture candidates", () => {
       });
       expect(service.get("user-a", second!.captureId)).toMatchObject({
         sourcePackage: "com.eg.android.AlipayGphone",
-        parserId: "alipay-payment-success",
+        parserId: "alipay_payment_page_v1",
         merchantName: null,
         transactionTime: "2026-07-27T04:30:00.000Z",
         notificationPostedAt: "2026-07-27T04:30:00.000Z",
@@ -216,37 +216,29 @@ describe("reviewing notification capture candidates", () => {
     });
 
     const shippedParsers = [
-      ["alipay", "com.eg.android.AlipayGphone", "alipay-payment-success", 1, "notification"],
-      ["alipay", "com.eg.android.AlipayGphone", "alipay_success_v1", 1, "notification"],
-      ["alipay", "com.eg.android.AlipayGphone", "alipay_expense_reminder_v1", 1, "notification"],
-      ["alipay", "com.eg.android.AlipayGphone", "alipay_success_v2", 2, "notification"],
-      ["alipay", "com.eg.android.AlipayGphone", "alipay_expense_reminder_v2", 2, "notification"],
-      ["alipay", "com.eg.android.AlipayGphone", "alipay_payment_page_v1", 1, "payment_page"],
-      ["alipay", "com.eg.android.AlipayGphone", "alipay_payment_page_ocr_v1", 1, "payment_page"],
-      ["wechat", "com.tencent.mm", "wechat-payment-success", 1, "notification"],
-      ["wechat", "com.tencent.mm", "wechat_success_v1", 1, "notification"],
-      ["wechat", "com.tencent.mm", "wechat_payment_page_v1", 1, "payment_page"],
-      ["wechat", "com.tencent.mm", "wechat_payment_page_ocr_v1", 1, "payment_page"],
-      ["cmb", "cmb.pb", "cmb_debit_v1", 1, "notification"],
-      ["cmb", "cmb.pb", "cmb_payment_page_v1", 1, "payment_page"],
-      ["taobao", "com.taobao.taobao", "taobao_payment_page_v1", 1, "payment_page"],
-      ["taobao", "com.taobao.taobao", "taobao_payment_page_ocr_v1", 1, "payment_page"],
-      ["pinduoduo", "com.xunmeng.pinduoduo", "pinduoduo_payment_page_v1", 1, "payment_page"],
-      ["jd", "com.jingdong.app.mall", "jd_payment_page_v1", 1, "payment_page"],
-      ["pupu", "com.pupumall.customer", "pupu_payment_page_v1", 1, "payment_page"],
-      ["xianyu", "com.taobao.idlefish", "xianyu_payment_page_v1", 1, "payment_page"],
-      ["xianyu", "com.taobao.idlefish", "xianyu_payment_page_ocr_v1", 1, "payment_page"],
+      ["alipay", "com.eg.android.AlipayGphone", "alipay_payment_page_v1", 1],
+      ["alipay", "com.eg.android.AlipayGphone", "alipay_payment_page_ocr_v1", 1],
+      ["wechat", "com.tencent.mm", "wechat_payment_page_v1", 1],
+      ["wechat", "com.tencent.mm", "wechat_payment_page_ocr_v1", 1],
+      ["cmb", "cmb.pb", "cmb_payment_page_v1", 1],
+      ["taobao", "com.taobao.taobao", "taobao_payment_page_v1", 1],
+      ["taobao", "com.taobao.taobao", "taobao_payment_page_ocr_v1", 1],
+      ["pinduoduo", "com.xunmeng.pinduoduo", "pinduoduo_payment_page_v1", 1],
+      ["jd", "com.jingdong.app.mall", "jd_payment_page_v1", 1],
+      ["pupu", "com.pupumall.customer", "pupu_payment_page_v1", 1],
+      ["xianyu", "com.taobao.idlefish", "xianyu_payment_page_v1", 1],
+      ["xianyu", "com.taobao.idlefish", "xianyu_payment_page_ocr_v1", 1],
     ] as const;
 
     it.each(shippedParsers)(
       "accepts %s captures from %s parsed by %s version %i",
-      async (platform, sourcePackage, parserId, parserVersion, captureMethod) => {
+      async (platform, sourcePackage, parserId, parserVersion) => {
         const accepted = await service.ingest("user-a", {
           events: [event({ platform, sourcePackage, parserId, parserVersion })],
         });
         expect(accepted.items[0]).toMatchObject({ status: "accepted" });
         const captureId = (accepted.items[0] as { captureId: string }).captureId;
-        expect(service.get("user-a", captureId)).toMatchObject({ platform, sourcePackage, parserId, captureMethod });
+        expect(service.get("user-a", captureId)).toMatchObject({ platform, sourcePackage, parserId, captureMethod: "payment_page" });
 
         const rejected = await service.ingest("user-a", {
           events: [
@@ -268,6 +260,23 @@ describe("reviewing notification capture candidates", () => {
         ]);
       },
     );
+
+    it.each([
+      ["alipay", "com.eg.android.AlipayGphone", "alipay-payment-success", 1],
+      ["alipay", "com.eg.android.AlipayGphone", "alipay_success_v1", 1],
+      ["alipay", "com.eg.android.AlipayGphone", "alipay_expense_reminder_v1", 1],
+      ["alipay", "com.eg.android.AlipayGphone", "alipay_success_v2", 2],
+      ["alipay", "com.eg.android.AlipayGphone", "alipay_expense_reminder_v2", 2],
+      ["wechat", "com.tencent.mm", "wechat-payment-success", 1],
+      ["wechat", "com.tencent.mm", "wechat_success_v1", 1],
+      ["cmb", "cmb.pb", "cmb_debit_v1", 1],
+    ])("no longer accepts %s notifications from %s parsed by %s", async (platform, sourcePackage, parserId, parserVersion) => {
+      const result = await service.ingest("user-a", {
+        events: [event({ platform, sourcePackage, parserId, parserVersion })],
+      });
+      expect(result.items).toEqual([{ idempotencyKey: key("a"), status: "rejected", code: "UNSUPPORTED_PARSER" }]);
+      expect(database.db.select().from(notificationCaptures).all()).toHaveLength(0);
+    });
 
     it("names each platform's payment method and success page in Chinese", async () => {
       const pages = [
@@ -292,7 +301,7 @@ describe("reviewing notification capture candidates", () => {
                 amountMinor: 100 + index,
               }),
             ),
-            event({ idempotencyKey: key("c"), platform: "cmb", sourcePackage: "cmb.pb", parserId: "cmb_debit_v1" }),
+            event({ idempotencyKey: key("c"), platform: "cmb", sourcePackage: "cmb.pb", parserId: "cmb_payment_page_v1" }),
           ],
         },
         "zh",
@@ -303,7 +312,7 @@ describe("reviewing notification capture candidates", () => {
       });
       expect(named).toEqual([
         ...pages.map(([, , label]) => [label, `${label}支付成功页`]),
-        ["招商银行", "招商银行扣费通知"],
+        ["招商银行", "招商银行转账"],
       ]);
     });
 
@@ -357,10 +366,10 @@ describe("reviewing notification capture candidates", () => {
         type: "expense",
         currency: "CNY",
         amountMinor: 1_880,
-        parserId: "alipay-payment-success",
+        parserId: "alipay_payment_page_v1",
         parserVersion: 1,
         confidenceBasisPoints: 8_100,
-        captureMethod: "notification",
+        captureMethod: "payment_page",
         decision: "pending",
         status: "reviewing",
         duplicateStatus: "unique",

@@ -4,7 +4,6 @@ import { and, count, desc, eq } from "drizzle-orm";
 
 import { db, type Database } from "@/db/client";
 import { notificationCaptures } from "@/db/schema";
-import { isPaymentPageParser } from "@/lib/capture-source";
 import { defaultLocale, type Locale } from "@/lib/i18n/locale";
 import {
   createAiCategorizationSettingsService,
@@ -260,9 +259,7 @@ export function createNotificationCaptureService(
         facts,
         categoryRuleSource,
         duplicateStatus: duplicate.status,
-        orderContext: isPaymentPageParser(event.parserId)
-          ? (event.orderContext?.pages ?? null)
-          : null,
+        orderContext: event.orderContext?.pages ?? null,
         orderDetailsAttempted: false,
       },
     };

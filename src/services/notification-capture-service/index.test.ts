@@ -450,55 +450,6 @@ describe("notification capture service", () => {
     ]);
   });
 
-  it("accepts current and previous parser identities and rejects unknown combinations per event", async () => {
-    const result = await service.ingest("user-a", {
-      events: [
-        event({
-          parserId: "alipay_success_v1",
-          parserVersion: 1,
-        }),
-        event({
-          idempotencyKey: "c".repeat(64),
-          evidenceDigest: "d".repeat(64),
-          parserId: "alipay_success_v2",
-          parserVersion: 2,
-        }),
-        event({
-          idempotencyKey: "e".repeat(64),
-          evidenceDigest: "f".repeat(64),
-          platform: "wechat",
-          parserId: "wechat_success_v1",
-          parserVersion: 1,
-        }),
-        event({
-          idempotencyKey: "1".repeat(64),
-          evidenceDigest: "2".repeat(64),
-          platform: "cmb",
-          parserId: "cmb_debit_v1",
-          parserVersion: 1,
-        }),
-        event({
-          idempotencyKey: "3".repeat(64),
-          evidenceDigest: "4".repeat(64),
-          parserId: "alipay_future_v99",
-          parserVersion: 99,
-        }),
-      ],
-    });
-
-    expect(result.items.map((item) => item.status)).toEqual([
-      "accepted",
-      "accepted",
-      "accepted",
-      "accepted",
-      "rejected",
-    ]);
-    expect(result.items[4]).toMatchObject({
-      code: "UNSUPPORTED_PARSER",
-      idempotencyKey: "3".repeat(64),
-    });
-  });
-
   it("uses page authorization and the amount limit for CMB transfers", async () => {
     const transfer = event({ platform: "cmb", parserId: "cmb_payment_page_v1", merchantName: "Lin Example" });
     const held = (await service.ingest("user-a", { events: [transfer] })).items[0]!;
