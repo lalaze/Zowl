@@ -86,7 +86,7 @@ export type ImportWarning = {
   message: string;
   matchedItemId?: string;
   matchedRowNumber?: number;
-  /** The row was skipped as an exact duplicate, not by the user. */
+  /** The row was skipped as an exact copy and the user has not decided about it. */
   autoSkipped?: boolean;
 };
 

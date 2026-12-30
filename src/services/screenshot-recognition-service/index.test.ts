@@ -1410,6 +1410,32 @@ describe("screenshot recognition service", () => {
     expect(database.db.select().from(storedFiles).all().filter((file) => !file.deletedAt)).toHaveLength(1);
   });
 
+  it("posts a screenshot kept after the one it was close to is skipped", async () => {
+    const at = (minute: string) => ({
+      ...recognizedReceipt,
+      platformTransactionId: null,
+      transactionTime: `2026-07-15T04:${minute}:00.000Z`,
+    });
+    const service = createScreenshotRecognitionService(
+      database.db,
+      storage,
+      new SequenceReceiptProvider([at("00"), at("04"), at("08")]),
+    );
+    const { jobId, items } = await service.upload("user-a", [
+      screenshot("near-1.png", pngVariant(71)),
+      screenshot("near-2.png", pngVariant(72)),
+      screenshot("near-3.png", pngVariant(73)),
+    ]);
+    const pending = () =>
+      service.getReview("user-a", jobId).items.map((item) => item.decision === "pending");
+    expect(() => service.confirm("user-a", jobId)).toThrow();
+    expect(pending()).toEqual([false, true, true]);
+
+    service.setDecision("user-a", jobId, items[1]!.id, "skip");
+    service.setDecision("user-a", jobId, items[2]!.id, "import_anyway");
+    expect(service.confirm("user-a", jobId)).toMatchObject({ createdCount: 2, skippedCount: 1 });
+  });
+
   it("posts one of two identical screenshots kept despite a posted transaction", async () => {
     const existing = {
       source: "manual" as const,

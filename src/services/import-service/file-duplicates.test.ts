@@ -2,6 +2,7 @@ import { and, eq, isNotNull } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { categories, importBatches, importItems, transactions } from "@/db/schema";
+import { localizeServerMessage } from "@/lib/i18n/server-messages";
 import { createLocalFileStorage } from "@/services/file-storage-service";
 import { createImportService } from "@/services/import-service";
 import type {
@@ -586,10 +587,37 @@ describe("possible duplicates inside one statement", () => {
       expect(file.rows()).toEqual([skipped, skipped]);
     });
 
-    it("frees the copy of a row that is corrected to another payment", async () => {
+    it.each<[string, Partial<NormalizedImportTransaction>]>([
+      ["renamed", { merchantName: "Cedar Coffee Downtown" }],
+      ["corrected to another payment", { amount: "19.00", platformTransactionId: "B" }],
+    ])("asks the user before it imports the copy of a row that is %s", async (_, change) => {
+      const file = await stage([coffee("", "00:00"), coffee("", "00:00")]);
+      expect(file.rows()).toEqual([unique, ["duplicate", "skip", 0]]);
+
+      file.edit(0, change);
+      const copy = service.getReview(userId, file.batchId).items[1]!;
+      expect(copy).toMatchObject({ duplicateStatus: "unique", decision: "skip" });
+      expect(copy.warnings.map((warning) => localizeServerMessage(warning.message, "zh"))).toEqual([
+        "原与本批次第 3 行完全相同，已跳过。如果是另一笔付款，请改为导入",
+      ]);
+
+      file.decide(1, "import");
+      expect(service.getReview(userId, file.batchId).items[1]).toMatchObject({
+        decision: "import",
+        warnings: [],
+      });
+    });
+
+    it("keeps the copy out when an edit makes its original match a posted transaction", async () => {
+      insertTransaction(database.db, userId, "posted", {
+        source: "alipay",
+        amountMinor: 1_800,
+        merchantName: "Cedar Coffee",
+        transactionTime: "2026-07-16T03:00:00.000Z",
+      });
       const file = await stage([coffee("A", "00:00"), coffee("A", "00:00")]);
-      file.edit(0, { amount: "19.00", platformTransactionId: "B" });
-      expect(file.rows()).toEqual([unique, unique]);
+      expect(file.edit(0, { transactionTime: "2026-07-16T03:00:00.000Z" }).decision).toBe("skip");
+      expect(file.rows()[1]).toEqual(skipped);
     });
 
     it("leaves the copy of a skipped row skipped when the user skipped it too", async () => {

@@ -164,15 +164,7 @@ export function createImportReviewCommands(database: Database) {
         userId,
         batchId,
         [current.data, data],
-        {
-          reassess: isTargetEnrichment(enrichmentData) ? undefined : { itemId, choice },
-          settled:
-            choice === "skip"
-              ? { itemId }
-              : isTargetEnrichment(enrichmentData)
-                ? { itemId, data }
-                : undefined,
-        },
+        isTargetEnrichment(enrichmentData) ? undefined : { itemId, choice },
       );
       refreshImportBatchCounts(tx, userId, batchId);
     });
@@ -215,7 +207,8 @@ export function createImportReviewCommands(database: Database) {
         const kept =
           decision === "import_anyway" && item.duplicateStatus === "possible_duplicate";
         refreshFileDuplicates(tx, userId, batchId, [data], {
-          reassess: { itemId, choice: kept ? "kept" : "none" },
+          itemId,
+          choice: kept ? "kept" : "none",
         });
       } else {
         tx.update(importItems)
@@ -230,7 +223,7 @@ export function createImportReviewCommands(database: Database) {
           .where(ownedImportItem(userId, batchId, itemId))
           .run();
         if (decision === "skip" && item.decision !== "skip") {
-          refreshFileDuplicates(tx, userId, batchId, [data], { settled: { itemId } });
+          refreshFileDuplicates(tx, userId, batchId, [data]);
         }
       }
       refreshImportBatchCounts(tx, userId, batchId);

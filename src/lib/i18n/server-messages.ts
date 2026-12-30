@@ -481,6 +481,10 @@ const patternMessages: Array<[RegExp, Render]> = [
     /^May match batch row (\d+) as the same transaction$/,
     (row) => `可能与本批次第 ${row} 行是同一笔交易`,
   ],
+  [
+    /^Skipped as identical to batch row (\d+)\. Import it if it is a separate payment$/,
+    (row) => `原与本批次第 ${row} 行完全相同，已跳过。如果是另一笔付款，请改为导入`,
+  ],
   [/^Unnamed column_(\d+)$/, (index) => `未命名列_${index}`],
   [
     // "Row 3: msg, msg; Row 5: msg; Also 2 rows. Correct it manually or skip"

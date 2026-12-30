@@ -26,8 +26,10 @@ import {
 /**
  * What the user has said about a row. `keep` comes with the request being
  * handled, `kept` is an earlier answer that a new posted match can reopen.
+ * `copy` is a row that was skipped as an exact copy: nobody was asked about it,
+ * so it does not post by itself when its original changes.
  */
-export type RowChoice = "none" | "skip" | "keep" | "kept";
+export type RowChoice = "none" | "skip" | "keep" | "kept" | "copy";
 
 type AssessableData = NormalizedImportTransaction & {
   type: NonNullable<NormalizedImportTransaction["type"]>;
@@ -54,31 +56,10 @@ export function duplicateWarning(warnings: ImportWarning[]) {
   return warnings.find((warning) => warning.code === "DUPLICATE_MATCH");
 }
 
-/**
- * A row that will not post on its own any more but still answers for its exact
- * copies: the user skipped it, or it now completes a captured payment. In that
- * case `data` holds what it became, because a copy of the old facts is free.
- */
-type SettledRow = { itemId: string; data?: NormalizedImportTransaction };
-
-function isCopyOf(row: StoredRow, data: NormalizedImportTransaction) {
-  const copy = cohortCandidate(row.id, row.data);
-  const settled = cohortCandidate("", data as AssessableData);
-  return (
-    copy.fingerprint === settled.fingerprint ||
-    (copy.platformTransactionId !== null &&
-      copy.platformTransactionId === settled.platformTransactionId)
-  );
-}
-
-function choiceOf(row: StoredRow, settled?: SettledRow): RowChoice {
+function choiceOf(row: StoredRow): RowChoice {
   if (row.decision === "import_anyway") return "kept";
-  if (row.decision !== "skip") return "none";
-  const match = duplicateWarning(row.warnings);
-  if (!match?.autoSkipped) return "skip";
-  return settled?.itemId === match.matchedItemId && (!settled?.data || isCopyOf(row, settled.data))
-    ? "skip"
-    : "none";
+  if (duplicateWarning(row.warnings)?.autoSkipped) return "copy";
+  return row.decision === "skip" ? "skip" : "none";
 }
 
 function ambiguityReason(enrichmentData: BillEnrichmentData | null) {
@@ -130,19 +111,31 @@ export function createFileDuplicateReview(database: Database, userId: string) {
         ? ("duplicate" as const)
         : ("possible_duplicate" as const);
     const undecided: Record<typeof status, ImportDecision> = {
-      unique: "import",
+      unique: choice === "copy" ? "skip" : "import",
       possible_duplicate: choice === "keep" ? "import_anyway" : "pending",
       duplicate: "skip",
     };
     const decision =
       choice === "skip" ? "skip" : keptHolds ? "import_anyway" : undecided[status];
     const matchedRow = assessment.matchedCandidateRef;
+    const copiedRow =
+      choice === "copy" && !reason ? duplicateWarning(row.warnings)?.matchedRowNumber : undefined;
     return {
       duplicateStatus: status,
       duplicateTransactionId: assessment.matchedTransactionId,
       duplicateAssessmentDigest: digest,
       warnings: [
-        ...row.warnings.filter((warning) => warning.code !== "DUPLICATE_MATCH"),
+        ...row.warnings.filter(
+          (warning) => warning.code !== "DUPLICATE_MATCH" && warning.code !== "COPY_SKIPPED",
+        ),
+        ...(copiedRow
+          ? [
+              {
+                code: "COPY_SKIPPED",
+                message: `Skipped as identical to batch row ${copiedRow}. Import it if it is a separate payment`,
+              },
+            ]
+          : []),
         ...(reason
           ? [
               {
@@ -155,7 +148,9 @@ export function createFileDuplicateReview(database: Database, userId: string) {
                 ...(matchedRow
                   ? { matchedItemId: matchedRow, matchedRowNumber: rowNumbers.get(matchedRow) }
                   : {}),
-                ...(status === "duplicate" && choice !== "skip" ? { autoSkipped: true } : {}),
+                ...(choice === "copy" || (status === "duplicate" && choice !== "skip")
+                  ? { autoSkipped: true }
+                  : {}),
               },
             ]
           : []),
@@ -252,10 +247,7 @@ export function refreshFileDuplicates(
   userId: string,
   batchId: string,
   seeds: NormalizedImportTransaction[],
-  { reassess, settled }: {
-    reassess?: { itemId: string; choice: RowChoice };
-    settled?: SettledRow;
-  } = {},
+  reassess?: { itemId: string; choice: RowChoice },
 ) {
   const review = createFileDuplicateReview(database, userId);
   const updatedAt = new Date().toISOString();
@@ -263,7 +255,7 @@ export function refreshFileDuplicates(
     let decision = row.decision;
     const requested = reassess?.itemId === row.id;
     if (requested || review.isStale(row)) {
-      const result = review.assess(row, requested ? reassess.choice : choiceOf(row, settled));
+      const result = review.assess(row, requested ? reassess.choice : choiceOf(row));
       database
         .update(importItems)
         .set({ ...result, updatedAt })

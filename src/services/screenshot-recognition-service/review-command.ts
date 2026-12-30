@@ -191,6 +191,10 @@ export function createScreenshotReviewCommands(
           decision: decision === "import" ? "pending" : decision,
         };
       }
+      // The match can be gone since the user was asked, and then nothing is left to override.
+      if (decision === "import_anyway" && item.duplicateStatus === "possible_duplicate") {
+        return { ...duplicates, decision: "import" };
+      }
       if (decision === "import_anyway") {
         throw new ScreenshotRecognitionServiceError(
           "DUPLICATE_OVERRIDE_INVALID",

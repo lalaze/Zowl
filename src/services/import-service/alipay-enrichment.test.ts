@@ -859,7 +859,7 @@ describe("Alipay bill enrichment", () => {
       expect(database.db.select().from(transactions).all()).toHaveLength(1);
     });
 
-    it("frees the copy of a row that is moved to another payment and enriches that one", async () => {
+    it("leaves the copy to the user when its original is moved to another payment and enriches that one", async () => {
       const { batchId, items } = await stage([cafeRow("ALI-FIRST"), cafeRow("ALI-SECOND")]);
       expect(items[1]).toMatchObject({ duplicateStatus: "duplicate", decision: "skip" });
       insertCapture("capture-other", { postedAt: "2026-07-15T05:00:00.000Z" });
@@ -880,7 +880,8 @@ describe("Alipay bill enrichment", () => {
       expect(edited.enrichmentData).toMatchObject({ targetId: "capture-other" });
       expect(service.getReview(userId, batchId).items[1]).toMatchObject({
         duplicateStatus: "unique",
-        decision: "import",
+        decision: "skip",
+        warnings: [{ code: "COPY_SKIPPED" }],
       });
     });
 
