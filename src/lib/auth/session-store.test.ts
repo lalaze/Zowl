@@ -1,38 +1,20 @@
-import path from "node:path";
-
 import { eq } from "drizzle-orm";
-import { migrate } from "drizzle-orm/better-sqlite3/migrator";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { createDatabase } from "@/db/client";
-import { sessions, users } from "@/db/schema";
+import { sessions } from "@/db/schema";
 import {
   createSessionStore,
   hashSessionToken,
   sessionTtlDays,
 } from "@/lib/auth/session-store";
+import { createTestDatabase, insertUser, type TestDatabase } from "@/test/database";
 
 describe("session store", () => {
-  let database: ReturnType<typeof createDatabase>;
+  let database: TestDatabase;
 
   beforeEach(() => {
-    database = createDatabase(":memory:");
-    migrate(database.db, {
-      migrationsFolder: path.resolve(process.cwd(), "drizzle"),
-    });
-    const now = "2026-07-18T00:00:00.000Z";
-    database.db
-      .insert(users)
-      .values({
-        id: "mobile-user",
-        email: "mobile@example.com",
-        passwordHash: "test",
-        displayName: "Mobile user",
-        timezone: "Asia/Shanghai",
-        createdAt: now,
-        updatedAt: now,
-      })
-      .run();
+    database = createTestDatabase();
+    insertUser(database.db, { id: "mobile-user", email: "mobile@example.com" });
   });
 
   afterEach(() => database.sqlite.close());

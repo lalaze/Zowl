@@ -1,21 +1,18 @@
-import path from "node:path";
-
 import { eq } from "drizzle-orm";
-import { migrate } from "drizzle-orm/better-sqlite3/migrator";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ZodError } from "zod";
 
-import { createDatabase } from "@/db/client";
-import { categories, notificationCaptures, transactions, users } from "@/db/schema";
+import { categories, notificationCaptures, transactions } from "@/db/schema";
 import { createLedgerTransactionService } from "@/services/ledger-transaction";
 import { localizeServerMessage } from "@/lib/i18n/server-messages";
 import { createNotificationCaptureService } from "@/services/notification-capture-service";
 import { NotificationCaptureServiceError } from "@/services/notification-capture-service/error";
+import { createTestDatabase, insertCategory, insertUser, type TestDatabase } from "@/test/database";
 
 type Service = ReturnType<typeof createNotificationCaptureService>;
 
 describe("reviewing notification capture candidates", () => {
-  let database: ReturnType<typeof createDatabase>;
+  let database: TestDatabase;
   let service: Service;
 
   function key(seed: string) {
@@ -85,43 +82,12 @@ describe("reviewing notification capture candidates", () => {
   }
 
   beforeEach(() => {
-    database = createDatabase(":memory:");
-    migrate(database.db, { migrationsFolder: path.resolve(process.cwd(), "drizzle") });
-    const now = "2026-07-27T00:00:00.000Z";
-    database.db
-      .insert(users)
-      .values(
-        ["user-a", "user-b"].map((id) => ({
-          id,
-          email: `${id}@example.com`,
-          passwordHash: "test",
-          displayName: id,
-          timezone: "Asia/Shanghai",
-          createdAt: now,
-          updatedAt: now,
-        })),
-      )
-      .run();
-    database.db
-      .insert(categories)
-      .values(
-        [
-          { id: "other-a", userId: "user-a", name: "Other" },
-          { id: "treats-a", userId: "user-a", name: "Treats" },
-          { id: "food-a", userId: "user-a", name: "Food" },
-          { id: "other-b", userId: "user-b", name: "Other" },
-        ].map((category, index) => ({
-          ...category,
-          kind: "expense" as const,
-          icon: "Tags",
-          color: "#777777",
-          isSystem: true,
-          sortOrder: index,
-          createdAt: now,
-          updatedAt: now,
-        })),
-      )
-      .run();
+    database = createTestDatabase();
+    for (const id of ["user-a", "user-b"]) insertUser(database.db, { id });
+    insertCategory(database.db, { id: "other-a", userId: "user-a", name: "Other", kind: "expense", isSystem: true });
+    insertCategory(database.db, { id: "treats-a", userId: "user-a", name: "Treats", kind: "expense", isSystem: true, sortOrder: 1 });
+    insertCategory(database.db, { id: "food-a", userId: "user-a", name: "Food", kind: "expense", isSystem: true, sortOrder: 2 });
+    insertCategory(database.db, { id: "other-b", userId: "user-b", name: "Other", kind: "expense", isSystem: true, sortOrder: 3 });
     service = createNotificationCaptureService(database.db);
   });
 

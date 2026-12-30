@@ -3,16 +3,15 @@ import os from "node:os";
 import path from "node:path";
 
 import { eq } from "drizzle-orm";
-import { migrate } from "drizzle-orm/better-sqlite3/migrator";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { createDatabase } from "@/db/client";
-import { storedFiles, users } from "@/db/schema";
+import { storedFiles } from "@/db/schema";
 import {
   createLocalFileStorage,
   fileLimits,
   FileStorageError,
 } from "@/services/file-storage-service";
+import { createTestDatabase, insertUser, type TestDatabase } from "@/test/database";
 
 const onePixelPng = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
@@ -28,39 +27,15 @@ const onePixelWebp = Buffer.from(
 ).subarray(0, 42);
 
 describe("local file storage service", () => {
-  let database: ReturnType<typeof createDatabase>;
+  let database: TestDatabase;
   let service: ReturnType<typeof createLocalFileStorage>;
   let storageRoot: string;
   let previousStorageRoot: string | undefined;
 
   beforeEach(async () => {
-    database = createDatabase(":memory:");
-    migrate(database.db, {
-      migrationsFolder: path.resolve(process.cwd(), "drizzle"),
-    });
-    database.db
-      .insert(users)
-      .values([
-        {
-          id: "user-a",
-          email: "file-a@example.com",
-          passwordHash: "test",
-          displayName: "File A",
-          timezone: "Asia/Shanghai",
-          createdAt: "2026-07-15T00:00:00.000Z",
-          updatedAt: "2026-07-15T00:00:00.000Z",
-        },
-        {
-          id: "user-b",
-          email: "file-b@example.com",
-          passwordHash: "test",
-          displayName: "File B",
-          timezone: "Asia/Shanghai",
-          createdAt: "2026-07-15T00:00:00.000Z",
-          updatedAt: "2026-07-15T00:00:00.000Z",
-        },
-      ])
-      .run();
+    database = createTestDatabase();
+    insertUser(database.db, { id: "user-a" });
+    insertUser(database.db, { id: "user-b" });
 
     previousStorageRoot = process.env.FILE_STORAGE_ROOT;
     storageRoot = await mkdtemp(path.join(os.tmpdir(), "zowl-files-"));

@@ -1,10 +1,6 @@
-import path from "node:path";
-
 import { eq } from "drizzle-orm";
-import { migrate } from "drizzle-orm/better-sqlite3/migrator";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { createDatabase } from "@/db/client";
 import {
   categories,
   importBatches,
@@ -29,82 +25,21 @@ import { defaultCategoryRows } from "@/lib/default-categories";
 import {
   createCategoryManagementService,
 } from "@/services/category-management-service";
+import { createTestDatabase, insertCategory, insertUser, type TestDatabase } from "@/test/database";
 
 const now = "2026-07-15T00:00:00.000Z";
 
 describe("category management service", () => {
-  let database: ReturnType<typeof createDatabase>;
+  let database: TestDatabase;
   let service: ReturnType<typeof createCategoryManagementService>;
 
   beforeEach(() => {
-    database = createDatabase(":memory:");
-    migrate(database.db, {
-      migrationsFolder: path.resolve(process.cwd(), "drizzle"),
-    });
-    database.db
-      .insert(users)
-      .values([
-        {
-          id: "user-a",
-          email: "category-a@example.com",
-          passwordHash: "test",
-          displayName: "A",
-          timezone: "Asia/Shanghai",
-          createdAt: now,
-          updatedAt: now,
-        },
-        {
-          id: "user-b",
-          email: "category-b@example.com",
-          passwordHash: "test",
-          displayName: "B",
-          timezone: "Asia/Shanghai",
-          createdAt: now,
-          updatedAt: now,
-        },
-      ])
-      .run();
-    database.db
-      .insert(categories)
-      .values([
-        {
-          id: "system-a",
-          userId: "user-a",
-          name: "Food",
-          kind: "expense",
-          icon: "Utensils",
-          color: "#f97316",
-          isSystem: true,
-          sortOrder: 0,
-          createdAt: now,
-          updatedAt: now,
-        },
-        {
-          id: "custom-a",
-          userId: "user-a",
-          name: "Pets",
-          kind: "expense",
-          icon: "HeartPulse",
-          color: "#10b981",
-          isSystem: false,
-          sortOrder: 1,
-          createdAt: now,
-          updatedAt: now,
-        },
-        {
-          id: "system-b",
-          userId: "user-b",
-          name: "Food",
-          kind: "expense",
-          icon: "Utensils",
-          color: "#f97316",
-          isSystem: true,
-          sortOrder: 0,
-          createdAt: now,
-          updatedAt: now,
-        },
-      ])
-      .run();
+    database = createTestDatabase();
+    insertUser(database.db, { id: "user-a" });
+    insertUser(database.db, { id: "user-b", displayName: "B" });
+    insertCategory(database.db, { id: "system-a", userId: "user-a", name: "Food", kind: "expense", icon: "Utensils", color: "#f97316", isSystem: true });
+    insertCategory(database.db, { id: "custom-a", userId: "user-a", name: "Pets", kind: "expense", icon: "HeartPulse", color: "#10b981", sortOrder: 1 });
+    insertCategory(database.db, { id: "system-b", userId: "user-b", name: "Food", kind: "expense", icon: "Utensils", color: "#f97316", isSystem: true });
     service = createCategoryManagementService(database.db);
   });
 
@@ -171,24 +106,9 @@ describe("category management service", () => {
   });
 
   it("keeps creation within the same 200-item boundary as reordering", () => {
-    database.db
-      .insert(categories)
-      .values(
-        Array.from(
-          { length: MAX_CATEGORIES_PER_USER - 2 },
-          (_, index) => ({
-            id: `limit-category-${index}`,
-            userId: "user-a",
-            name: `Restricted category ${index}`,
-            kind: "expense" as const,
-            isSystem: false,
-            sortOrder: index + 2,
-            createdAt: now,
-            updatedAt: now,
-          }),
-        ),
-      )
-      .run();
+    for (let index = 0; index < MAX_CATEGORIES_PER_USER - 2; index += 1) {
+      insertCategory(database.db, { id: `limit-category-${index}`, userId: "user-a", name: `Restricted category ${index}`, kind: "expense", sortOrder: index + 2 });
+    }
 
     expect(() =>
       service.create(
@@ -385,7 +305,7 @@ describe("category management service", () => {
 });
 
 describe("built-in category names", () => {
-  let database: ReturnType<typeof createDatabase>;
+  let database: TestDatabase;
   let service: ReturnType<typeof createCategoryManagementService>;
 
   function names(userId: string) {
@@ -395,24 +315,8 @@ describe("built-in category names", () => {
   }
 
   beforeEach(() => {
-    database = createDatabase(":memory:");
-    migrate(database.db, {
-      migrationsFolder: path.resolve(process.cwd(), "drizzle"),
-    });
-    database.db
-      .insert(users)
-      .values(
-        ["owner", "neighbor"].map((id) => ({
-          id,
-          email: `${id}@example.com`,
-          passwordHash: "test",
-          displayName: id,
-          timezone: "Asia/Shanghai",
-          createdAt: now,
-          updatedAt: now,
-        })),
-      )
-      .run();
+    database = createTestDatabase();
+    for (const id of ["owner", "neighbor"]) insertUser(database.db, { id });
     database.db.insert(categories).values([
       ...defaultCategoryRows("owner", "en", now),
       ...defaultCategoryRows("neighbor", "en", now),
@@ -423,11 +327,9 @@ describe("built-in category names", () => {
   afterEach(() => database.sqlite.close());
 
   it("renames untouched built-ins to the UI language and skips taken names", () => {
-    database.db.insert(categories).values([
-      // A custom category already owns the Chinese name of "Food".
-      { id: "custom-food", userId: "owner", name: "餐饮", kind: "expense", isSystem: false, sortOrder: 20, createdAt: now, updatedAt: now },
-      { id: "custom-coffee", userId: "owner", name: "Coffee", kind: "expense", isSystem: false, sortOrder: 21, createdAt: now, updatedAt: now },
-    ]).run();
+    // A custom category already owns the Chinese name of "Food".
+    insertCategory(database.db, { id: "custom-food", userId: "owner", name: "餐饮", kind: "expense", sortOrder: 20 });
+    insertCategory(database.db, { id: "custom-coffee", userId: "owner", name: "Coffee", kind: "expense", sortOrder: 21 });
     database.db.update(categories).set({ name: "Transport (built-in 2)" })
       .where(eq(categories.id, "owner:category:transport")).run();
 
@@ -468,10 +370,7 @@ describe("built-in category names", () => {
   });
 
   it("treats a case-insensitive match with another category as taken", () => {
-    database.db.insert(categories).values({
-      id: "custom-other", userId: "owner", name: "other", kind: "both",
-      isSystem: false, sortOrder: 20, createdAt: now, updatedAt: now,
-    }).run();
+    insertCategory(database.db, { id: "custom-other", userId: "owner", name: "other", kind: "both", sortOrder: 20 });
     service.applyBuiltInNames("owner", "zh");
 
     expect(service.applyBuiltInNames("owner", "en")).toMatchObject({ renamed: 13, skipped: 1 });
@@ -486,36 +385,12 @@ describe("built-in category names", () => {
 });
 
 describe("account settings service", () => {
-  let database: ReturnType<typeof createDatabase>;
+  let database: TestDatabase;
 
   beforeEach(() => {
-    database = createDatabase(":memory:");
-    migrate(database.db, {
-      migrationsFolder: path.resolve(process.cwd(), "drizzle"),
-    });
-    database.db
-      .insert(users)
-      .values([
-        {
-          id: "user-a",
-          email: "file-a@example.com",
-          passwordHash: "test",
-          displayName: "A",
-          timezone: "Asia/Shanghai",
-          createdAt: now,
-          updatedAt: now,
-        },
-        {
-          id: "user-b",
-          email: "file-b@example.com",
-          passwordHash: "test",
-          displayName: "B",
-          timezone: "Asia/Shanghai",
-          createdAt: now,
-          updatedAt: now,
-        },
-      ])
-      .run();
+    database = createTestDatabase();
+    insertUser(database.db, { id: "user-a" });
+    insertUser(database.db, { id: "user-b", displayName: "B" });
     database.db
       .insert(storedFiles)
       .values([

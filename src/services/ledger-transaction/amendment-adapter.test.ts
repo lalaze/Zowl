@@ -1,10 +1,6 @@
-import path from "node:path";
-
-import { migrate } from "drizzle-orm/better-sqlite3/migrator";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { createDatabase } from "@/db/client";
-import { categories, merchantCategoryRules, users } from "@/db/schema";
+import { merchantCategoryRules } from "@/db/schema";
 import { localizeServerMessage } from "@/lib/i18n/server-messages";
 import {
   createLedgerTransactionService,
@@ -13,9 +9,10 @@ import {
 import { createTransactionAmendmentAdapter } from "@/services/ledger-transaction/amendment-adapter";
 import { createManualPostingAdapter } from "@/services/ledger-transaction/manual-adapter";
 import type { TransactionAmendmentInput } from "@/services/transaction-service/schema";
+import { createTestDatabase, insertCategory, insertUser, type TestDatabase } from "@/test/database";
 
 describe("Transaction Amendment adapter", () => {
-  let database: ReturnType<typeof createDatabase>;
+  let database: TestDatabase;
   let transactionId: string;
   let revisionId: string;
 
@@ -55,36 +52,9 @@ describe("Transaction Amendment adapter", () => {
   }
 
   beforeEach(() => {
-    database = createDatabase(":memory:");
-    migrate(database.db, {
-      migrationsFolder: path.resolve(process.cwd(), "drizzle"),
-    });
-    const now = "2026-07-16T00:00:00.000Z";
-    database.db
-      .insert(users)
-      .values({
-        id: "user-a",
-        email: "a@example.com",
-        passwordHash: "test",
-        displayName: "A",
-        timezone: "Asia/Shanghai",
-        createdAt: now,
-        updatedAt: now,
-      })
-      .run();
-    database.db
-      .insert(categories)
-      .values({
-        id: "food-a",
-        userId: "user-a",
-        name: "Food",
-        kind: "expense",
-        isSystem: true,
-        sortOrder: 0,
-        createdAt: now,
-        updatedAt: now,
-      })
-      .run();
+    database = createTestDatabase();
+    insertUser(database.db, { id: "user-a" });
+    insertCategory(database.db, { id: "food-a", userId: "user-a", name: "Food", kind: "expense", isSystem: true });
     const posted = createManualPostingAdapter(database.db).confirm("user-a", {
       confirmation: { id: "manual-form-1", version: 1 },
       type: "expense",

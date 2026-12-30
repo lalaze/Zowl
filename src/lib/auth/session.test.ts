@@ -7,6 +7,7 @@ import { database, db } from "@/db/client";
 import { users } from "@/db/schema";
 import { createApiTokenStore } from "@/lib/auth/api-token-store";
 import { clearSession, getCurrentUser, issueBearerSession } from "@/lib/auth/session";
+import { insertUser } from "@/test/database";
 
 const request = vi.hoisted(() => ({
   headers: new Headers(),
@@ -26,14 +27,7 @@ const now = "2026-11-10T00:00:00.000Z";
 describe("request credentials", () => {
   beforeAll(() => {
     migrate(db, { migrationsFolder: "drizzle" });
-    db.insert(users).values({
-      id: owner,
-      email: "owner@example.com",
-      passwordHash: "test",
-      displayName: "Budget owner",
-      createdAt: now,
-      updatedAt: now,
-    }).run();
+    insertUser(db, { id: owner });
   });
 
   beforeEach(() => {

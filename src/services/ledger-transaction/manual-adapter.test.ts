@@ -1,10 +1,6 @@
-import path from "node:path";
-
-import { migrate } from "drizzle-orm/better-sqlite3/migrator";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { createDatabase } from "@/db/client";
-import { categories, transactionRevisions, users } from "@/db/schema";
+import { transactionRevisions } from "@/db/schema";
 import { localizeServerMessage } from "@/lib/i18n/server-messages";
 import {
   createLedgerTransactionService,
@@ -14,9 +10,10 @@ import {
   createManualPostingAdapter,
   type ManualPostingInput,
 } from "@/services/ledger-transaction/manual-adapter";
+import { createTestDatabase, insertCategory, insertUser, type TestDatabase } from "@/test/database";
 
 describe("manual Ledger Posting adapter", () => {
-  let database: ReturnType<typeof createDatabase>;
+  let database: TestDatabase;
 
   const form = (
     confirmationId: string,
@@ -35,36 +32,9 @@ describe("manual Ledger Posting adapter", () => {
   });
 
   beforeEach(() => {
-    database = createDatabase(":memory:");
-    migrate(database.db, {
-      migrationsFolder: path.resolve(process.cwd(), "drizzle"),
-    });
-    const now = "2026-07-16T00:00:00.000Z";
-    database.db
-      .insert(users)
-      .values({
-        id: "user-a",
-        email: "a@example.com",
-        passwordHash: "test",
-        displayName: "A",
-        timezone: "Asia/Shanghai",
-        createdAt: now,
-        updatedAt: now,
-      })
-      .run();
-    database.db
-      .insert(categories)
-      .values({
-        id: "food-a",
-        userId: "user-a",
-        name: "Food",
-        kind: "expense",
-        isSystem: true,
-        sortOrder: 0,
-        createdAt: now,
-        updatedAt: now,
-      })
-      .run();
+    database = createTestDatabase();
+    insertUser(database.db, { id: "user-a" });
+    insertCategory(database.db, { id: "food-a", userId: "user-a", name: "Food", kind: "expense", isSystem: true });
   });
 
   afterEach(() => database.sqlite.close());

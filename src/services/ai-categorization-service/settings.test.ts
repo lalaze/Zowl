@@ -1,15 +1,12 @@
-import path from "node:path";
-
 import { eq } from "drizzle-orm";
-import { migrate } from "drizzle-orm/better-sqlite3/migrator";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { createDatabase } from "@/db/client";
-import { aiCategorizationSettings, users } from "@/db/schema";
+import { aiCategorizationSettings } from "@/db/schema";
 import {
   createAiCategorizationSettingsService,
   type AiCategorizationSettingsInput,
 } from "@/services/ai-categorization-service/settings";
+import { createTestDatabase, insertUser, type TestDatabase } from "@/test/database";
 
 const encryptionKey = Buffer.alloc(32, 7).toString("base64");
 
@@ -31,37 +28,12 @@ function input(
 }
 
 describe("AI categorization settings service", () => {
-  let database: ReturnType<typeof createDatabase>;
+  let database: TestDatabase;
 
   beforeEach(() => {
-    database = createDatabase(":memory:");
-    migrate(database.db, {
-      migrationsFolder: path.resolve(process.cwd(), "drizzle"),
-    });
-    const now = "2026-07-16T00:00:00.000Z";
-    database.db
-      .insert(users)
-      .values([
-        {
-          id: "user-a",
-          email: "settings-a@example.com",
-          passwordHash: "test",
-          displayName: "A",
-          timezone: "Asia/Shanghai",
-          createdAt: now,
-          updatedAt: now,
-        },
-        {
-          id: "user-b",
-          email: "settings-b@example.com",
-          passwordHash: "test",
-          displayName: "B",
-          timezone: "Asia/Shanghai",
-          createdAt: now,
-          updatedAt: now,
-        },
-      ])
-      .run();
+    database = createTestDatabase();
+    insertUser(database.db, { id: "user-a" });
+    insertUser(database.db, { id: "user-b" });
   });
 
   afterEach(() => database.sqlite.close());

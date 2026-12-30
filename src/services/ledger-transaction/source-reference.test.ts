@@ -1,12 +1,7 @@
-import path from "node:path";
-
 import { eq } from "drizzle-orm";
-import { migrate } from "drizzle-orm/better-sqlite3/migrator";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { createDatabase } from "@/db/client";
 import {
-  categories,
   importBatches,
   importItems,
   notificationCaptures,
@@ -16,7 +11,6 @@ import {
   storedFiles,
   transactionRevisions,
   transactions,
-  users,
 } from "@/db/schema";
 import { localizeServerMessage } from "@/lib/i18n/server-messages";
 import {
@@ -24,6 +18,7 @@ import {
   LedgerTransactionError,
   type PostingConfirmationCommand,
 } from "@/services/ledger-transaction";
+import { createTestDatabase, insertCategory, insertUser, type TestDatabase } from "@/test/database";
 
 type Item = PostingConfirmationCommand["items"][number];
 type Facts = Item["candidate"]["facts"];
@@ -64,7 +59,7 @@ function withChange(base: Item, change: ItemChange): Item {
 }
 
 describe("Posting Confirmation source references", () => {
-  let database: ReturnType<typeof createDatabase>;
+  let database: TestDatabase;
   let ledger: ReturnType<typeof createLedgerTransactionService>;
   let confirmations = 0;
 
@@ -122,37 +117,9 @@ describe("Posting Confirmation source references", () => {
 
   beforeEach(() => {
     confirmations = 0;
-    database = createDatabase(":memory:");
-    migrate(database.db, {
-      migrationsFolder: path.resolve(process.cwd(), "drizzle"),
-    });
-    for (const id of ["user-a", "user-b"]) {
-      database.db
-        .insert(users)
-        .values({
-          id,
-          email: `${id}@example.com`,
-          passwordHash: "test",
-          displayName: id,
-          timezone: "Asia/Shanghai",
-          createdAt: seededAt,
-          updatedAt: seededAt,
-        })
-        .run();
-    }
-    database.db
-      .insert(categories)
-      .values({
-        id: "food-a",
-        userId: "user-a",
-        name: "Food",
-        kind: "expense",
-        isSystem: false,
-        sortOrder: 0,
-        createdAt: seededAt,
-        updatedAt: seededAt,
-      })
-      .run();
+    database = createTestDatabase();
+    for (const id of ["user-a", "user-b"]) insertUser(database.db, { id });
+    insertCategory(database.db, { id: "food-a", userId: "user-a", name: "Food", kind: "expense" });
     database.db
       .insert(storedFiles)
       .values([

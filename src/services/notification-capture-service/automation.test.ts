@@ -1,14 +1,11 @@
-import path from "node:path";
-
-import { migrate } from "drizzle-orm/better-sqlite3/migrator";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ZodError } from "zod";
 
-import { createDatabase } from "@/db/client";
-import { categories, transactions, users } from "@/db/schema";
+import { transactions } from "@/db/schema";
 import { localizeServerMessage } from "@/lib/i18n/server-messages";
 import { createLedgerTransactionService } from "@/services/ledger-transaction";
 import { createNotificationCaptureService } from "@/services/notification-capture-service";
+import { createTestDatabase, insertCategory, insertUser, type TestDatabase } from "@/test/database";
 
 type Service = ReturnType<typeof createNotificationCaptureService>;
 type Platform = "alipay" | "wechat" | "cmb" | "taobao" | "pinduoduo" | "jd" | "pupu" | "xianyu";
@@ -25,7 +22,7 @@ const sourcePackages: Record<Platform, string> = {
 };
 
 describe("automatic posting on receipt", () => {
-  let database: ReturnType<typeof createDatabase>;
+  let database: TestDatabase;
   let service: Service;
   let sequence = 0;
 
@@ -86,37 +83,10 @@ describe("automatic posting on receipt", () => {
 
   beforeEach(() => {
     sequence = 0;
-    database = createDatabase(":memory:");
-    migrate(database.db, { migrationsFolder: path.resolve(process.cwd(), "drizzle") });
-    const now = "2026-07-01T00:00:00.000Z";
+    database = createTestDatabase();
     for (const id of ["user-a", "user-b"]) {
-      database.db
-        .insert(users)
-        .values({
-          id,
-          email: `${id}@example.com`,
-          passwordHash: "test",
-          displayName: id,
-          timezone: "Asia/Shanghai",
-          createdAt: now,
-          updatedAt: now,
-        })
-        .run();
-      database.db
-        .insert(categories)
-        .values({
-          id: `other-${id}`,
-          userId: id,
-          name: "Other",
-          kind: "expense",
-          icon: "Tags",
-          color: "#777777",
-          isSystem: true,
-          sortOrder: 0,
-          createdAt: now,
-          updatedAt: now,
-        })
-        .run();
+      insertUser(database.db, { id });
+      insertCategory(database.db, { id: `other-${id}`, userId: id, name: "Other", kind: "expense", isSystem: true });
     }
     service = createNotificationCaptureService(database.db);
   });

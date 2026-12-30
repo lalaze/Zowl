@@ -1,16 +1,10 @@
-import path from "node:path";
-
 import { and, eq } from "drizzle-orm";
-import { migrate } from "drizzle-orm/better-sqlite3/migrator";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { createDatabase } from "@/db/client";
 import {
-  categories,
   merchantCategoryRules,
   transactionRevisions,
   transactions,
-  users,
 } from "@/db/schema";
 import { createHistoricalAiReclassificationService } from "@/services/ai-categorization-service/historical-reclassification";
 import type {
@@ -20,6 +14,7 @@ import type {
   AiCategoryResult,
 } from "@/services/ai-categorization-service/types";
 import { createLedgerTransactionService } from "@/services/ledger-transaction";
+import { createTestDatabase, insertCategory, insertUser, type TestDatabase } from "@/test/database";
 
 class MerchantTestProvider implements AiCategorizationProvider {
   readonly name = "openai-compatible" as const;
@@ -84,7 +79,7 @@ function runtime(
 }
 
 describe("historical AI reclassification", () => {
-  let database: ReturnType<typeof createDatabase>;
+  let database: TestDatabase;
   let provider: MerchantTestProvider;
   let service: ReturnType<typeof createHistoricalAiReclassificationService>;
   let ledger: ReturnType<typeof createLedgerTransactionService>;
@@ -130,43 +125,13 @@ describe("historical AI reclassification", () => {
   }
 
   beforeEach(() => {
-    database = createDatabase(":memory:");
-    migrate(database.db, {
-      migrationsFolder: path.resolve(process.cwd(), "drizzle"),
-    });
-    const now = "2026-07-16T00:00:00.000Z";
-    database.db
-      .insert(users)
-      .values([
-        {
-          id: "user-a",
-          email: "ai-a@example.com",
-          passwordHash: "test",
-          displayName: "AI A",
-          timezone: "Asia/Shanghai",
-          createdAt: now,
-          updatedAt: now,
-        },
-        {
-          id: "user-b",
-          email: "ai-b@example.com",
-          passwordHash: "test",
-          displayName: "AI B",
-          timezone: "Asia/Shanghai",
-          createdAt: now,
-          updatedAt: now,
-        },
-      ])
-      .run();
-    database.db
-      .insert(categories)
-      .values([
-        { id: "food-a", userId: "user-a", name: "Food", kind: "expense", isSystem: true, sortOrder: 0, createdAt: now, updatedAt: now },
-        { id: "other-a", userId: "user-a", name: "Other", kind: "both", isSystem: true, sortOrder: 1, createdAt: now, updatedAt: now },
-        { id: "food-b", userId: "user-b", name: "Food", kind: "expense", isSystem: true, sortOrder: 0, createdAt: now, updatedAt: now },
-        { id: "other-b", userId: "user-b", name: "Other", kind: "both", isSystem: true, sortOrder: 1, createdAt: now, updatedAt: now },
-      ])
-      .run();
+    database = createTestDatabase();
+    insertUser(database.db, { id: "user-a" });
+    insertUser(database.db, { id: "user-b" });
+    insertCategory(database.db, { id: "food-a", userId: "user-a", name: "Food", kind: "expense", isSystem: true });
+    insertCategory(database.db, { id: "other-a", userId: "user-a", name: "Other", kind: "both", isSystem: true, sortOrder: 1 });
+    insertCategory(database.db, { id: "food-b", userId: "user-b", name: "Food", kind: "expense", isSystem: true });
+    insertCategory(database.db, { id: "other-b", userId: "user-b", name: "Other", kind: "both", isSystem: true, sortOrder: 1 });
     ledger = createLedgerTransactionService(database.db);
     post({
       ref: "tea-1",

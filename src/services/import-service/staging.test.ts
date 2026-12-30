@@ -3,18 +3,9 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 
 import { and, eq } from "drizzle-orm";
-import { migrate } from "drizzle-orm/better-sqlite3/migrator";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { createDatabase } from "@/db/client";
-import {
-  categories,
-  importBatches,
-  importItems,
-  storedFiles,
-  transactions,
-  users,
-} from "@/db/schema";
+import { importBatches, importItems, storedFiles, transactions } from "@/db/schema";
 import { createTransactionFingerprint } from "@/lib/fingerprint";
 import { localizeServerMessage } from "@/lib/i18n/server-messages";
 import { createLocalFileStorage } from "@/services/file-storage-service";
@@ -23,6 +14,7 @@ import {
   fieldMappingSchema,
   ImportServiceError,
 } from "@/services/import-service";
+import { createTestDatabase, insertCategory, insertUser, type TestDatabase } from "@/test/database";
 
 const userId = "staging-user";
 const alipayHeader = [
@@ -55,36 +47,16 @@ async function rejection(action: Promise<unknown>) {
 
 
 describe("import staging", () => {
-  let database: ReturnType<typeof createDatabase>;
+  let database: TestDatabase;
   let storageRoot: string;
   let service: ReturnType<typeof createImportService>;
 
   beforeEach(async () => {
-    database = createDatabase(":memory:");
-    migrate(database.db, {
-      migrationsFolder: path.resolve(process.cwd(), "drizzle"),
-    });
-    const now = "2026-07-15T00:00:00.000Z";
-    database.db
-      .insert(users)
-      .values({
-        id: userId,
-        email: "staging@example.com",
-        passwordHash: "test",
-        displayName: "Staging",
-        timezone: "Asia/Shanghai",
-        createdAt: now,
-        updatedAt: now,
-      })
-      .run();
-    database.db
-      .insert(categories)
-      .values([
-        { id: "food", userId, name: "Food", kind: "expense", isSystem: true, sortOrder: 0, createdAt: now, updatedAt: now },
-        { id: "salary", userId, name: "Salary", kind: "income", isSystem: true, sortOrder: 1, createdAt: now, updatedAt: now },
-        { id: "other", userId, name: "Other", kind: "both", isSystem: true, sortOrder: 2, createdAt: now, updatedAt: now },
-      ])
-      .run();
+    database = createTestDatabase();
+    insertUser(database.db, { id: userId });
+    insertCategory(database.db, { id: "food", userId, name: "Food", kind: "expense", isSystem: true });
+    insertCategory(database.db, { id: "salary", userId, name: "Salary", kind: "income", isSystem: true, sortOrder: 1 });
+    insertCategory(database.db, { id: "other", userId, name: "Other", kind: "both", isSystem: true, sortOrder: 2 });
     storageRoot = await mkdtemp(path.join(tmpdir(), "zowl-staging-"));
     process.env.FILE_STORAGE_ROOT = storageRoot;
     service = createImportService(

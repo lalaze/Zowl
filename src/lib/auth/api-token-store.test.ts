@@ -1,13 +1,12 @@
 import { createHash } from "node:crypto";
 
 import { eq } from "drizzle-orm";
-import { migrate } from "drizzle-orm/better-sqlite3/migrator";
 import { getTableConfig } from "drizzle-orm/sqlite-core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { createDatabase } from "@/db/client";
 import { apiTokens, users } from "@/db/schema";
 import { createApiTokenStore } from "@/lib/auth/api-token-store";
+import { createTestDatabase, insertUser, type TestDatabase } from "@/test/database";
 
 const owner = {
   id: "owner",
@@ -20,22 +19,15 @@ const owner = {
 const now = "2026-11-10T00:00:00.000Z";
 
 describe("read-only API tokens", () => {
-  let database: ReturnType<typeof createDatabase>;
+  let database: TestDatabase;
   let store: ReturnType<typeof createApiTokenStore>;
 
   beforeEach(() => {
     vi.useFakeTimers({ now: Date.parse(now) });
-    database = createDatabase(":memory:");
-    migrate(database.db, { migrationsFolder: "drizzle" });
+    database = createTestDatabase();
     store = createApiTokenStore(database.db);
-    const user = { ...owner, passwordHash: "test", createdAt: now, updatedAt: now };
-    database.db
-      .insert(users)
-      .values([
-        user,
-        { ...user, id: "other", email: "other@example.com", role: "member" },
-      ])
-      .run();
+    insertUser(database.db, owner);
+    insertUser(database.db, { ...owner, id: "other", email: "other@example.com", role: "member" });
   });
 
   afterEach(() => {

@@ -1,16 +1,10 @@
-import path from "node:path";
-
 import { eq } from "drizzle-orm";
-import { migrate } from "drizzle-orm/better-sqlite3/migrator";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { createDatabase } from "@/db/client";
 import {
-  categories,
   merchantCategoryRules,
   transactionRevisions,
   transactions,
-  users,
 } from "@/db/schema";
 import { localizeServerMessage } from "@/lib/i18n/server-messages";
 import {
@@ -19,6 +13,7 @@ import {
   type LedgerFacts,
   type TransactionAmendmentCommand,
 } from "@/services/ledger-transaction";
+import { createTestDatabase, insertCategory, insertUser, type TestDatabase } from "@/test/database";
 
 const POSTED_AT = "2026-07-20T08:00:00.000Z";
 const AMENDED_AT = "2026-07-21T09:30:00.000Z";
@@ -43,7 +38,7 @@ const books: LedgerFacts = {
 };
 
 describe("Transaction Amendment", () => {
-  let database: ReturnType<typeof createDatabase>;
+  let database: TestDatabase;
   let ledger: ReturnType<typeof createLedgerTransactionService>;
   let confirmations = 0;
 
@@ -125,44 +120,11 @@ describe("Transaction Amendment", () => {
     confirmations = 0;
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date(POSTED_AT));
-    database = createDatabase(":memory:");
-    migrate(database.db, {
-      migrationsFolder: path.resolve(process.cwd(), "drizzle"),
-    });
-    const seededAt = "2026-07-16T00:00:00.000Z";
-    for (const id of ["user-a", "user-b"]) {
-      database.db
-        .insert(users)
-        .values({
-          id,
-          email: `${id}@example.com`,
-          passwordHash: "test",
-          displayName: id,
-          timezone: "Asia/Shanghai",
-          createdAt: seededAt,
-          updatedAt: seededAt,
-        })
-        .run();
-    }
-    database.db
-      .insert(categories)
-      .values(
-        [
-          ["food-a", "user-a"],
-          ["books-a", "user-a"],
-          ["food-b", "user-b"],
-        ].map(([id, userId]) => ({
-          id: id!,
-          userId: userId!,
-          name: id!,
-          kind: "expense" as const,
-          isSystem: false,
-          sortOrder: 0,
-          createdAt: seededAt,
-          updatedAt: seededAt,
-        })),
-      )
-      .run();
+    database = createTestDatabase();
+    for (const id of ["user-a", "user-b"]) insertUser(database.db, { id });
+    insertCategory(database.db, { id: "food-a", userId: "user-a", name: "food-a", kind: "expense" });
+    insertCategory(database.db, { id: "books-a", userId: "user-a", name: "books-a", kind: "expense" });
+    insertCategory(database.db, { id: "food-b", userId: "user-b", name: "food-b", kind: "expense" });
     ledger = createLedgerTransactionService(database.db);
   });
 

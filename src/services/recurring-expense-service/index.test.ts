@@ -1,9 +1,8 @@
 import { createLedgerTransactionService } from "@/services/ledger-transaction";
-import { migrate } from "drizzle-orm/better-sqlite3/migrator";
 import { afterEach, beforeEach, expect, it } from "vitest";
-import { createDatabase } from "@/db/client";
-import { categories, recurringExpenseOccurrences, transactions, transactionRevisions, users } from "@/db/schema";
+import { categories, recurringExpenseOccurrences, transactions, transactionRevisions } from "@/db/schema";
 import { createDeduplicationService } from "@/services/deduplication-service";
+import { createTestDatabase, insertCategory, insertUser, type TestDatabase } from "@/test/database";
 import { createRecurringExpenseService } from "./index";
 
 const zone = "Asia/Shanghai";
@@ -12,20 +11,17 @@ const stamp = now.toISOString();
 const rule = { name: "Studio", dayOfMonth: 31, monthOfYear: null, cadence: "monthly",
   amountMinor: 1870, merchantName: "Acme", categoryId: null };
 const post = { action: "post", version: 1, date: "2027-01-31" };
-let database: ReturnType<typeof createDatabase>;
+let database: TestDatabase;
 let service: ReturnType<typeof createRecurringExpenseService>;
 const list = (date = now) => service.list("a", date, zone);
 const resolve = (id: string, input: unknown) => service.resolve("a", id, input, now, zone);
 
 beforeEach(() => {
-  database = createDatabase(":memory:");
-  migrate(database.db, { migrationsFolder: "drizzle" });
+  database = createTestDatabase();
   service = createRecurringExpenseService(database.db);
   for (const id of ["a", "b"]) {
-    database.db.insert(users).values({ id, displayName: id, email: id + "@example.com", passwordHash: "test",
-      timezone: zone, createdAt: stamp, updatedAt: stamp }).run();
-    database.db.insert(categories).values({ id, userId: id, name: "Other", kind: "expense",
-      icon: "Tags", color: "#777777", sortOrder: 0, createdAt: stamp, updatedAt: stamp }).run();
+    insertUser(database.db, { id, timezone: zone });
+    insertCategory(database.db, { id, userId: id, name: "Other", kind: "expense" });
   }
 });
 afterEach(() => database.sqlite.close());

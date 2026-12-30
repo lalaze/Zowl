@@ -5,12 +5,9 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 
 import { eq } from "drizzle-orm";
-import { migrate } from "drizzle-orm/better-sqlite3/migrator";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { createDatabase } from "@/db/client";
 import {
-  categories,
   importBatches,
   importItems,
   merchantCategoryRules,
@@ -19,7 +16,6 @@ import {
   transactionRevisions,
   transactionSupplementalEvidence,
   transactions,
-  users,
 } from "@/db/schema";
 import { createTransactionFingerprint } from "@/lib/fingerprint";
 import { localizeServerMessage } from "@/lib/i18n/server-messages";
@@ -31,6 +27,7 @@ import {
 } from "@/services/import-service";
 import { createLedgerTransactionService } from "@/services/ledger-transaction";
 import { createNotificationCaptureService } from "@/services/notification-capture-service";
+import { createTestDatabase, insertCategory, insertUser, type TestDatabase } from "@/test/database";
 
 const userId = "enrich-user";
 const otherUserId = "other-enrich-user";
@@ -79,38 +76,16 @@ function refusal(action: () => unknown) {
 
 
 describe("Alipay bill enrichment", () => {
-  let database: ReturnType<typeof createDatabase>;
+  let database: TestDatabase;
   let storageRoot: string;
   let service: ReturnType<typeof createImportService>;
   let captureService: ReturnType<typeof createNotificationCaptureService>;
 
   beforeEach(async () => {
-    database = createDatabase(":memory:");
-    migrate(database.db, {
-      migrationsFolder: path.resolve(process.cwd(), "drizzle"),
-    });
-    const now = "2026-07-15T00:00:00.000Z";
-    database.db
-      .insert(users)
-      .values(
-        [userId, otherUserId].map((id) => ({
-          id,
-          email: `${id}@example.com`,
-          passwordHash: "test",
-          displayName: id,
-          timezone: "Asia/Shanghai",
-          createdAt: now,
-          updatedAt: now,
-        })),
-      )
-      .run();
-    database.db
-      .insert(categories)
-      .values([
-        { id: "food", userId, name: "Food", kind: "expense", isSystem: true, sortOrder: 0, createdAt: now, updatedAt: now },
-        { id: "other", userId, name: "Other", kind: "both", isSystem: true, sortOrder: 1, createdAt: now, updatedAt: now },
-      ])
-      .run();
+    database = createTestDatabase();
+    for (const id of [userId, otherUserId]) insertUser(database.db, { id });
+    insertCategory(database.db, { id: "food", userId, name: "Food", kind: "expense", isSystem: true });
+    insertCategory(database.db, { id: "other", userId, name: "Other", kind: "both", isSystem: true, sortOrder: 1 });
     storageRoot = await mkdtemp(path.join(tmpdir(), "zowl-enrich-"));
     process.env.FILE_STORAGE_ROOT = storageRoot;
     service = createImportService(

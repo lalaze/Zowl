@@ -1,82 +1,23 @@
-import path from "node:path";
-
-import { migrate } from "drizzle-orm/better-sqlite3/migrator";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { createDatabase } from "@/db/client";
-import { categories, merchantCategoryRules, users } from "@/db/schema";
+import { categories, merchantCategoryRules } from "@/db/schema";
 import { defaultCategoryRows } from "@/lib/default-categories";
 import { createCategorizationService } from "@/services/categorization-service";
+import { createTestDatabase, insertCategory, insertUser, type TestDatabase } from "@/test/database";
 
 const now = "2026-07-15T00:00:00.000Z";
 
 describe("categorization service", () => {
-  let database: ReturnType<typeof createDatabase>;
+  let database: TestDatabase;
   let service: ReturnType<typeof createCategorizationService>;
 
   beforeEach(() => {
-    database = createDatabase(":memory:");
-    migrate(database.db, {
-      migrationsFolder: path.resolve(process.cwd(), "drizzle"),
-    });
-    database.db
-      .insert(users)
-      .values([
-        {
-          id: "user-a",
-          email: "categorization-a@example.com",
-          passwordHash: "test",
-          displayName: "A",
-          timezone: "Asia/Shanghai",
-          createdAt: now,
-          updatedAt: now,
-        },
-        {
-          id: "user-b",
-          email: "categorization-b@example.com",
-          passwordHash: "test",
-          displayName: "B",
-          timezone: "Asia/Shanghai",
-          createdAt: now,
-          updatedAt: now,
-        },
-      ])
-      .run();
-    database.db
-      .insert(categories)
-      .values([
-        {
-          id: "food-a",
-          userId: "user-a",
-          name: "Food",
-          kind: "expense",
-          isSystem: true,
-          sortOrder: 0,
-          createdAt: now,
-          updatedAt: now,
-        },
-        {
-          id: "salary-a",
-          userId: "user-a",
-          name: "Salary",
-          kind: "income",
-          isSystem: true,
-          sortOrder: 1,
-          createdAt: now,
-          updatedAt: now,
-        },
-        {
-          id: "salary-b",
-          userId: "user-b",
-          name: "Salary",
-          kind: "income",
-          isSystem: true,
-          sortOrder: 0,
-          createdAt: now,
-          updatedAt: now,
-        },
-      ])
-      .run();
+    database = createTestDatabase();
+    insertUser(database.db, { id: "user-a" });
+    insertUser(database.db, { id: "user-b" });
+    insertCategory(database.db, { id: "food-a", userId: "user-a", name: "Food", kind: "expense", isSystem: true });
+    insertCategory(database.db, { id: "salary-a", userId: "user-a", name: "Salary", kind: "income", isSystem: true, sortOrder: 1 });
+    insertCategory(database.db, { id: "salary-b", userId: "user-b", name: "Salary", kind: "income", isSystem: true });
     database.db
       .insert(merchantCategoryRules)
       .values([
@@ -156,15 +97,7 @@ describe("categorization service", () => {
 
   describe("with every built-in category", () => {
     beforeEach(() => {
-      database.db.insert(users).values({
-        id: "user-c",
-        email: "categorization-c@example.com",
-        passwordHash: "test",
-        displayName: "C",
-        timezone: "Asia/Shanghai",
-        createdAt: now,
-        updatedAt: now,
-      }).run();
+      insertUser(database.db, { id: "user-c" });
       database.db.insert(categories).values(defaultCategoryRows("user-c", "en", now)).run();
     });
 

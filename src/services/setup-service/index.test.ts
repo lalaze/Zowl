@@ -1,14 +1,11 @@
-import path from "node:path";
-
-import { migrate } from "drizzle-orm/better-sqlite3/migrator";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { createDatabase } from "@/db/client";
 import { categories, users } from "@/db/schema";
 import {
   createSetupService,
   SetupServiceError,
 } from "@/services/setup-service";
+import { createTestDatabase, type TestDatabase } from "@/test/database";
 
 const setupToken = "a".repeat(32);
 const setupInput = {
@@ -19,13 +16,10 @@ const setupInput = {
 };
 
 describe("setup service", () => {
-  let database: ReturnType<typeof createDatabase>;
+  let database: TestDatabase;
 
   beforeEach(() => {
-    database = createDatabase(":memory:");
-    migrate(database.db, {
-      migrationsFolder: path.resolve(process.cwd(), "drizzle"),
-    });
+    database = createTestDatabase();
   });
 
   afterEach(() => database.sqlite.close());

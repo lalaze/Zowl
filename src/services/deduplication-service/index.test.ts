@@ -1,19 +1,15 @@
 import { createHash } from "node:crypto";
-import path from "node:path";
 
-import { migrate } from "drizzle-orm/better-sqlite3/migrator";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { eq } from "drizzle-orm";
 
-import { createDatabase } from "@/db/client";
 import {
   importBatches,
   importItems,
   storedFiles,
   transactionSupplementalEvidence,
   transactions,
-  users,
 } from "@/db/schema";
 import { createTransactionFingerprint } from "@/lib/fingerprint";
 import { localizeServerMessage } from "@/lib/i18n/server-messages";
@@ -21,9 +17,10 @@ import {
   createDeduplicationService,
   type DeduplicationInput,
 } from "@/services/deduplication-service";
+import { createTestDatabase, insertUser, type TestDatabase } from "@/test/database";
 
 describe("deduplication service", () => {
-  let database: ReturnType<typeof createDatabase>;
+  let database: TestDatabase;
   let service: ReturnType<typeof createDeduplicationService>;
   const base = {
     type: "expense" as const,
@@ -35,21 +32,6 @@ describe("deduplication service", () => {
     source: "alipay" as const,
     platformTransactionId: "ALI-001",
   };
-
-  function insertUser(id: string) {
-    database.db
-      .insert(users)
-      .values({
-        id,
-        email: `${id}@example.com`,
-        passwordHash: "test",
-        displayName: id,
-        timezone: "Asia/Shanghai",
-        createdAt: "2026-07-15T00:00:00.000Z",
-        updatedAt: "2026-07-15T00:00:00.000Z",
-      })
-      .run();
-  }
 
   function insertTransaction(
     id: string,
@@ -148,22 +130,8 @@ describe("deduplication service", () => {
   }
 
   beforeEach(() => {
-    database = createDatabase(":memory:");
-    migrate(database.db, {
-      migrationsFolder: path.resolve(process.cwd(), "drizzle"),
-    });
-    database.db
-      .insert(users)
-      .values({
-        id: "dedupe-user",
-        email: "dedupe@example.com",
-        passwordHash: "test",
-        displayName: "Dedupe",
-        timezone: "Asia/Shanghai",
-        createdAt: "2026-07-15T00:00:00.000Z",
-        updatedAt: "2026-07-15T00:00:00.000Z",
-      })
-      .run();
+    database = createTestDatabase();
+    insertUser(database.db, { id: "dedupe-user" });
     database.db
       .insert(transactions)
       .values({
@@ -367,7 +335,7 @@ describe("deduplication service", () => {
     });
 
     it("never compares against another user's ledger", () => {
-      insertUser("other-user");
+      insertUser(database.db, { id: "other-user" });
       expect(service.check("other-user", base)).toMatchObject({
         status: "unique",
         transactionId: null,
@@ -701,7 +669,7 @@ describe("deduplication service", () => {
         }),
       ).toMatchObject({ status: "unique", transactionId: null });
 
-      insertUser("other-user");
+      insertUser(database.db, { id: "other-user" });
       insertTransaction("other-notified", { amountMinor: 4200 }, "other-user");
       insertBillEvidence("other-notified", "ALI-BILL-9", "other-user");
       expect(

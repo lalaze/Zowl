@@ -1,11 +1,6 @@
-import path from "node:path";
-
-import { migrate } from "drizzle-orm/better-sqlite3/migrator";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { createDatabase } from "@/db/client";
 import {
-  categories,
   importBatches,
   importItems,
   merchantCategoryRules,
@@ -15,7 +10,6 @@ import {
   recognitionJobs,
   storedFiles,
   transactionRevisions,
-  users,
 } from "@/db/schema";
 import {
   createLedgerTransactionService,
@@ -24,9 +18,10 @@ import {
 import { createDeduplicationService } from "@/services/deduplication-service";
 import { duplicateAssessmentDigest } from "@/services/ledger-transaction/review-decision";
 import { createTransactionService } from "@/services/transaction-service";
+import { createTestDatabase, insertCategory, insertUser, type TestDatabase } from "@/test/database";
 
 describe("Ledger Transaction", () => {
-  let database: ReturnType<typeof createDatabase>;
+  let database: TestDatabase;
 
   const manualConfirmation = (
     confirmationId = "manual-confirmation-1",
@@ -55,36 +50,9 @@ describe("Ledger Transaction", () => {
   });
 
   beforeEach(() => {
-    database = createDatabase(":memory:");
-    migrate(database.db, {
-      migrationsFolder: path.resolve(process.cwd(), "drizzle"),
-    });
-    const now = "2026-07-16T00:00:00.000Z";
-    database.db
-      .insert(users)
-      .values({
-        id: "user-a",
-        email: "a@example.com",
-        passwordHash: "test",
-        displayName: "A",
-        timezone: "Asia/Shanghai",
-        createdAt: now,
-        updatedAt: now,
-      })
-      .run();
-    database.db
-      .insert(categories)
-      .values({
-        id: "food-a",
-        userId: "user-a",
-        name: "Food",
-        kind: "expense",
-        isSystem: true,
-        sortOrder: 0,
-        createdAt: now,
-        updatedAt: now,
-      })
-      .run();
+    database = createTestDatabase();
+    insertUser(database.db, { id: "user-a" });
+    insertCategory(database.db, { id: "food-a", userId: "user-a", name: "Food", kind: "expense", isSystem: true });
   });
 
   afterEach(() => database.sqlite.close());

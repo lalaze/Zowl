@@ -1,15 +1,9 @@
-import path from "node:path";
-
-import { migrate } from "drizzle-orm/better-sqlite3/migrator";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { createDatabase } from "@/db/client";
 import {
-  categories,
   merchantCategoryRules,
   notificationCaptures,
   transactions,
-  users,
 } from "@/db/schema";
 import { normalizeMerchantName } from "@/lib/merchant";
 import type {
@@ -20,6 +14,7 @@ import type {
   OrderDetailsResult,
 } from "@/services/ai-categorization-service";
 import { createNotificationCaptureService } from "@/services/notification-capture-service";
+import { createTestDatabase, insertCategory, insertUser, type TestDatabase } from "@/test/database";
 
 type Provider = {
   classifyBatch?: (input: AiCategoryBatchInput) => Promise<AiCategoryResult[]>;
@@ -28,7 +23,7 @@ type Provider = {
 };
 
 describe("enriching captures on receipt", () => {
-  let database: ReturnType<typeof createDatabase>;
+  let database: TestDatabase;
   let sequence = 0;
 
   function runtime(provider: Provider): AiCategorizationRuntime {
@@ -57,43 +52,6 @@ describe("enriching captures on receipt", () => {
         retentionPolicy: "",
       },
     };
-  }
-
-  function seedCategories(userId: string, names: Array<[string, string]>) {
-    const now = "2026-11-01T00:00:00.000Z";
-    database.db
-      .insert(categories)
-      .values(
-        names.map(([id, name], index) => ({
-          id,
-          userId,
-          name,
-          kind: "expense" as const,
-          icon: "Tags",
-          color: "#777777",
-          isSystem: true,
-          sortOrder: index,
-          createdAt: now,
-          updatedAt: now,
-        })),
-      )
-      .run();
-  }
-
-  function seedUser(id: string) {
-    const now = "2026-11-01T00:00:00.000Z";
-    database.db
-      .insert(users)
-      .values({
-        id,
-        email: `${id}@example.com`,
-        passwordHash: "test",
-        displayName: id,
-        timezone: "Asia/Shanghai",
-        createdAt: now,
-        updatedAt: now,
-      })
-      .run();
   }
 
   function plainPage(merchantName: string | null, amountMinor = 1_500) {
@@ -165,16 +123,13 @@ describe("enriching captures on receipt", () => {
 
   beforeEach(() => {
     sequence = 0;
-    database = createDatabase(":memory:");
-    migrate(database.db, { migrationsFolder: path.resolve(process.cwd(), "drizzle") });
-    seedUser("user-a");
-    seedCategories("user-a", [
-      ["other-a", "Other"],
-      ["food-a", "餐饮"],
-      ["shopping-a", "购物"],
-      ["treats-a", "Treats"],
-      ["gifts-a", "Gifts"],
-    ]);
+    database = createTestDatabase();
+    insertUser(database.db, { id: "user-a" });
+    insertCategory(database.db, { id: "other-a", userId: "user-a", name: "Other", kind: "expense", isSystem: true });
+    insertCategory(database.db, { id: "food-a", userId: "user-a", name: "餐饮", kind: "expense", isSystem: true, sortOrder: 1 });
+    insertCategory(database.db, { id: "shopping-a", userId: "user-a", name: "购物", kind: "expense", isSystem: true, sortOrder: 2 });
+    insertCategory(database.db, { id: "treats-a", userId: "user-a", name: "Treats", kind: "expense", isSystem: true, sortOrder: 3 });
+    insertCategory(database.db, { id: "gifts-a", userId: "user-a", name: "Gifts", kind: "expense", isSystem: true, sortOrder: 4 });
   });
 
   afterEach(() => database.sqlite.close());
@@ -231,8 +186,8 @@ describe("enriching captures on receipt", () => {
     });
 
     it("asks about a capture no category fits at all", async () => {
-      seedUser("user-c");
-      seedCategories("user-c", [["treats-c", "Treats"]]);
+      insertUser(database.db, { id: "user-c" });
+      insertCategory(database.db, { id: "treats-c", userId: "user-c", name: "Treats", kind: "expense", isSystem: true });
       const classify = suggestAll("treats-c");
       const service = createNotificationCaptureService(database.db, runtime({ classifyBatch: classify }));
 
@@ -374,8 +329,9 @@ describe("enriching captures on receipt", () => {
     });
 
     it("resolves the provider for the uploading user", async () => {
-      seedUser("user-c");
-      seedCategories("user-c", [["other-c", "Other"], ["treats-c", "Treats"]]);
+      insertUser(database.db, { id: "user-c" });
+      insertCategory(database.db, { id: "other-c", userId: "user-c", name: "Other", kind: "expense", isSystem: true });
+      insertCategory(database.db, { id: "treats-c", userId: "user-c", name: "Treats", kind: "expense", isSystem: true, sortOrder: 1 });
       const resolved: string[] = [];
       const service = createNotificationCaptureService(database.db, (userId) => {
         resolved.push(userId);

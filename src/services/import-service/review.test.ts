@@ -3,23 +3,15 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 
 import { eq } from "drizzle-orm";
-import { migrate } from "drizzle-orm/better-sqlite3/migrator";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { createDatabase } from "@/db/client";
-import {
-  categories,
-  importBatches,
-  importItems,
-  storedFiles,
-  transactions,
-  users,
-} from "@/db/schema";
+import { importBatches, importItems, storedFiles, transactions } from "@/db/schema";
 import { createTransactionFingerprint } from "@/lib/fingerprint";
 import { localizeServerMessage } from "@/lib/i18n/server-messages";
 import type { ImportItemEditInput } from "@/services/import-service/cleaner";
 import { createLocalFileStorage } from "@/services/file-storage-service";
 import { createImportService, ImportServiceError } from "@/services/import-service";
+import { createTestDatabase, insertCategory, insertUser, type TestDatabase } from "@/test/database";
 
 const userId = "review-user";
 const otherUserId = "other-review-user";
@@ -64,39 +56,17 @@ function refusal(action: () => unknown) {
 
 
 describe("import review", () => {
-  let database: ReturnType<typeof createDatabase>;
+  let database: TestDatabase;
   let storageRoot: string;
   let service: ReturnType<typeof createImportService>;
 
   beforeEach(async () => {
-    database = createDatabase(":memory:");
-    migrate(database.db, {
-      migrationsFolder: path.resolve(process.cwd(), "drizzle"),
-    });
-    const now = "2026-07-15T00:00:00.000Z";
-    database.db
-      .insert(users)
-      .values(
-        [userId, otherUserId].map((id) => ({
-          id,
-          email: `${id}@example.com`,
-          passwordHash: "test",
-          displayName: id,
-          timezone: "Asia/Shanghai",
-          createdAt: now,
-          updatedAt: now,
-        })),
-      )
-      .run();
-    database.db
-      .insert(categories)
-      .values([
-        { id: "food", userId, name: "Food", kind: "expense", isSystem: true, sortOrder: 0, createdAt: now, updatedAt: now },
-        { id: "salary", userId, name: "Salary", kind: "income", isSystem: true, sortOrder: 1, createdAt: now, updatedAt: now },
-        { id: "other", userId, name: "Other", kind: "both", isSystem: true, sortOrder: 2, createdAt: now, updatedAt: now },
-        { id: "foreign-food", userId: otherUserId, name: "Food", kind: "expense", isSystem: true, sortOrder: 0, createdAt: now, updatedAt: now },
-      ])
-      .run();
+    database = createTestDatabase();
+    for (const id of [userId, otherUserId]) insertUser(database.db, { id });
+    insertCategory(database.db, { id: "food", userId, name: "Food", kind: "expense", isSystem: true });
+    insertCategory(database.db, { id: "salary", userId, name: "Salary", kind: "income", isSystem: true, sortOrder: 1 });
+    insertCategory(database.db, { id: "other", userId, name: "Other", kind: "both", isSystem: true, sortOrder: 2 });
+    insertCategory(database.db, { id: "foreign-food", userId: otherUserId, name: "Food", kind: "expense", isSystem: true });
     storageRoot = await mkdtemp(path.join(tmpdir(), "zowl-review-"));
     process.env.FILE_STORAGE_ROOT = storageRoot;
     service = createImportService(

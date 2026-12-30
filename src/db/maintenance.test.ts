@@ -1,35 +1,20 @@
 import path from "node:path";
 import { readFileSync } from "node:fs";
 
-import { migrate } from "drizzle-orm/better-sqlite3/migrator";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { createDatabase } from "@/db/client";
 import { repairCanonicalTransactions } from "@/db/maintenance";
-import { transactions, users } from "@/db/schema";
+import { transactions } from "@/db/schema";
 import { createTransactionFingerprint } from "@/lib/fingerprint";
+import { createTestDatabase, insertUser, type TestDatabase } from "@/test/database";
 
 describe("database maintenance", () => {
-  let database: ReturnType<typeof createDatabase>;
+  let database: TestDatabase;
 
   beforeEach(() => {
-    database = createDatabase(":memory:");
-    migrate(database.db, {
-      migrationsFolder: path.resolve(process.cwd(), "drizzle"),
-    });
+    database = createTestDatabase();
     const now = "2026-07-15T00:00:00.000Z";
-    database.db
-      .insert(users)
-      .values({
-        id: "maintenance-user",
-        email: "maintenance@example.com",
-        passwordHash: "test",
-        displayName: "Maintenance",
-        timezone: "UTC",
-        createdAt: now,
-        updatedAt: now,
-      })
-      .run();
+    insertUser(database.db, { id: "maintenance-user", timezone: "UTC" });
     database.db
       .insert(transactions)
       .values({

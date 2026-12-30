@@ -3,11 +3,9 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 
 import { eq } from "drizzle-orm";
-import { migrate } from "drizzle-orm/better-sqlite3/migrator";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { createDatabase } from "@/db/client";
-import { categories, merchantCategoryRules, transactions, users } from "@/db/schema";
+import { categories, merchantCategoryRules, transactions } from "@/db/schema";
 import { localizeServerMessage } from "@/lib/i18n/server-messages";
 import type {
   AiCategorizationProvider,
@@ -18,6 +16,7 @@ import type {
 import { createLocalFileStorage } from "@/services/file-storage-service";
 import { createImportService, ImportServiceError } from "@/services/import-service";
 import type { NormalizedImportTransaction } from "@/services/import-service/types";
+import { createTestDatabase, insertCategory, insertUser, type TestDatabase } from "@/test/database";
 
 const userId = "ai-user";
 const otherUserId = "other-ai-user";
@@ -119,39 +118,17 @@ async function rejection(action: Promise<unknown>) {
 }
 
 describe("import AI category suggestions", () => {
-  let database: ReturnType<typeof createDatabase>;
+  let database: TestDatabase;
   let storageRoot: string;
   let currentRuntime: AiCategorizationRuntime;
   let service: ReturnType<typeof createImportService>;
 
   beforeEach(async () => {
-    database = createDatabase(":memory:");
-    migrate(database.db, {
-      migrationsFolder: path.resolve(process.cwd(), "drizzle"),
-    });
-    const now = "2026-07-15T00:00:00.000Z";
-    database.db
-      .insert(users)
-      .values(
-        [userId, otherUserId].map((id) => ({
-          id,
-          email: `${id}@example.com`,
-          passwordHash: "test",
-          displayName: id,
-          timezone: "Asia/Shanghai",
-          createdAt: now,
-          updatedAt: now,
-        })),
-      )
-      .run();
-    database.db
-      .insert(categories)
-      .values([
-        { id: "food", userId, name: "Food", kind: "expense", isSystem: true, sortOrder: 0, createdAt: now, updatedAt: now },
-        { id: "salary", userId, name: "Salary", kind: "income", isSystem: true, sortOrder: 1, createdAt: now, updatedAt: now },
-        { id: "other", userId, name: "Other", kind: "both", isSystem: true, sortOrder: 2, createdAt: now, updatedAt: now },
-      ])
-      .run();
+    database = createTestDatabase();
+    for (const id of [userId, otherUserId]) insertUser(database.db, { id });
+    insertCategory(database.db, { id: "food", userId, name: "Food", kind: "expense", isSystem: true });
+    insertCategory(database.db, { id: "salary", userId, name: "Salary", kind: "income", isSystem: true, sortOrder: 1 });
+    insertCategory(database.db, { id: "other", userId, name: "Other", kind: "both", isSystem: true, sortOrder: 2 });
     storageRoot = await mkdtemp(path.join(tmpdir(), "zowl-ai-"));
     process.env.FILE_STORAGE_ROOT = storageRoot;
     currentRuntime = runtime(new ScriptedProvider({}), fingerprintA);

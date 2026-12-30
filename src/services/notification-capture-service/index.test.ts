@@ -2,18 +2,10 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 
 import { eq } from "drizzle-orm";
-import { migrate } from "drizzle-orm/better-sqlite3/migrator";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { createRecurringExpenseService } from "@/services/recurring-expense-service";
-import { createDatabase } from "@/db/client";
-import {
-  categories,
-  notificationCaptures,
-  transactionRevisions,
-  transactions,
-  users,
-} from "@/db/schema";
+import { notificationCaptures, transactionRevisions, transactions } from "@/db/schema";
 import { createNotificationCaptureService } from "@/services/notification-capture-service";
 import { NotificationCaptureServiceError } from "@/services/notification-capture-service/error";
 import type {
@@ -21,6 +13,7 @@ import type {
   AiCategoryBatchInput,
   AiCategoryResult,
 } from "@/services/ai-categorization-service";
+import { createTestDatabase, insertCategory, insertUser, type TestDatabase } from "@/test/database";
 
 type AcceptedIngestItem = Extract<
   Awaited<
@@ -30,7 +23,7 @@ type AcceptedIngestItem = Extract<
 >;
 
 describe("notification capture service", () => {
-  let database: ReturnType<typeof createDatabase>;
+  let database: TestDatabase;
   let service: ReturnType<typeof createNotificationCaptureService>;
 
   const postedAt = "2026-07-27T04:30:00.000Z";
@@ -115,63 +108,11 @@ describe("notification capture service", () => {
   }
 
   beforeEach(() => {
-    database = createDatabase(":memory:");
-    migrate(database.db, {
-      migrationsFolder: path.resolve(process.cwd(), "drizzle"),
-    });
-    const now = "2026-07-27T00:00:00.000Z";
-    database.db
-      .insert(users)
-      .values([
-        {
-          id: "user-a",
-          email: "a@example.com",
-          passwordHash: "test",
-          displayName: "A",
-          timezone: "Asia/Shanghai",
-          createdAt: now,
-          updatedAt: now,
-        },
-        {
-          id: "user-b",
-          email: "b@example.com",
-          passwordHash: "test",
-          displayName: "B",
-          timezone: "Asia/Shanghai",
-          createdAt: now,
-          updatedAt: now,
-        },
-      ])
-      .run();
-    database.db
-      .insert(categories)
-      .values([
-        {
-          id: "other-a",
-          userId: "user-a",
-          name: "Other",
-          kind: "expense",
-          icon: "Tags",
-          color: "#777777",
-          isSystem: true,
-          sortOrder: 0,
-          createdAt: now,
-          updatedAt: now,
-        },
-        {
-          id: "other-b",
-          userId: "user-b",
-          name: "Other",
-          kind: "expense",
-          icon: "Tags",
-          color: "#777777",
-          isSystem: true,
-          sortOrder: 0,
-          createdAt: now,
-          updatedAt: now,
-        },
-      ])
-      .run();
+    database = createTestDatabase();
+    insertUser(database.db, { id: "user-a" });
+    insertUser(database.db, { id: "user-b" });
+    insertCategory(database.db, { id: "other-a", userId: "user-a", name: "Other", kind: "expense", isSystem: true });
+    insertCategory(database.db, { id: "other-b", userId: "user-b", name: "Other", kind: "expense", isSystem: true });
     service = createNotificationCaptureService(database.db);
   });
 
@@ -1024,22 +965,7 @@ describe("notification capture service", () => {
   }
 
   function seedStationeryCategory() {
-    const now = new Date().toISOString();
-    database.db
-      .insert(categories)
-      .values({
-        id: "stationery-a",
-        userId: "user-a",
-        name: "文具",
-        kind: "expense",
-        icon: "Tags",
-        color: "#777777",
-        isSystem: true,
-        sortOrder: 9,
-        createdAt: now,
-        updatedAt: now,
-      })
-      .run();
+    insertCategory(database.db, { id: "stationery-a", userId: "user-a", name: "文具", kind: "expense", isSystem: true, sortOrder: 9 });
   }
 
   it("auto-links a deterministic duplicate when authorized", async () => {

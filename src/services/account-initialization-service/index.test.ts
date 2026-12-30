@@ -1,23 +1,17 @@
-import path from "node:path";
-
-import { migrate } from "drizzle-orm/better-sqlite3/migrator";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { createDatabase } from "@/db/client";
 import { categories, transactions, users } from "@/db/schema";
 import {
   AccountInitializationError,
   initializeAccount,
 } from "@/services/account-initialization-service";
+import { createTestDatabase, type TestDatabase } from "@/test/database";
 
 describe("account initialization service", () => {
-  let database: ReturnType<typeof createDatabase>;
+  let database: TestDatabase;
 
   beforeEach(() => {
-    database = createDatabase(":memory:");
-    migrate(database.db, {
-      migrationsFolder: path.resolve(process.cwd(), "drizzle"),
-    });
+    database = createTestDatabase();
   });
 
   afterEach(() => database.sqlite.close());

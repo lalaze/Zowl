@@ -1,36 +1,17 @@
-import path from "node:path";
-
-import { migrate } from "drizzle-orm/better-sqlite3/migrator";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { createDatabase } from "@/db/client";
 import { users } from "@/db/schema";
 import { hashPassword } from "@/lib/password";
 import { createAuthService } from "@/services/auth-service";
 import { LoginAttemptLimiter } from "@/services/auth-service/login-attempt-limiter";
+import { createTestDatabase, insertUser, type TestDatabase } from "@/test/database";
 
 describe("auth service", () => {
-  let database: ReturnType<typeof createDatabase>;
+  let database: TestDatabase;
 
   beforeEach(async () => {
-    database = createDatabase(":memory:");
-    migrate(database.db, {
-      migrationsFolder: path.resolve(process.cwd(), "drizzle"),
-    });
-    const now = "2026-07-24T00:00:00.000Z";
-    database.db
-      .insert(users)
-      .values({
-        id: "mobile-user",
-        email: "mobile@example.com",
-        passwordHash: await hashPassword("correct-password"),
-        displayName: "Mobile user",
-        avatarPreset: "cat",
-        timezone: "Asia/Shanghai",
-        createdAt: now,
-        updatedAt: now,
-      })
-      .run();
+    database = createTestDatabase();
+    insertUser(database.db, { id: "mobile-user", email: "mobile@example.com", passwordHash: await hashPassword("correct-password"), displayName: "Mobile user", avatarPreset: "cat" });
   });
 
   afterEach(() => database.sqlite.close());
@@ -117,19 +98,7 @@ describe("auth service", () => {
     ).resolves.toEqual({ status: "not_initialized" });
 
     const now = "2026-07-24T00:00:00.000Z";
-    database.db
-      .insert(users)
-      .values({
-        id: "disabled-user",
-        email: "disabled@example.com",
-        passwordHash: await hashPassword("correct-password"),
-        displayName: "Disabled user",
-        disabledAt: now,
-        timezone: "Asia/Shanghai",
-        createdAt: now,
-        updatedAt: now,
-      })
-      .run();
+    insertUser(database.db, { id: "disabled-user", email: "disabled@example.com", passwordHash: await hashPassword("correct-password"), disabledAt: now });
     const disabledService = createAuthService(database.db, {
       limiter: new LoginAttemptLimiter(),
     });

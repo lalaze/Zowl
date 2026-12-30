@@ -1,10 +1,6 @@
-import path from "node:path";
-
 import { eq } from "drizzle-orm";
-import { migrate } from "drizzle-orm/better-sqlite3/migrator";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { createDatabase } from "@/db/client";
 import { categories, sessions, users } from "@/db/schema";
 import { createSessionStore } from "@/lib/auth/session-store";
 import { hashPassword, verifyPassword } from "@/lib/password";
@@ -14,41 +10,15 @@ import {
 } from "@/services/account-management-service";
 import { createAuthService } from "@/services/auth-service";
 import { LoginAttemptLimiter } from "@/services/auth-service/login-attempt-limiter";
+import { createTestDatabase, insertUser, type TestDatabase } from "@/test/database";
 
 describe("account management service", () => {
-  let database: ReturnType<typeof createDatabase>;
-  const now = "2026-07-29T00:00:00.000Z";
+  let database: TestDatabase;
 
   beforeEach(async () => {
-    database = createDatabase(":memory:");
-    migrate(database.db, {
-      migrationsFolder: path.resolve(process.cwd(), "drizzle"),
-    });
-    database.db
-      .insert(users)
-      .values([
-        {
-          id: "admin-user",
-          email: "admin@example.com",
-          passwordHash: await hashPassword("admin-current-password"),
-          displayName: "Administrator",
-          role: "admin",
-          timezone: "Asia/Shanghai",
-          createdAt: now,
-          updatedAt: now,
-        },
-        {
-          id: "member-user",
-          email: "member@example.com",
-          passwordHash: await hashPassword("member-current-password"),
-          displayName: "Regular user",
-          role: "member",
-          timezone: "Asia/Shanghai",
-          createdAt: now,
-          updatedAt: now,
-        },
-      ])
-      .run();
+    database = createTestDatabase();
+    insertUser(database.db, { id: "admin-user", passwordHash: await hashPassword("admin-current-password"), role: "admin" });
+    insertUser(database.db, { id: "member-user", email: "member@example.com", passwordHash: await hashPassword("member-current-password"), role: "member" });
   });
 
   afterEach(() => database.sqlite.close());

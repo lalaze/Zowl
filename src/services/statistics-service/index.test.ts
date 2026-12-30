@@ -1,87 +1,27 @@
-import path from "node:path";
-
 import { drizzle } from "drizzle-orm/better-sqlite3";
-import { migrate } from "drizzle-orm/better-sqlite3/migrator";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { createDatabase } from "@/db/client";
 import * as databaseSchema from "@/db/schema";
-import { categories, transactions, users } from "@/db/schema";
+import { transactions } from "@/db/schema";
 import {
   calculateMonthChange,
   createStatisticsService,
   getMonthRange,
 } from "@/services/statistics-service";
+import { createTestDatabase, insertCategory, insertUser, type TestDatabase } from "@/test/database";
 
 describe("statistics service", () => {
-  let database: ReturnType<typeof createDatabase>;
+  let database: TestDatabase;
   let service: ReturnType<typeof createStatisticsService>;
   let sequence = 0;
 
   beforeEach(() => {
-    database = createDatabase(":memory:");
-    migrate(database.db, {
-      migrationsFolder: path.resolve(process.cwd(), "drizzle"),
-    });
-    const now = "2026-07-15T00:00:00.000Z";
-    database.db.insert(users).values([
-      {
-        id: "user-a",
-        email: "a@example.com",
-        passwordHash: "test",
-        displayName: "A",
-        timezone: "Asia/Shanghai",
-        createdAt: now,
-        updatedAt: now,
-      },
-      {
-        id: "user-b",
-        email: "b@example.com",
-        passwordHash: "test",
-        displayName: "B",
-        timezone: "Asia/Shanghai",
-        createdAt: now,
-        updatedAt: now,
-      },
-    ]).run();
-    database.db.insert(categories).values([
-      {
-        id: "food-a",
-        userId: "user-a",
-        name: "Food",
-        kind: "expense",
-        icon: "Utensils",
-        color: "#f97316",
-        isSystem: true,
-        sortOrder: 0,
-        createdAt: now,
-        updatedAt: now,
-      },
-      {
-        id: "travel-a",
-        userId: "user-a",
-        name: "Transport",
-        kind: "expense",
-        icon: "Train",
-        color: "#3b82f6",
-        isSystem: true,
-        sortOrder: 1,
-        createdAt: now,
-        updatedAt: now,
-      },
-      {
-        id: "food-b",
-        userId: "user-b",
-        name: "User B private category",
-        kind: "expense",
-        icon: "Tags",
-        color: "#000000",
-        isSystem: false,
-        sortOrder: 0,
-        createdAt: now,
-        updatedAt: now,
-      },
-    ]).run();
+    database = createTestDatabase();
+    insertUser(database.db, { id: "user-a" });
+    insertUser(database.db, { id: "user-b" });
+    insertCategory(database.db, { id: "food-a", userId: "user-a", name: "Food", kind: "expense", icon: "Utensils", color: "#f97316", isSystem: true });
+    insertCategory(database.db, { id: "travel-a", userId: "user-a", name: "Transport", kind: "expense", icon: "Train", color: "#3b82f6", isSystem: true, sortOrder: 1 });
+    insertCategory(database.db, { id: "food-b", userId: "user-b", name: "User B private category", kind: "expense", color: "#000000" });
     service = createStatisticsService(database.db);
   });
 
