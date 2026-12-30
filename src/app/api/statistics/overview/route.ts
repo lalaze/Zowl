@@ -1,18 +1,12 @@
-import { errorResponse, localizedDataResponse } from "@/lib/api-response";
-import { getCurrentUser } from "@/lib/auth/session";
+import { handle } from "@/app/api/handler";
+import { localizedDataResponse } from "@/lib/api-response";
 import { getLocale } from "@/lib/i18n/server";
 import { localizeServerMessage } from "@/lib/i18n/server-messages";
-import {
-  StatisticsInputError,
-  statisticsService,
-} from "@/services/statistics-service";
+import { statisticsService } from "@/services/statistics-service";
 
-export async function GET(request: Request) {
-  const user = await getCurrentUser();
-  if (!user) return errorResponse(401, "UNAUTHENTICATED", "Sign in first");
-
-  const params = new URL(request.url).searchParams;
-  try {
+export function GET(request: Request) {
+  return handle(request, async (user) => {
+    const params = new URL(request.url).searchParams;
     const overview = statisticsService.overview({
       userId: user.id,
       month: params.get("month") ?? "",
@@ -30,14 +24,5 @@ export async function GET(request: Request) {
           : entry,
       ),
     });
-  } catch (error) {
-    if (error instanceof StatisticsInputError) {
-      return errorResponse(
-        400,
-        "INVALID_STATISTICS_QUERY",
-        error.message,
-      );
-    }
-    throw error;
-  }
+  }, { rethrowUnexpected: true });
 }

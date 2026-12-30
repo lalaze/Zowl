@@ -1,10 +1,11 @@
-import { errorResponse, localizedDataResponse } from "@/lib/api-response";
-import { getCurrentUser } from "@/lib/auth/session";
+import { handle } from "@/app/api/handler";
+import { localizedDataResponse } from "@/lib/api-response";
 import { screenshotRecognitionService } from "@/services/screenshot-recognition-service";
 
-export async function GET() {
-  const user = await getCurrentUser();
-  if (!user) return errorResponse(401, "UNAUTHENTICATED", "Sign in first");
-
-  return localizedDataResponse(screenshotRecognitionService.providerInfo());
+export function GET(request: Request) {
+  return handle(
+    request,
+    () => localizedDataResponse(screenshotRecognitionService.providerInfo()),
+    { rethrowUnexpected: true },
+  );
 }

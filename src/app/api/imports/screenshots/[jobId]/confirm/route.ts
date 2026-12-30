@@ -1,24 +1,17 @@
-import {
-  dataResponse,
-  errorResponse,
-  isSameOrigin,
-  serviceErrorResponse,
-} from "@/lib/api-response";
-import { getCurrentUser } from "@/lib/auth/session";
+import { handle } from "@/app/api/handler";
+import { dataResponse, serviceErrorResponse } from "@/lib/api-response";
 import { screenshotRecognitionService } from "@/services/screenshot-recognition-service";
 
 type RouteContext = { params: Promise<{ jobId: string }> };
 
-export async function POST(request: Request, context: RouteContext) {
-  const user = await getCurrentUser();
-  if (!user) return errorResponse(401, "UNAUTHENTICATED", "Sign in first");
-  if (!isSameOrigin(request)) {
-    return errorResponse(403, "ORIGIN_MISMATCH", "Untrusted request origin");
-  }
-  try {
+export function POST(request: Request, context: RouteContext) {
+  return handle(request, async (user) => {
     const { jobId } = await context.params;
-    return dataResponse(screenshotRecognitionService.confirm(user.id, jobId));
-  } catch (error) {
-    return serviceErrorResponse(error);
-  }
+    try {
+      return dataResponse(screenshotRecognitionService.confirm(user.id, jobId));
+    } catch (error) {
+      // The client sent no fields, so a ZodError from the ledger is a server error, not a 422.
+      return serviceErrorResponse(error);
+    }
+  });
 }

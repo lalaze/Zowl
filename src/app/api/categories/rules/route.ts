@@ -1,9 +1,11 @@
-import { dataResponse, errorResponse } from "@/lib/api-response";
-import { getCurrentUser } from "@/lib/auth/session";
+import { handle } from "@/app/api/handler";
+import { dataResponse } from "@/lib/api-response";
 import { categoryManagementService } from "@/services/category-management-service";
 
-export async function GET() {
-  const user = await getCurrentUser();
-  if (!user) return errorResponse(401, "UNAUTHENTICATED", "Sign in first");
-  return dataResponse(categoryManagementService.listMerchantRules(user.id));
+export function GET(request: Request) {
+  return handle(
+    request,
+    (user) => dataResponse(categoryManagementService.listMerchantRules(user.id)),
+    { rethrowUnexpected: true },
+  );
 }
