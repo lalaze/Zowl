@@ -8,6 +8,10 @@ import {
   type AiCategorizationRuntimeResolver,
 } from "@/services/ai-categorization-service";
 import { ImportServiceError } from "@/services/import-service/error";
+import {
+  ownedImportBatch,
+  ownedImportItems,
+} from "@/services/import-service/state";
 import type { NormalizedImportTransaction } from "@/services/import-service/types";
 
 export type ImportReviewFilter = "all" | "pending" | "errors";
@@ -20,6 +24,13 @@ export type ImportReviewOptions = {
 
 function asCount(value: unknown) {
   return Number(value ?? 0);
+}
+
+function withTypedData(item: typeof importItems.$inferSelect) {
+  return {
+    ...item,
+    normalizedData: item.normalizedData as NormalizedImportTransaction | null,
+  };
 }
 
 export function createImportReviewQueries(
@@ -39,9 +50,7 @@ export function createImportReviewQueries(
       })
       .from(importBatches)
       .innerJoin(storedFiles, eq(importBatches.fileId, storedFiles.id))
-      .where(
-        and(eq(importBatches.id, batchId), eq(importBatches.userId, userId)),
-      )
+      .where(ownedImportBatch(userId, batchId))
       .get();
     if (!batch) {
       throw new ImportServiceError("BATCH_NOT_FOUND", "Import batch not found", 404);
@@ -49,10 +58,7 @@ export function createImportReviewQueries(
 
     const pageSize = Math.min(Math.max(options.pageSize ?? 50, 1), 100);
     const filter = options.filter ?? "all";
-    const batchItemsWhere = and(
-      eq(importItems.userId, userId),
-      eq(importItems.batchId, batchId),
-    );
+    const batchItemsWhere = ownedImportItems(userId, batchId);
     const itemWhere =
       filter === "pending"
         ? and(
@@ -182,21 +188,14 @@ export function createImportReviewQueries(
       .from(importItems)
       .where(
         and(
-          eq(importItems.userId, userId),
-          eq(importItems.batchId, batchId),
+          ownedImportItems(userId, batchId),
           eq(importItems.decision, "pending"),
           sql`json_array_length(${importItems.validationErrors}) > 0`,
         ),
       )
       .orderBy(asc(importItems.rowNumber))
       .get();
-    return item
-      ? {
-          ...item,
-          normalizedData:
-            item.normalizedData as NormalizedImportTransaction | null,
-        }
-      : null;
+    return item ? withTypedData(item) : null;
   }
 
   function getNextUnresolvedDuplicate(userId: string, batchId: string) {
@@ -205,8 +204,7 @@ export function createImportReviewQueries(
       .from(importItems)
       .where(
         and(
-          eq(importItems.userId, userId),
-          eq(importItems.batchId, batchId),
+          ownedImportItems(userId, batchId),
           eq(importItems.decision, "pending"),
           eq(importItems.duplicateStatus, "possible_duplicate"),
           sql`json_array_length(${importItems.validationErrors}) = 0`,
@@ -225,45 +223,22 @@ export function createImportReviewQueries(
     const matchedRowNumber =
       duplicateWarning?.matchedRowNumber ??
       (legacyMatchedRow ? Number.parseInt(legacyMatchedRow, 10) : null);
-    const matchedItem = duplicateWarning?.matchedItemId
-      ? database
-          .select()
-          .from(importItems)
-          .where(
-            and(
-              eq(importItems.id, duplicateWarning.matchedItemId),
-              eq(importItems.userId, userId),
-              eq(importItems.batchId, batchId),
-            ),
-          )
-          .get()
+    const matchCondition = duplicateWarning?.matchedItemId
+      ? eq(importItems.id, duplicateWarning.matchedItemId)
       : matchedRowNumber
-        ? database
-            .select()
-            .from(importItems)
-            .where(
-              and(
-                eq(importItems.userId, userId),
-                eq(importItems.batchId, batchId),
-                eq(importItems.rowNumber, matchedRowNumber),
-              ),
-            )
-            .get()
+        ? eq(importItems.rowNumber, matchedRowNumber)
         : null;
+    const matchedItem =
+      matchCondition &&
+      database
+        .select()
+        .from(importItems)
+        .where(and(ownedImportItems(userId, batchId), matchCondition))
+        .get();
 
     return {
-      item: {
-        ...item,
-        normalizedData:
-          item.normalizedData as NormalizedImportTransaction | null,
-      },
-      matchedItem: matchedItem
-        ? {
-            ...matchedItem,
-            normalizedData:
-              matchedItem.normalizedData as NormalizedImportTransaction | null,
-          }
-        : null,
+      item: withTypedData(item),
+      matchedItem: matchedItem ? withTypedData(matchedItem) : null,
     };
   }
 

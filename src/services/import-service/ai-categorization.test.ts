@@ -552,6 +552,29 @@ describe("import AI category suggestions", () => {
       });
     });
 
+    it("leaves a batch confirmed while the model was answering as it was posted", async () => {
+      const batchId = await stage([row("ALI-CONFIRMED", "Lumora Shop", 9)]);
+      const provider = useProvider({
+        "Lumora Shop": { categoryId: "food", confidence: 0.95 },
+      });
+      provider.whileAnswering = () => {
+        service.confirm(userId, batchId);
+      };
+
+      expect(await service.classifyWithAi(userId, batchId)).toEqual({
+        enabled: true,
+        failed: false,
+        errorCode: null,
+        processed: 0,
+        autoApplied: 0,
+        needsReview: 0,
+        remaining: 1,
+      });
+      const { data } = staged(batchId, "Lumora Shop");
+      expect(data.categoryId).toBe("other");
+      expect(data).not.toHaveProperty("categorySuggestion");
+    });
+
     it("refuses unknown and finished batches", async () => {
       const batchId = await stage([row("ALI-DONE", "Lumora Shop", 9)]);
 

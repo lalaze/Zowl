@@ -10,7 +10,12 @@ import {
 import { minorToDecimal } from "@/lib/money";
 import { safeStoredData } from "@/services/screenshot-recognition-service/data";
 import { ScreenshotRecognitionServiceError } from "@/services/screenshot-recognition-service/error";
-import { getRecognitionJobRow } from "@/services/screenshot-recognition-service/state";
+import {
+  getRecognitionJobRow,
+  ownedRecognitionItem,
+  ownedRecognitionItems,
+  requireRecognitionJob,
+} from "@/services/screenshot-recognition-service/state";
 
 type ReviewRow = {
   item: typeof recognitionItems.$inferSelect;
@@ -19,13 +24,11 @@ type ReviewRow = {
 
 function projectItem(
   row: ReviewRow,
-  editable: boolean,
   configurationFingerprint: string | null,
   fallbackCategoryId: string | null,
 ) {
   const data = safeStoredData(row.item.normalizedData);
   const staleSuggestion =
-    editable &&
     configurationFingerprint !== null &&
     isAiCategorySuggestionStale(
       data.categorySuggestion,
@@ -74,26 +77,23 @@ export function createScreenshotReviewQueries(
   runtimeFor: AiCategorizationRuntimeResolver,
 ) {
   function itemRows(userId: string, jobId: string, itemId?: string) {
-    const ownership = and(
-      eq(recognitionItems.jobId, jobId),
-      eq(recognitionItems.userId, userId),
-      eq(storedFiles.userId, userId),
-    );
     return database
       .select({ item: recognitionItems, file: storedFiles })
       .from(recognitionItems)
       .innerJoin(storedFiles, eq(recognitionItems.fileId, storedFiles.id))
       .where(
-        itemId ? and(ownership, eq(recognitionItems.id, itemId)) : ownership,
+        and(
+          itemId
+            ? ownedRecognitionItem(userId, jobId, itemId)
+            : ownedRecognitionItems(userId, jobId),
+          eq(storedFiles.userId, userId),
+        ),
       )
       .orderBy(asc(recognitionItems.position));
   }
 
-  function projectionContext(
-    userId: string,
-    editable: boolean,
-    rows: ReviewRow[],
-  ) {
+  /** Stale AI suggestions are hidden only while the job can still be edited. */
+  function projectItems(userId: string, editable: boolean, rows: ReviewRow[]) {
     const configurationFingerprint = editable
       ? runtimeFor(userId).configurationFingerprint
       : null;
@@ -108,7 +108,9 @@ export function createScreenshotReviewQueries(
     const fallbackCategoryId = hasStaleSuggestion
       ? getDefaultCategory(database, userId, "other")?.id ?? null
       : null;
-    return { configurationFingerprint, fallbackCategoryId };
+    return rows.map((row) =>
+      projectItem(row, configurationFingerprint, fallbackCategoryId),
+    );
   }
 
   function getItem(userId: string, jobId: string, itemId: string) {
@@ -121,28 +123,12 @@ export function createScreenshotReviewQueries(
         404,
       );
     }
-    const editable = job?.status === "reviewing";
-    const context = projectionContext(userId, editable, [row]);
-    return projectItem(
-      row,
-      editable,
-      context.configurationFingerprint,
-      context.fallbackCategoryId,
-    );
+    return projectItems(userId, job?.status === "reviewing", [row])[0]!;
   }
 
   function getReview(userId: string, jobId: string) {
-    const job = getRecognitionJobRow(database, userId, jobId);
-    if (!job) {
-      throw new ScreenshotRecognitionServiceError(
-        "RECOGNITION_JOB_NOT_FOUND",
-        "Recognition task not found",
-        404,
-      );
-    }
+    const job = requireRecognitionJob(database, userId, jobId);
     const rows = itemRows(userId, jobId).all();
-    const editable = job.status === "reviewing";
-    const context = projectionContext(userId, editable, rows);
     return {
       job: {
         id: job.id,
@@ -158,14 +144,7 @@ export function createScreenshotReviewQueries(
         updatedAt: job.updatedAt,
         completedAt: job.completedAt,
       },
-      items: rows.map((row) =>
-        projectItem(
-          row,
-          editable,
-          context.configurationFingerprint,
-          context.fallbackCategoryId,
-        ),
-      ),
+      items: projectItems(userId, job.status === "reviewing", rows),
     };
   }
 

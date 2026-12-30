@@ -763,6 +763,41 @@ describe("screenshot recognition service", () => {
     expect(tenItems).toEqual({ count: oneItem.count, itemCount: 10 });
   });
 
+  it("leaves a job confirmed while the model was answering as it was posted", async () => {
+    const aiProvider = new ScreenshotAiProvider();
+    const service = createScreenshotRecognitionService(
+      database.db,
+      storage,
+      new StaticReceiptProvider({
+        ...recognizedReceipt,
+        merchantName: "Lumora Joy Shop",
+        description: "Default item",
+        suggestedCategory: null,
+        platformTransactionId: "SHOT-AI-CONFIRMED",
+      }),
+      screenshotAiRuntime(aiProvider),
+    );
+    const { jobId } = await service.upload("user-a", [screenshot()]);
+    // classifyWithAi runs up to the provider's answer before it returns its promise.
+    const classification = service.classifyWithAi("user-a", jobId);
+    expect(aiProvider.calls).toHaveLength(1);
+    service.confirm("user-a", jobId);
+
+    expect(await classification).toEqual({
+      enabled: true,
+      failed: false,
+      errorCode: null,
+      processed: 0,
+      autoApplied: 0,
+      needsReview: 0,
+      remaining: 1,
+    });
+    expect(service.getReview("user-a", jobId).items[0]).toMatchObject({
+      categoryId: "other-a",
+      categorySuggestion: undefined,
+    });
+  });
+
   it("posts Other instead of a stale auto-applied screenshot suggestion", async () => {
     const aiProvider = new ScreenshotAiProvider();
     let currentRuntime = screenshotAiRuntime(aiProvider, "1".repeat(64));
@@ -1011,6 +1046,28 @@ describe("screenshot recognition service", () => {
       thrownBy(() => service.confirm("user-b", uploaded.jobId)),
     ).toMatchObject({ code: "RECOGNITION_JOB_NOT_FOUND", status: 404 });
     expect(service.listJobs("user-b")).toEqual([]);
+    const jobNotFound = { code: "RECOGNITION_JOB_NOT_FOUND", status: 404 };
+    expect(
+      thrownBy(() =>
+        service.updateItem("user-b", uploaded.jobId, item.id, completedEdit()),
+      ),
+    ).toMatchObject(jobNotFound);
+    expect(
+      thrownBy(() => service.setDecision("user-b", uploaded.jobId, item.id, "skip")),
+    ).toMatchObject(jobNotFound);
+    expect(
+      thrownBy(() =>
+        service.adoptAiCategorySuggestion("user-b", uploaded.jobId, item.id),
+      ),
+    ).toMatchObject(jobNotFound);
+    await expect(
+      service.classifyWithAi("user-b", uploaded.jobId),
+    ).rejects.toMatchObject(jobNotFound);
+    const foreign = await service.upload("user-b", [screenshot("foreign.png")]);
+    expect(
+      thrownBy(() => service.setDecision("user-b", foreign.jobId, item.id, "skip")),
+    ).toMatchObject({ code: "RECOGNITION_ITEM_NOT_FOUND", status: 404 });
+    expect(service.getItem("user-a", uploaded.jobId, item.id)).toEqual(item);
   });
 
   it("requires an explicit skip or import-anyway decision for possible duplicates", async () => {

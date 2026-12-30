@@ -1,5 +1,3 @@
-import { and, eq } from "drizzle-orm";
-
 import type { Database } from "@/db/client";
 import { recognitionItems, recognitionJobs } from "@/db/schema";
 import type { AiCategorizationRuntimeResolver } from "@/services/ai-categorization-service";
@@ -12,7 +10,11 @@ import {
 import type { createScreenshotAiCategorizationWorkflow } from "@/services/screenshot-recognition-service/ai-categorization";
 import { ScreenshotRecognitionServiceError } from "@/services/screenshot-recognition-service/error";
 import { confirmableReceiptDataSchema } from "@/services/screenshot-recognition-service/schema";
-import { getRecognitionJobRow } from "@/services/screenshot-recognition-service/state";
+import {
+  ownedRecognitionItem,
+  ownedRecognitionJob,
+  requireRecognitionJob,
+} from "@/services/screenshot-recognition-service/state";
 
 type AiCategorizationWorkflow = ReturnType<
   typeof createScreenshotAiCategorizationWorkflow
@@ -26,14 +28,7 @@ export function createScreenshotPostingWorkflow(
   const ledger = createLedgerTransactionService(database);
 
   function confirm(userId: string, jobId: string) {
-    const current = getRecognitionJobRow(database, userId, jobId);
-    if (!current) {
-      throw new ScreenshotRecognitionServiceError(
-        "RECOGNITION_JOB_NOT_FOUND",
-        "Recognition task not found",
-        404,
-      );
-    }
+    const current = requireRecognitionJob(database, userId, jobId);
     if (current.status === "completed") {
       return {
         jobId,
@@ -123,13 +118,7 @@ export function createScreenshotPostingWorkflow(
               resultCode: null,
               updatedAt: now,
             })
-            .where(
-              and(
-                eq(recognitionItems.id, review.sourceItemRef),
-                eq(recognitionItems.jobId, jobId),
-                eq(recognitionItems.userId, userId),
-              ),
-            )
+            .where(ownedRecognitionItem(userId, jobId, review.sourceItemRef))
             .run();
         }
         tx.update(recognitionJobs)
@@ -137,12 +126,7 @@ export function createScreenshotPostingWorkflow(
             confirmationVersion: current.confirmationVersion + 1,
             updatedAt: now,
           })
-          .where(
-            and(
-              eq(recognitionJobs.id, jobId),
-              eq(recognitionJobs.userId, userId),
-            ),
-          )
+          .where(ownedRecognitionJob(userId, jobId))
           .run();
       });
       throw new ScreenshotRecognitionServiceError(
@@ -157,17 +141,6 @@ export function createScreenshotPostingWorkflow(
     );
     database.transaction((transactionalDatabase) => {
       const now = new Date().toISOString();
-      transactionalDatabase
-        .update(recognitionJobs)
-        .set({ status: "committing", updatedAt: now })
-        .where(
-          and(
-            eq(recognitionJobs.id, jobId),
-            eq(recognitionJobs.userId, userId),
-          ),
-        )
-        .run();
-
       let importedCount = 0;
       for (const item of items) {
         const outcome = outcomes.get(item.id);
@@ -175,7 +148,7 @@ export function createScreenshotPostingWorkflow(
           transactionalDatabase
             .update(recognitionItems)
             .set({ resultCode: "SKIPPED_INVALID", updatedAt: now })
-            .where(eq(recognitionItems.id, item.id))
+            .where(ownedRecognitionItem(userId, jobId, item.id))
             .run();
           continue;
         }
@@ -183,7 +156,7 @@ export function createScreenshotPostingWorkflow(
         transactionalDatabase
           .update(recognitionItems)
           .set(stagedOutcomeColumns(outcome, item, now))
-          .where(eq(recognitionItems.id, item.id))
+          .where(ownedRecognitionItem(userId, jobId, item.id))
           .run();
       }
       transactionalDatabase
@@ -195,16 +168,11 @@ export function createScreenshotPostingWorkflow(
           completedAt: now,
           updatedAt: now,
         })
-        .where(
-          and(
-            eq(recognitionJobs.id, jobId),
-            eq(recognitionJobs.userId, userId),
-          ),
-        )
+        .where(ownedRecognitionJob(userId, jobId))
         .run();
     });
 
-    const completed = getRecognitionJobRow(database, userId, jobId)!;
+    const completed = requireRecognitionJob(database, userId, jobId);
     return {
       jobId,
       createdCount: completed.importedCount,
