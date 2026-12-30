@@ -5,12 +5,11 @@ import type {
   ParsedTransaction,
 } from "@/services/import-service/types";
 import {
-  buildRecord,
   fieldAliases,
   findHeaderRow,
   headerMatches,
-  isDataRow,
   parserMetadata,
+  parseRows,
   valueFrom,
 } from "@/services/import-service/parsers/helpers";
 
@@ -60,36 +59,8 @@ export class GenericCsvBillParser implements BillParser {
 
   async parse(file: ParsedFile): Promise<ParsedTransaction[]> {
     const metadata = this.metadata(file);
-    const headers = metadata.headers;
-
-    return file.rows
-      .slice(metadata.headerRowNumber)
-      .map((row, index) => ({ row, rowNumber: metadata.headerRowNumber + index + 1 }))
-      .filter(({ row }) => isDataRow(row))
-      .map(({ row, rowNumber }) => {
-        const rawData = buildRecord(headers, row);
-        return {
-          rowNumber,
-          rawData,
-          source: this.source,
-          type: valueFrom(rawData, metadata.mapping, "type"),
-          amount: valueFrom(rawData, metadata.mapping, "amount"),
-          currency: valueFrom(rawData, metadata.mapping, "currency"),
-          merchantName: valueFrom(rawData, metadata.mapping, "merchantName"),
-          description: valueFrom(rawData, metadata.mapping, "description"),
-          transactionTime: valueFrom(
-            rawData,
-            metadata.mapping,
-            "transactionTime",
-          ),
-          paymentMethod: valueFrom(rawData, metadata.mapping, "paymentMethod"),
-          platformTransactionId: valueFrom(
-            rawData,
-            metadata.mapping,
-            "platformTransactionId",
-          ),
-          status: valueFrom(rawData, metadata.mapping, "status"),
-        };
-      });
+    return parseRows(file, this.source, metadata, (record, field) =>
+      valueFrom(record, metadata.mapping, field),
+    );
   }
 }

@@ -12,13 +12,13 @@ import {
   transactions,
   users,
 } from "@/db/schema";
-import {
-  createHistoricalAiReclassificationService,
-  type AiCategorizationProvider,
-  type AiCategorizationRuntime,
-  type AiCategoryBatchInput,
-  type AiCategoryResult,
-} from "@/services/ai-categorization-service";
+import { createHistoricalAiReclassificationService } from "@/services/ai-categorization-service/historical-reclassification";
+import type {
+  AiCategorizationProvider,
+  AiCategorizationRuntime,
+  AiCategoryBatchInput,
+  AiCategoryResult,
+} from "@/services/ai-categorization-service/types";
 import { createLedgerTransactionService } from "@/services/ledger-transaction";
 
 class MerchantTestProvider implements AiCategorizationProvider {

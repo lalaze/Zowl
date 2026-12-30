@@ -102,29 +102,8 @@ export type AiCategorizationSettingsState = {
   } | null;
 };
 
-function rowEnvironment(
-  row: typeof aiCategorizationSettings.$inferSelect,
-  apiKey?: string,
-): AiCategorizationEnvironment {
-  return {
-    AI_CATEGORIZATION_PROVIDER: row.enabled
-      ? "openai-compatible"
-      : "off",
-    AI_CATEGORIZATION_BASE_URL: row.baseUrl ?? undefined,
-    AI_CATEGORIZATION_MODEL: row.model ?? undefined,
-    AI_CATEGORIZATION_API_KEY: apiKey,
-    AI_CATEGORIZATION_RESPONSE_MODE: row.responseMode,
-    AI_CATEGORIZATION_AUTO_THRESHOLD: String(
-      row.autoThresholdBasisPoints / 10_000,
-    ),
-    AI_CATEGORIZATION_BATCH_SIZE: String(row.batchSize),
-    AI_CATEGORIZATION_TIMEOUT_MS: String(row.timeoutMs),
-    AI_CATEGORIZATION_ALLOW_INSECURE_HTTP: String(row.allowInsecureHttp),
-  };
-}
-
-function inputEnvironment(
-  input: AiCategorizationSettingsInput,
+function settingsEnvironment(
+  input: Omit<AiCategorizationSettingsInput, "apiKeyAction">,
   apiKey?: string,
 ): AiCategorizationEnvironment {
   return {
@@ -191,7 +170,10 @@ export function createAiCategorizationSettingsService(
           : undefined;
       return {
         runtime: createAiCategorizationRuntime({
-          env: rowEnvironment(row, apiKey),
+          env: settingsEnvironment(
+            { ...row, autoThreshold: row.autoThresholdBasisPoints / 10_000 },
+            apiKey,
+          ),
           fetch: options.fetch,
         }),
         error: null,
@@ -285,7 +267,7 @@ export function createAiCategorizationSettingsService(
   ) {
     try {
       return createAiCategorizationRuntime({
-        env: inputEnvironment(input, apiKey),
+        env: settingsEnvironment(input, apiKey),
         fetch: options.fetch,
       });
     } catch (error) {
@@ -410,6 +392,3 @@ export function createAiCategorizationSettingsService(
 
 export const aiCategorizationSettingsService =
   createAiCategorizationSettingsService();
-
-export const resolveAiCategorizationRuntime = (userId: string) =>
-  aiCategorizationSettingsService.resolveRuntime(userId);

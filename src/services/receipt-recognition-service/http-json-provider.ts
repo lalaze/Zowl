@@ -1,3 +1,4 @@
+import { readLimitedJson, type LimitedJsonFailure } from "@/lib/limited-json";
 import {
   receiptRecognitionJsonSchema,
   receiptRecognitionResultSchema,
@@ -22,7 +23,14 @@ export interface HttpJsonReceiptRecognitionProviderOptions {
 const DEFAULT_TIMEOUT_MS = 30_000;
 const MIN_TIMEOUT_MS = 100;
 const MAX_TIMEOUT_MS = 120_000;
-export const MAX_PROVIDER_RESPONSE_BYTES = 1024 * 1024;
+const responseFailureMessages: Record<LimitedJsonFailure, string> = {
+  INVALID_PROVIDER_CONTENT_TYPE:
+    "Screenshot recognition service did not return JSON content. Complete manually",
+  PROVIDER_RESPONSE_TOO_LARGE:
+    "Screenshot recognition response is too large. Complete manually",
+  INVALID_PROVIDER_JSON:
+    "Screenshot recognition service did not return valid JSON. Complete the fields manually",
+};
 /** Warnings are shown to the uploader as-is, so they follow their UI language. */
 const warningLanguage = { en: "English", zh: "Simplified Chinese" } as const;
 
@@ -58,88 +66,6 @@ function normalizeEmptyProviderStrings(payload: unknown) {
       return [key, value];
     }),
   );
-}
-
-function isJsonContentType(value: string | null) {
-  const mediaType = value?.split(";", 1)[0]?.trim().toLowerCase();
-  return (
-    mediaType === "application/json" ||
-    (mediaType?.startsWith("application/") && mediaType.endsWith("+json")) ||
-    false
-  );
-}
-
-async function readLimitedJson(
-  response: Response,
-  setActiveReader: (
-    reader: ReadableStreamDefaultReader<Uint8Array> | undefined,
-  ) => void,
-) {
-  if (!isJsonContentType(response.headers.get("content-type"))) {
-    void response.body?.cancel().catch(() => undefined);
-    throw new ReceiptRecognitionError(
-      "INVALID_PROVIDER_CONTENT_TYPE",
-      "Screenshot recognition service did not return JSON content. Complete manually",
-      502,
-    );
-  }
-
-  const declaredLength = Number(response.headers.get("content-length"));
-  if (Number.isFinite(declaredLength) && declaredLength > MAX_PROVIDER_RESPONSE_BYTES) {
-    void response.body?.cancel().catch(() => undefined);
-    throw new ReceiptRecognitionError(
-      "PROVIDER_RESPONSE_TOO_LARGE",
-      "Screenshot recognition response is too large. Complete manually",
-      502,
-    );
-  }
-  if (!response.body) {
-    throw new ReceiptRecognitionError(
-      "INVALID_PROVIDER_JSON",
-      "Screenshot recognition service did not return valid JSON. Complete the fields manually",
-      502,
-    );
-  }
-
-  const reader = response.body.getReader();
-  setActiveReader(reader);
-  const chunks: Uint8Array[] = [];
-  let totalLength = 0;
-  try {
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      totalLength += value.byteLength;
-      if (totalLength > MAX_PROVIDER_RESPONSE_BYTES) {
-        void reader.cancel().catch(() => undefined);
-        throw new ReceiptRecognitionError(
-          "PROVIDER_RESPONSE_TOO_LARGE",
-          "Screenshot recognition response is too large. Complete manually",
-          502,
-        );
-      }
-      chunks.push(value);
-    }
-  } finally {
-    setActiveReader(undefined);
-    reader.releaseLock();
-  }
-
-  const bytes = new Uint8Array(totalLength);
-  let offset = 0;
-  for (const chunk of chunks) {
-    bytes.set(chunk, offset);
-    offset += chunk.byteLength;
-  }
-  try {
-    return JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
-  } catch {
-    throw new ReceiptRecognitionError(
-      "INVALID_PROVIDER_JSON",
-      "Screenshot recognition service did not return valid JSON. Complete the fields manually",
-      502,
-    );
-  }
 }
 
 function validateOptions(options: HttpJsonReceiptRecognitionProviderOptions) {
@@ -282,9 +208,14 @@ export class HttpJsonReceiptRecognitionProvider
           );
         }
 
-        return readLimitedJson(response, (reader) => {
-          activeReader = reader;
-        });
+        return readLimitedJson(
+          response,
+          (code) =>
+            new ReceiptRecognitionError(code, responseFailureMessages[code], 502),
+          (reader) => {
+            activeReader = reader;
+          },
+        );
       };
 
       payload = await Promise.race([exchange(), timeoutPromise]);

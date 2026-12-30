@@ -30,10 +30,10 @@ import { getLocaleForRender, getTForRender } from "@/lib/i18n/server";
 import { localizeServerData } from "@/lib/i18n/server-messages";
 import {
   accountSettingsService,
-  getRecognitionProviderMetadata,
   storedFilesQuerySchema,
 } from "@/services/category-management-service/account-settings";
 import { aiCategorizationSettingsService } from "@/services/ai-categorization-service";
+import { screenshotRecognitionService } from "@/services/screenshot-recognition-service";
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getTForRender();
@@ -55,7 +55,7 @@ export default async function SettingsPage({
     user.id,
     parsedQuery.success ? parsedQuery.data : storedFilesQuerySchema.parse({}),
   );
-  const providerMetadata = localizeServerData(getRecognitionProviderMetadata(), locale);
+  const provider = localizeServerData(screenshotRecognitionService.providerInfo(), locale);
   const aiCategorizationState = localizeServerData(
     aiCategorizationSettingsService.getState(user.id),
     locale,
@@ -139,7 +139,7 @@ export default async function SettingsPage({
             </div>
           </CardContent>
         </Card>
-        <ProviderPrivacyCard metadata={providerMetadata} locale={locale} />
+        <ProviderPrivacyCard provider={provider} locale={locale} />
         <AiCategorizationPrivacyCard initialState={aiCategorizationState} />
         <StoredFilesManager
           initialFiles={files.items}

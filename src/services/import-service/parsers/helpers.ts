@@ -1,8 +1,11 @@
-import type {
-  CanonicalImportField,
-  FieldMapping,
-  ParsedFile,
-  ParserMetadata,
+import {
+  canonicalImportFields,
+  type CanonicalImportField,
+  type FieldMapping,
+  type ImportSource,
+  type ParsedFile,
+  type ParsedTransaction,
+  type ParserMetadata,
 } from "@/services/import-service/types";
 
 export const fieldAliases: Record<CanonicalImportField, string[]> = {
@@ -54,7 +57,7 @@ export const fieldAliases: Record<CanonicalImportField, string[]> = {
   currency: ["币种", "Currency", "currency"],
 };
 
-export function normalizeHeader(value: string) {
+function normalizeHeader(value: string) {
   return value
     .normalize("NFKC")
     .toLocaleLowerCase("en-US")
@@ -79,7 +82,7 @@ export function findHeaderRow(
   return best.index;
 }
 
-export function detectMapping(headers: string[]): FieldMapping {
+function detectMapping(headers: string[]): FieldMapping {
   const mapping: FieldMapping = {};
 
   (Object.keys(fieldAliases) as CanonicalImportField[]).forEach((field) => {
@@ -92,7 +95,7 @@ export function detectMapping(headers: string[]): FieldMapping {
   return mapping;
 }
 
-export function buildRecord(headers: string[], row: string[]) {
+function buildRecord(headers: string[], row: string[]) {
   return headers.reduce<Record<string, string>>((record, header, index) => {
     const key = header || `Unnamed column_${index + 1}`;
     record[key] = String(row[index] ?? "").trim();
@@ -139,7 +142,7 @@ export function firstValueByAliases(
   return undefined;
 }
 
-export function isDataRow(row: string[]) {
+function isDataRow(row: string[]) {
   if (!row.some((value) => value.trim())) return false;
   const joined = row.join("").trim();
   return !/^(导出信息|导出时间[:：]|共\d+笔|合计|说明[:：]|[已待](收入|支出)[:：]\d+笔|-{3,}$)/u.test(
@@ -158,4 +161,30 @@ export function parserMetadata(
     headers,
     mapping: mapping ?? detectMapping(headers),
   };
+}
+
+export function parseRows(
+  file: ParsedFile,
+  source: ImportSource,
+  { headers, headerRowNumber }: ParserMetadata,
+  valueOf: (
+    record: Record<string, string>,
+    field: CanonicalImportField,
+  ) => string | undefined,
+): ParsedTransaction[] {
+  return file.rows
+    .slice(headerRowNumber)
+    .map((row, index) => ({ row, rowNumber: headerRowNumber + index + 1 }))
+    .filter(({ row }) => isDataRow(row))
+    .map(({ row, rowNumber }) => {
+      const rawData = buildRecord(headers, row);
+      return {
+        rowNumber,
+        rawData,
+        source,
+        ...Object.fromEntries(
+          canonicalImportFields.map((field) => [field, valueOf(rawData, field)]),
+        ),
+      };
+    });
 }

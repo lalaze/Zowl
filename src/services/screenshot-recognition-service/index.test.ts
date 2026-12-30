@@ -30,7 +30,10 @@ import type {
   ReceiptRecognitionProvider,
   ReceiptRecognitionResult,
 } from "@/services/receipt-recognition-service";
-import { MockReceiptRecognitionProvider } from "@/services/receipt-recognition-service";
+import {
+  createReceiptRecognitionProvider,
+  MockReceiptRecognitionProvider,
+} from "@/services/receipt-recognition-service";
 import {
   createScreenshotRecognitionService,
   receiptItemEditSchema,
@@ -947,6 +950,27 @@ describe("screenshot recognition service", () => {
     );
 
     expect(service.providerInfo()).toEqual(scenario);
+  });
+
+  it("discloses third-party mode without exposing endpoint or API key", () => {
+    const service = createScreenshotRecognitionService(
+      database.db,
+      storage,
+      createReceiptRecognitionProvider({
+        env: {
+          RECEIPT_RECOGNITION_PROVIDER: "http",
+          RECEIPT_RECOGNITION_HTTP_ENDPOINT: "https://recognition.example.test/v1",
+          RECEIPT_RECOGNITION_HTTP_API_KEY: "super-secret-key",
+          NODE_ENV: "production",
+        },
+      }),
+    );
+    const info = service.providerInfo();
+    const serialized = JSON.stringify(info);
+
+    expect(info).toMatchObject({ id: "http", sendsImagesToThirdParty: true });
+    expect(serialized).not.toContain("recognition.example.test");
+    expect(serialized).not.toContain("super-secret-key");
   });
 
   it("requires third-party consent before writing any file or job", async () => {
