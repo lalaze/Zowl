@@ -70,12 +70,12 @@ void main() {
         'tokenType': 'Bearer',
         'accessToken': 'new-token',
         'expiresAt': '2026-08-01T00:00:00.000Z',
-        'user': testUser.toJson(),
+        'user': testUserJson,
       };
       final (repository, tokens, adapter) = await _repository([
         _Response({'data': sessionJson}),
         _Response({
-          'data': {'user': testUser.toJson()},
+          'data': {'user': testUserJson},
         }),
         const _Response({'data': <String, dynamic>{}}),
       ]);
@@ -118,12 +118,14 @@ void main() {
     () async {
       final (repository, _, adapter) = await _repository([
         _Response({
-          'data': [foodCategory.toJson()],
+          'data': [
+            {'id': 'food', 'name': 'Food', 'kind': 'expense'},
+          ],
         }),
-        _Response({'data': testStatistics.toJson()}),
+        _Response({'data': testStatisticsJson}),
         _Response({
           'data': {
-            'items': [testTransaction.toJson()],
+            'items': [testTransactionJson],
             'pagination': {
               'page': 2,
               'limit': 20,
@@ -141,7 +143,7 @@ void main() {
             ],
           },
         }),
-        _Response({'data': testTransaction.toJson()}),
+        _Response({'data': testTransactionJson}),
       ]);
 
       final categories = await repository.categories();
@@ -306,15 +308,15 @@ void main() {
       final image = File('${directory.path}/payment.png');
       await image.writeAsBytes(const [137, 80, 78, 71]);
       final (repository, _, adapter) = await _repository([
-        _Response({'data': testProviderInfo.toJson()}),
+        _Response({'data': testProviderInfoJson}),
         _Response({
-          'data': [testRecognitionJob.toJson()],
+          'data': [testRecognitionJobJson],
         }),
         const _Response({
           'data': {'jobId': 'job-1'},
         }, status: 201),
-        _Response({'data': testRecognitionReview.toJson()}),
-        _Response({'data': testRecognitionItem.toJson()}),
+        _Response({'data': testRecognitionReviewJson}),
+        _Response({'data': testRecognitionItemJson}),
         const _Response({
           'data': {'createdCount': 1, 'skippedCount': 0, 'failedCount': 0},
         }),
@@ -386,13 +388,13 @@ void main() {
     () async {
       final (repository, _, adapter) = await _repository([
         _Response({
-          'data': [testRecognitionJob.toJson()],
+          'data': [testRecognitionJobJson],
         }),
         const _Response({
           'data': {'status': 'completed', 'outcomes': []},
         }),
       ]);
-      expect(await repository.pendingRecognitionJobs(), hasLength(1));
+      expect(await repository.recognitionJobs(pendingOnly: true), hasLength(1));
       await repository.confirmNotificationCaptures([testNotificationCapture]);
       expect(adapter.requests[0].queryParameters, {'status': 'pending'});
       expect(adapter.requests[1].path, '/api/captures/notifications/confirm');

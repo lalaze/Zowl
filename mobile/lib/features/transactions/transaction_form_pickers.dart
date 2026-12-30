@@ -2,28 +2,13 @@ part of 'transaction_form_screen.dart';
 
 extension _TransactionFormPickers on _TransactionFormScreenState {
   Future<void> _pickTime() async {
-    final date = await showDatePicker(
-      context: context,
-      initialDate: _time,
+    final time = await pickDateTime(
+      context,
+      _time,
       firstDate: DateTime(2000),
       lastDate: DateTime.now().add(const Duration(days: 365)),
     );
-    if (date == null || !mounted) return;
-    final time = await showTimePicker(
-      context: context,
-      initialTime: TimeOfDay.fromDateTime(_time),
-    );
-    if (time != null) {
-      _update(() {
-        _time = DateTime(
-          date.year,
-          date.month,
-          date.day,
-          time.hour,
-          time.minute,
-        );
-      });
-    }
+    if (time != null && mounted) _update(() => _time = time);
   }
 
   Future<void> _pickCategory(List<Category> categories) async {

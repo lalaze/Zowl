@@ -28,8 +28,10 @@ class _AmountField extends StatelessWidget {
     validator: (input) {
       final value = input!.trim();
       if (optional && value.isEmpty) return null;
+      // Stricter than the parser: a pending expense posts this text as typed,
+      // and the server wants digits on both sides of the point.
       if (!RegExp(r'^\d{1,13}(\.\d{1,2})?$').hasMatch(value) ||
-          double.parse(value) <= 0) {
+          parseMinorUnits(value) == null) {
         return tr(
           'Enter a positive amount with up to two decimal places.',
           '请输入大于零的金额，最多两位小数。',
@@ -103,20 +105,14 @@ class _ExpenseEditorState extends ConsumerState<_ExpenseEditor> {
       _busy = true;
       _error = null;
     });
-    final amount = _amount.trim();
-    final parts = amount.split('.');
-    final minor = amount.isEmpty
-        ? null
-        : int.parse(parts.first) * 100 +
-              (parts.length == 1 ? 0 : int.parse(parts.last.padRight(2, '0')));
     try {
       await ref
           .read(repositoryProvider)
           .saveExpenseRule(
             rule: widget.rule,
             name: _name.trim(),
-            merchantName: _payee.trim().isEmpty ? null : _payee.trim(),
-            amountMinor: minor,
+            merchantName: trimmedOrNull(_payee),
+            amountMinor: parseMinorUnits(_amount),
             categoryId: _category.isEmpty ? null : _category,
             day: _day,
             month: _yearly ? _month : null,

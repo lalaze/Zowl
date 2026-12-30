@@ -58,6 +58,22 @@ String formatSignedMoneyWithSymbol(
   return '${incoming ? '+' : '-'}${formatMoneyWithSymbol(amountMinor.abs(), currency)}';
 }
 
+/// The minor units in a typed amount, or null unless it is positive with at
+/// most two decimals.
+int? parseMinorUnits(String input) {
+  final match = RegExp(
+    r'^(\d{0,13})(?:\.(\d{0,2}))?$',
+  ).firstMatch(input.trim());
+  if (match == null) return null;
+  final minor = int.parse('0${match[1]}${(match[2] ?? '').padRight(2, '0')}');
+  return minor > 0 ? minor : null;
+}
+
+String? trimmedOrNull(String input) {
+  final text = input.trim();
+  return text.isEmpty ? null : text;
+}
+
 String formatDateTime(String iso) {
   final value = DateTime.tryParse(iso)?.toLocal();
   if (value == null) return iso;

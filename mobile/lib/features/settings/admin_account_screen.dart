@@ -6,6 +6,7 @@ import '../../core/api.dart';
 import '../../core/l10n.dart';
 import '../../core/models.dart';
 import '../../core/providers.dart';
+import '../../core/repository.dart';
 import '../../core/theme.dart';
 import '../common/feedback.dart';
 import '../common/owl_motion.dart';
@@ -65,10 +66,54 @@ class _AdminAccountScreenState extends ConsumerState<AdminAccountScreen> {
   }
 
   Future<void> _showCreateDialog() async {
+    var email = '';
+    var displayName = '';
+    var password = '';
     final created = await showDialog<bool>(
       context: context,
       barrierDismissible: false,
-      builder: (_) => const _CreateAccountDialog(),
+      builder: (_) => _AccountFormDialog(
+        title: tr('Add regular account', '新增普通账号'),
+        description: tr(
+          'The account gets its own ledger and default categories.',
+          '账号会获得独立账本和默认分类。',
+        ),
+        submitLabel: tr('Create account', '创建账号'),
+        fields: [
+          TextFormField(
+            onChanged: (value) => email = value.trim(),
+            keyboardType: TextInputType.emailAddress,
+            autocorrect: false,
+            decoration: InputDecoration(labelText: tr('Login email', '登录邮箱')),
+            validator: (value) => value!.contains('@')
+                ? null
+                : tr('Enter a valid email address', '请输入有效邮箱'),
+          ),
+          TextFormField(
+            onChanged: (value) => displayName = value.trim(),
+            maxLength: 40,
+            decoration: InputDecoration(
+              labelText: tr('Nickname (optional)', '昵称（可选）'),
+            ),
+          ),
+          _passwordField(
+            tr('Password', '密码'),
+            onChanged: (value) => password = value,
+            validator: _validateNewPassword,
+          ),
+          _passwordField(
+            tr('Confirm password', '确认密码'),
+            validator: (value) => value == password
+                ? null
+                : tr('Passwords do not match', '两次输入的密码不一致'),
+          ),
+        ],
+        onSubmit: (repository) => repository.createMemberAccount(
+          email: email,
+          displayName: displayName,
+          password: password,
+        ),
+      ),
     );
     if (created == true && mounted) {
       _showMessage(tr('Account created', '账号已创建'));
@@ -77,10 +122,47 @@ class _AdminAccountScreenState extends ConsumerState<AdminAccountScreen> {
   }
 
   Future<void> _showResetDialog(AdminAccount target) async {
+    var adminPassword = '';
+    var newPassword = '';
     final updated = await showDialog<bool>(
       context: context,
       barrierDismissible: false,
-      builder: (_) => _ResetPasswordDialog(target: target),
+      builder: (_) => _AccountFormDialog(
+        title: tr(
+          'Change ${target.displayName} password',
+          '修改「${target.displayName}」的密码',
+        ),
+        description: tr(
+          'All web and mobile sessions for this account will be signed out.',
+          '修改后，该账号在网页和手机上的所有会话都会退出登录。',
+        ),
+        submitLabel: tr('Confirm change', '确认修改'),
+        fields: [
+          _passwordField(
+            tr('Current administrator password', '管理员当前密码'),
+            onChanged: (value) => adminPassword = value,
+            validator: (value) => value!.isNotEmpty
+                ? null
+                : tr('Enter the current administrator password', '请输入管理员当前密码'),
+          ),
+          _passwordField(
+            tr('New password', '新密码'),
+            onChanged: (value) => newPassword = value,
+            validator: _validateNewPassword,
+          ),
+          _passwordField(
+            tr('Confirm new password', '确认新密码'),
+            validator: (value) => value == newPassword
+                ? null
+                : tr('New passwords do not match', '两次输入的新密码不一致'),
+          ),
+        ],
+        onSubmit: (repository) => repository.resetAccountPassword(
+          accountId: target.id,
+          adminPassword: adminPassword,
+          newPassword: newPassword,
+        ),
+      ),
     );
     if (updated != true || !mounted) return;
 
@@ -390,50 +472,69 @@ class _StatusChip extends StatelessWidget {
   Widget build(BuildContext context) => ZeBadge(label: label, tone: tone);
 }
 
-class _AccountFormDialog extends StatelessWidget {
+/// A form in a dialog that closes with true once [onSubmit] succeeds. The
+/// fields report their text through onChanged.
+class _AccountFormDialog extends ConsumerStatefulWidget {
   const _AccountFormDialog({
     required this.title,
     required this.description,
     required this.submitLabel,
-    required this.formKey,
     required this.fields,
-    required this.pending,
-    required this.error,
-    required this.onCancel,
     required this.onSubmit,
   });
 
   final String title;
   final String description;
   final String submitLabel;
-  final GlobalKey<FormState> formKey;
   final List<Widget> fields;
-  final bool pending;
-  final String? error;
-  final VoidCallback onCancel;
-  final VoidCallback onSubmit;
+  final Future<void> Function(ZowlRepository) onSubmit;
+
+  @override
+  ConsumerState<_AccountFormDialog> createState() => _AccountFormDialogState();
+}
+
+class _AccountFormDialogState extends ConsumerState<_AccountFormDialog> {
+  final _formKey = GlobalKey<FormState>();
+  bool _pending = false;
+  String? _error;
+
+  Future<void> _submit() async {
+    if (!_formKey.currentState!.validate()) return;
+    setState(() => _pending = true);
+    try {
+      await widget.onSubmit(ref.read(repositoryProvider));
+      if (mounted) Navigator.pop(context, true);
+    } on ApiException catch (error) {
+      if (mounted) {
+        setState(() {
+          _pending = false;
+          _error = error.message;
+        });
+      }
+    }
+  }
 
   @override
   Widget build(BuildContext context) => AlertDialog(
-    title: Text(title),
+    title: Text(widget.title),
     content: SizedBox(
       width: 420,
       child: SingleChildScrollView(
         child: Form(
-          key: formKey,
+          key: _formKey,
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text(description),
+              Text(widget.description),
               const SizedBox(height: 16),
-              for (final field in fields) ...[
+              for (final field in widget.fields) ...[
                 field,
                 const SizedBox(height: 10),
               ],
-              if (error != null)
+              if (_error != null)
                 Text(
-                  error!,
+                  _error!,
                   style: TextStyle(
                     color: Theme.of(context).colorScheme.error,
                     fontWeight: FontWeight.w700,
@@ -446,227 +547,34 @@ class _AccountFormDialog extends StatelessWidget {
     ),
     actions: [
       TextButton(
-        onPressed: pending ? null : onCancel,
+        onPressed: _pending ? null : () => Navigator.pop(context, false),
         child: Text(tr('Cancel', '取消')),
       ),
       FilledButton(
-        onPressed: pending ? null : onSubmit,
-        child: pending
+        onPressed: _pending ? null : _submit,
+        child: _pending
             ? const SizedBox.square(
                 dimension: 18,
                 child: CircularProgressIndicator(strokeWidth: 2),
               )
-            : Text(submitLabel),
+            : Text(widget.submitLabel),
       ),
     ],
   );
 }
 
-class _CreateAccountDialog extends ConsumerStatefulWidget {
-  const _CreateAccountDialog();
+Widget _passwordField(
+  String label, {
+  ValueChanged<String>? onChanged,
+  required FormFieldValidator<String> validator,
+}) => TextFormField(
+  onChanged: onChanged,
+  obscureText: true,
+  autocorrect: false,
+  decoration: InputDecoration(labelText: label),
+  validator: validator,
+);
 
-  @override
-  ConsumerState<_CreateAccountDialog> createState() =>
-      _CreateAccountDialogState();
-}
-
-class _CreateAccountDialogState extends ConsumerState<_CreateAccountDialog> {
-  final _email = TextEditingController();
-  final _displayName = TextEditingController();
-  final _password = TextEditingController();
-  final _confirmation = TextEditingController();
-  final _formKey = GlobalKey<FormState>();
-  bool _pending = false;
-  String? _error;
-
-  @override
-  void dispose() {
-    _email.dispose();
-    _displayName.dispose();
-    _password.dispose();
-    _confirmation.dispose();
-    super.dispose();
-  }
-
-  Future<void> _submit() async {
-    if (!_formKey.currentState!.validate()) return;
-    setState(() => _pending = true);
-    try {
-      await ref
-          .read(repositoryProvider)
-          .createMemberAccount(
-            email: _email.text.trim(),
-            displayName: _displayName.text.trim(),
-            password: _password.text,
-          );
-      if (mounted) Navigator.pop(context, true);
-    } on ApiException catch (error) {
-      if (mounted) {
-        setState(() {
-          _pending = false;
-          _error = error.message;
-        });
-      }
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) => _AccountFormDialog(
-    title: tr('Add regular account', '新增普通账号'),
-    description: tr(
-      'The account gets its own ledger and default categories.',
-      '账号会获得独立账本和默认分类。',
-    ),
-    submitLabel: tr('Create account', '创建账号'),
-    formKey: _formKey,
-    fields: [
-      TextFormField(
-        controller: _email,
-        keyboardType: TextInputType.emailAddress,
-        autocorrect: false,
-        decoration: InputDecoration(labelText: tr('Login email', '登录邮箱')),
-        validator: (value) {
-          final text = value?.trim() ?? '';
-          return text.contains('@')
-              ? null
-              : tr('Enter a valid email address', '请输入有效邮箱');
-        },
-      ),
-      TextFormField(
-        controller: _displayName,
-        maxLength: 40,
-        decoration: InputDecoration(
-          labelText: tr('Nickname (optional)', '昵称（可选）'),
-        ),
-      ),
-      TextFormField(
-        controller: _password,
-        obscureText: true,
-        autocorrect: false,
-        decoration: InputDecoration(labelText: tr('Password', '密码')),
-        validator: (value) => (value?.length ?? 0) >= 12
-            ? null
-            : tr(
-                'Password must contain at least 12 characters',
-                '密码至少需要 12 个字符',
-              ),
-      ),
-      TextFormField(
-        controller: _confirmation,
-        obscureText: true,
-        autocorrect: false,
-        decoration: InputDecoration(labelText: tr('Confirm password', '确认密码')),
-        validator: (value) => value == _password.text
-            ? null
-            : tr('Passwords do not match', '两次输入的密码不一致'),
-      ),
-    ],
-    pending: _pending,
-    error: _error,
-    onCancel: () => Navigator.pop(context, false),
-    onSubmit: _submit,
-  );
-}
-
-class _ResetPasswordDialog extends ConsumerStatefulWidget {
-  const _ResetPasswordDialog({required this.target});
-
-  final AdminAccount target;
-
-  @override
-  ConsumerState<_ResetPasswordDialog> createState() =>
-      _ResetPasswordDialogState();
-}
-
-class _ResetPasswordDialogState extends ConsumerState<_ResetPasswordDialog> {
-  final _adminPassword = TextEditingController();
-  final _newPassword = TextEditingController();
-  final _confirmation = TextEditingController();
-  final _formKey = GlobalKey<FormState>();
-  bool _pending = false;
-  String? _error;
-
-  @override
-  void dispose() {
-    _adminPassword.dispose();
-    _newPassword.dispose();
-    _confirmation.dispose();
-    super.dispose();
-  }
-
-  Future<void> _submit() async {
-    if (!_formKey.currentState!.validate()) return;
-    setState(() => _pending = true);
-    try {
-      await ref
-          .read(repositoryProvider)
-          .resetAccountPassword(
-            accountId: widget.target.id,
-            adminPassword: _adminPassword.text,
-            newPassword: _newPassword.text,
-          );
-      if (mounted) Navigator.pop(context, true);
-    } on ApiException catch (error) {
-      if (mounted) {
-        setState(() {
-          _pending = false;
-          _error = error.message;
-        });
-      }
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) => _AccountFormDialog(
-    title: tr(
-      'Change ${widget.target.displayName} password',
-      '修改「${widget.target.displayName}」的密码',
-    ),
-    description: tr(
-      'All web and mobile sessions for this account will be signed out.',
-      '修改后，该账号在网页和手机上的所有会话都会退出登录。',
-    ),
-    submitLabel: tr('Confirm change', '确认修改'),
-    formKey: _formKey,
-    fields: [
-      TextFormField(
-        controller: _adminPassword,
-        obscureText: true,
-        autocorrect: false,
-        decoration: InputDecoration(
-          labelText: tr('Current administrator password', '管理员当前密码'),
-        ),
-        validator: (value) => (value?.isNotEmpty ?? false)
-            ? null
-            : tr('Enter the current administrator password', '请输入管理员当前密码'),
-      ),
-      TextFormField(
-        controller: _newPassword,
-        obscureText: true,
-        autocorrect: false,
-        decoration: InputDecoration(labelText: tr('New password', '新密码')),
-        validator: (value) => (value?.length ?? 0) >= 12
-            ? null
-            : tr(
-                'Password must contain at least 12 characters',
-                '密码至少需要 12 个字符',
-              ),
-      ),
-      TextFormField(
-        controller: _confirmation,
-        obscureText: true,
-        autocorrect: false,
-        decoration: InputDecoration(
-          labelText: tr('Confirm new password', '确认新密码'),
-        ),
-        validator: (value) => value == _newPassword.text
-            ? null
-            : tr('New passwords do not match', '两次输入的新密码不一致'),
-      ),
-    ],
-    pending: _pending,
-    error: _error,
-    onCancel: () => Navigator.pop(context, false),
-    onSubmit: _submit,
-  );
-}
+String? _validateNewPassword(String? value) => value!.length >= 12
+    ? null
+    : tr('Password must contain at least 12 characters', '密码至少需要 12 个字符');

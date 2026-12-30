@@ -154,8 +154,6 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
     super.dispose();
   }
 
-  String? _nullable(String input) => input.trim().isEmpty ? null : input.trim();
-
   void _update(VoidCallback mutation) {
     _updatingDraft = true;
     try {

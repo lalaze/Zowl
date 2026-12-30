@@ -233,9 +233,9 @@ class FakeZowlRepository extends ZowlRepository {
   SessionUser user = testUser;
   List<Category> categoryItems = const [foodCategory, salaryCategory];
   StatisticsOverview statisticsValue = testStatistics;
-  TransactionPage transactionPage = const TransactionPage(
+  TransactionPage transactionPage = TransactionPage(
     items: [testTransaction],
-    pagination: Pagination(page: 1, limit: 20, total: 1, totalPages: 1),
+    pagination: const Pagination(page: 1, limit: 20, total: 1, totalPages: 1),
   );
   TransactionItem transactionValue = testTransaction;
   RecognitionProviderInfo providerInfo = testProviderInfo;
@@ -419,10 +419,7 @@ class FakeZowlRepository extends ZowlRepository {
       providerHandler?.call() ?? Future.value(providerInfo);
 
   @override
-  Future<List<RecognitionJob>> pendingRecognitionJobs() => recognitionJobs();
-
-  @override
-  Future<List<RecognitionJob>> recognitionJobs() =>
+  Future<List<RecognitionJob>> recognitionJobs({bool pendingOnly = false}) =>
       jobsHandler?.call() ?? Future.value(jobs);
 
   @override

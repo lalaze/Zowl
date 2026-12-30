@@ -76,9 +76,8 @@ class _ReceiptEditorSheetState extends ConsumerState<_ReceiptEditorSheet> {
   }
 
   Future<void> _save() async {
-    final parsed = double.tryParse(_amount.text);
-    if (parsed == null ||
-        parsed <= 0 ||
+    final amountMinor = parseMinorUnits(_amount.text);
+    if (amountMinor == null ||
         !RegExp(r'^[A-Za-z]{3}$').hasMatch(_currency.text)) {
       setState(
         () => _error = tr(
@@ -94,18 +93,12 @@ class _ReceiptEditorSheetState extends ConsumerState<_ReceiptEditorSheet> {
           .read(repositoryProvider)
           .updateRecognitionItem(widget.jobId, item.id, {
             'type': _type,
-            'amountMinor': (parsed * 100).round(),
+            'amountMinor': amountMinor,
             'currency': _currency.text.toUpperCase(),
-            'merchantName': _merchant.text.trim().isEmpty
-                ? null
-                : _merchant.text.trim(),
-            'description': _description.text.trim().isEmpty
-                ? null
-                : _description.text.trim(),
+            'merchantName': trimmedOrNull(_merchant.text),
+            'description': trimmedOrNull(_description.text),
             'transactionTime': _time.toUtc().toIso8601String(),
-            'paymentMethod': _payment.text.trim().isEmpty
-                ? null
-                : _payment.text.trim(),
+            'paymentMethod': trimmedOrNull(_payment.text),
             'platformTransactionId': item.platformTransactionId,
             'transactionStatus': item.transactionStatus,
             'categoryId': _categoryId,
@@ -116,28 +109,14 @@ class _ReceiptEditorSheetState extends ConsumerState<_ReceiptEditorSheet> {
     }
   }
 
-  Future<void> _pickDateTime() async {
-    final pickedDate = await showDatePicker(
-      context: context,
+  Future<void> _pickTime() async {
+    final time = await pickDateTime(
+      context,
+      _time,
       firstDate: DateTime(2000),
       lastDate: DateTime.now().add(const Duration(days: 365)),
-      initialDate: _time,
     );
-    if (pickedDate == null || !mounted) return;
-    final pickedTime = await showTimePicker(
-      context: context,
-      initialTime: TimeOfDay.fromDateTime(_time),
-    );
-    if (!mounted) return;
-    setState(
-      () => _time = DateTime(
-        pickedDate.year,
-        pickedDate.month,
-        pickedDate.day,
-        pickedTime?.hour ?? _time.hour,
-        pickedTime?.minute ?? _time.minute,
-      ),
-    );
+    if (time != null && mounted) setState(() => _time = time);
   }
 
   List<Category> get _matchingCategories => widget.categories
@@ -271,7 +250,7 @@ class _ReceiptEditorSheetState extends ConsumerState<_ReceiptEditorSheet> {
                 title: Text(tr('Transaction time', '交易时间')),
                 subtitle: Text(formatDateTime(_time.toUtc().toIso8601String())),
                 trailing: const ZeChevron(),
-                onTap: _pickDateTime,
+                onTap: _pickTime,
               ),
             ),
             const SizedBox(height: 12),

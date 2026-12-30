@@ -198,7 +198,30 @@ void main() {
         const Offset(0, 700),
       );
       await _settle(tester);
-      await tester.enterText(find.widgetWithText(TextField, 'Amount'), '18.60');
+      final amount = find.widgetWithText(TextField, 'Amount');
+      await tester.enterText(amount, '18.605');
+      await tester.ensureVisible(find.text('Save and recheck'));
+      await tester.tap(find.text('Save and recheck'));
+      await _settle(tester);
+      expect(
+        find.text('Enter a valid amount and three-letter currency code'),
+        findsOneWidget,
+      );
+      expect(harness.repository.recognitionInputs, isEmpty);
+
+      // Leaving the time picker keeps the old date as well as the old time.
+      await tester.ensureVisible(find.text('Transaction time'));
+      await tester.tap(find.text('Transaction time'));
+      await _settle(tester);
+      await tester.tap(find.text('20'));
+      await tester.tap(find.text('OK'));
+      await _settle(tester);
+      expect(find.byType(TimePickerDialog), findsOneWidget);
+      await tester.tap(find.text('Cancel'));
+      await _settle(tester);
+
+      await tester.ensureVisible(amount);
+      await tester.enterText(amount, '18.60');
       await tester.enterText(
         find.widgetWithText(TextField, 'Merchant'),
         ' New merchant ',
@@ -215,6 +238,7 @@ void main() {
       expect(input['amountMinor'], 1860);
       expect(input['currency'], 'CNY');
       expect(input['merchantName'], 'New merchant');
+      expect(input['transactionTime'], '2026-07-18T04:30:00.000Z');
       expect(input['type'], 'expense');
       expect(find.text('Edit transaction'), findsNothing);
     },

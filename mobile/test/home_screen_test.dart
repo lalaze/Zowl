@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
@@ -84,7 +83,7 @@ void main() {
     tester,
   ) async {
     final harness = await MobileTestHarness.create();
-    harness.repository.statisticsValue = const StatisticsOverview(
+    harness.repository.statisticsValue = StatisticsOverview(
       month: '2026-07',
       currency: 'CNY',
       summary: testSummary,
@@ -107,8 +106,7 @@ void main() {
     final harness = await MobileTestHarness.create();
     // The overview names a row's category without its id, so the icon cannot
     // come from the category list.
-    final overview =
-        jsonDecode(jsonEncode(testStatistics)) as Map<String, dynamic>;
+    final overview = {...testStatisticsJson};
     overview['recentTransactions'] = [
       {
         'id': 'transaction-groceries',
@@ -250,7 +248,7 @@ void main() {
       pagination: Pagination(page: 1, limit: 20, total: 0, totalPages: 0),
       pendingCount: 0,
     );
-    harness.repository.statisticsValue = const StatisticsOverview(
+    harness.repository.statisticsValue = StatisticsOverview(
       month: '2026-07',
       currency: 'CNY',
       summary: testSummary,
@@ -273,7 +271,7 @@ void main() {
     tester,
   ) async {
     final harness = await MobileTestHarness.create();
-    harness.repository.statisticsValue = const StatisticsOverview(
+    harness.repository.statisticsValue = StatisticsOverview(
       month: '2026-07',
       currency: 'CNY',
       summary: FlowSummary(

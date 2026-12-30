@@ -1,5 +1,3 @@
-import 'dart:convert';
-
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:zowl_mobile/core/formatters.dart';
@@ -159,12 +157,6 @@ void main() {
       expect(order.items.last.spec, isNull);
       expect(order.items.last.quantity, isNull);
       expect(order.items.last.priceMinor, isNull);
-
-      final again = TransactionItem.fromJson(
-        Map<String, dynamic>.from(jsonDecode(jsonEncode(item)) as Map),
-      );
-      expect(again.orderDetails!.shopName, '某某旗舰店');
-      expect(again.orderDetails!.items.first.priceMinor, 1880);
     });
 
     test('a transaction without order details decodes to none', () {
@@ -255,21 +247,19 @@ void main() {
     });
   });
 
-  test('round-trips session, category, and statistics API contracts', () {
+  test('decodes session, category, and statistics API contracts', () {
     final session = TokenSession.fromJson({
       'tokenType': 'Bearer',
       'accessToken': 'token-1',
       'expiresAt': '2026-08-01T00:00:00.000Z',
-      'user': testUser.toJson(),
+      'user': testUserJson,
     });
     final category = Category.fromJson({
       'id': 'other',
       'name': 'Other',
       'kind': 'both',
     });
-    final statistics = StatisticsOverview.fromJson(
-      Map<String, dynamic>.from(jsonDecode(jsonEncode(testStatistics)) as Map),
-    );
+    final statistics = StatisticsOverview.fromJson(testStatisticsJson);
 
     expect(
       session.user.copyWith(displayName: 'New nickname').displayName,
@@ -284,9 +274,7 @@ void main() {
   });
 
   test('applies recognition defaults and preserves optional review facts', () {
-    final provider = RecognitionProviderInfo.fromJson(
-      testProviderInfo.toJson(),
-    );
+    final provider = RecognitionProviderInfo.fromJson(testProviderInfoJson);
     final job = RecognitionJob.fromJson({
       'id': 'job-empty',
       'status': 'processing',
@@ -356,6 +344,18 @@ void main() {
       matches(r'^2026-07-18 '),
     );
     expect(monthKey(DateTime(2026, 2, 1)), '2026-02');
+  });
+
+  test('reads typed amounts as exact minor units', () {
+    expect(parseMinorUnits('5'), 500);
+    expect(parseMinorUnits(' 25.5 '), 2550);
+    expect(parseMinorUnits('0.01'), 1);
+    expect(parseMinorUnits('.5'), 50);
+    expect(parseMinorUnits('5.'), 500);
+    expect(parseMinorUnits('9999999999999.99'), 999999999999999);
+    for (final input in ['', '.', '0', '0.00', '-1', '1.005', '1e3', 'abc']) {
+      expect(parseMinorUnits(input), isNull, reason: input);
+    }
   });
 
   test('labels list days and sources in English', () {

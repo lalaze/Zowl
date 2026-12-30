@@ -1,10 +1,11 @@
 import 'package:json_annotation/json_annotation.dart';
 
+import 'formatters.dart';
 import 'l10n.dart';
 
 part 'models.g.dart';
 
-@JsonSerializable()
+@JsonSerializable(createToJson: false)
 class SessionUser {
   const SessionUser({
     required this.id,
@@ -24,7 +25,6 @@ class SessionUser {
   bool get isAdmin => role == 'admin';
   factory SessionUser.fromJson(Map<String, dynamic> json) =>
       _$SessionUserFromJson(json);
-  Map<String, dynamic> toJson() => _$SessionUserToJson(this);
   SessionUser copyWith({String? displayName, String? avatarPreset}) =>
       SessionUser(
         id: id,
@@ -36,7 +36,7 @@ class SessionUser {
       );
 }
 
-@JsonSerializable()
+@JsonSerializable(createToJson: false)
 class AdminAccount {
   const AdminAccount({
     required this.id,
@@ -56,10 +56,9 @@ class AdminAccount {
 
   factory AdminAccount.fromJson(Map<String, dynamic> json) =>
       _$AdminAccountFromJson(json);
-  Map<String, dynamic> toJson() => _$AdminAccountToJson(this);
 }
 
-@JsonSerializable()
+@JsonSerializable(createToJson: false)
 class AdminAccountPage {
   const AdminAccountPage({required this.items, required this.pagination});
 
@@ -68,10 +67,9 @@ class AdminAccountPage {
 
   factory AdminAccountPage.fromJson(Map<String, dynamic> json) =>
       _$AdminAccountPageFromJson(json);
-  Map<String, dynamic> toJson() => _$AdminAccountPageToJson(this);
 }
 
-@JsonSerializable()
+@JsonSerializable(createToJson: false)
 class TokenSession {
   const TokenSession({
     required this.tokenType,
@@ -85,10 +83,9 @@ class TokenSession {
   final SessionUser user;
   factory TokenSession.fromJson(Map<String, dynamic> json) =>
       _$TokenSessionFromJson(json);
-  Map<String, dynamic> toJson() => _$TokenSessionToJson(this);
 }
 
-@JsonSerializable()
+@JsonSerializable(createToJson: false)
 class Category {
   const Category({
     required this.id,
@@ -106,7 +103,6 @@ class Category {
   final int sortOrder;
   factory Category.fromJson(Map<String, dynamic> json) =>
       _$CategoryFromJson(json);
-  Map<String, dynamic> toJson() => _$CategoryToJson(this);
 }
 
 /// One line of goods read from a shopping app's order page.
@@ -131,13 +127,6 @@ class OrderItem {
     quantity: _whole(json['quantity']),
     priceMinor: _whole(json['priceMinor']),
   );
-
-  Map<String, dynamic> toJson() => {
-    'name': name,
-    'spec': spec,
-    'quantity': quantity,
-    'priceMinor': priceMinor,
-  };
 }
 
 /// The itemised goods the server attached to a shopping-app payment.
@@ -162,21 +151,13 @@ class OrderDetails {
     final details = OrderDetails.fromJson(Map<String, dynamic>.from(json));
     return details.items.isEmpty ? null : details;
   }
-
-  Map<String, dynamic> toJson() => {
-    'shopName': shopName,
-    'items': [for (final item in items) item.toJson()],
-  };
 }
 
-String? _text(Object? value) {
-  final text = value is String ? value.trim() : '';
-  return text.isEmpty ? null : text;
-}
+String? _text(Object? value) => value is String ? trimmedOrNull(value) : null;
 
 int? _whole(Object? value) => value is num ? value.toInt() : null;
 
-@JsonSerializable()
+@JsonSerializable(createToJson: false)
 class TransactionItem {
   const TransactionItem({
     required this.id,
@@ -221,10 +202,9 @@ class TransactionItem {
   final OrderDetails? orderDetails;
   factory TransactionItem.fromJson(Map<String, dynamic> json) =>
       _$TransactionItemFromJson(json);
-  Map<String, dynamic> toJson() => _$TransactionItemToJson(this);
 }
 
-@JsonSerializable()
+@JsonSerializable(createToJson: false)
 class Pagination {
   const Pagination({
     required this.page,
@@ -238,10 +218,9 @@ class Pagination {
   final int totalPages;
   factory Pagination.fromJson(Map<String, dynamic> json) =>
       _$PaginationFromJson(json);
-  Map<String, dynamic> toJson() => _$PaginationToJson(this);
 }
 
-@JsonSerializable()
+@JsonSerializable(createToJson: false)
 class TransactionCurrencyTotal {
   const TransactionCurrencyTotal({
     required this.currency,
@@ -257,10 +236,9 @@ class TransactionCurrencyTotal {
   final int transferMinor;
   factory TransactionCurrencyTotal.fromJson(Map<String, dynamic> json) =>
       _$TransactionCurrencyTotalFromJson(json);
-  Map<String, dynamic> toJson() => _$TransactionCurrencyTotalToJson(this);
 }
 
-@JsonSerializable()
+@JsonSerializable(createToJson: false)
 class TransactionPage {
   const TransactionPage({
     required this.items,
@@ -272,10 +250,9 @@ class TransactionPage {
   final List<TransactionCurrencyTotal>? totals;
   factory TransactionPage.fromJson(Map<String, dynamic> json) =>
       _$TransactionPageFromJson(json);
-  Map<String, dynamic> toJson() => _$TransactionPageToJson(this);
 }
 
-@JsonSerializable()
+@JsonSerializable(createToJson: false)
 class FlowSummary {
   const FlowSummary({
     required this.grossExpenseMinor,
@@ -303,10 +280,9 @@ class FlowSummary {
   final int transactionCount;
   factory FlowSummary.fromJson(Map<String, dynamic> json) =>
       _$FlowSummaryFromJson(json);
-  Map<String, dynamic> toJson() => _$FlowSummaryToJson(this);
 }
 
-@JsonSerializable()
+@JsonSerializable(createToJson: false)
 class DistributionItem {
   const DistributionItem({
     required this.amountMinor,
@@ -328,10 +304,9 @@ class DistributionItem {
   final double sharePercent;
   factory DistributionItem.fromJson(Map<String, dynamic> json) =>
       _$DistributionItemFromJson(json);
-  Map<String, dynamic> toJson() => _$DistributionItemToJson(this);
 }
 
-@JsonSerializable()
+@JsonSerializable(createToJson: false)
 class TrendPoint {
   const TrendPoint({
     required this.label,
@@ -347,20 +322,18 @@ class TrendPoint {
   final int incomeMinor;
   factory TrendPoint.fromJson(Map<String, dynamic> json) =>
       _$TrendPointFromJson(json);
-  Map<String, dynamic> toJson() => _$TrendPointToJson(this);
 }
 
-@JsonSerializable()
+@JsonSerializable(createToJson: false)
 class CurrencyBreakdown {
   const CurrencyBreakdown({required this.currency, required this.summary});
   final String currency;
   final FlowSummary summary;
   factory CurrencyBreakdown.fromJson(Map<String, dynamic> json) =>
       _$CurrencyBreakdownFromJson(json);
-  Map<String, dynamic> toJson() => _$CurrencyBreakdownToJson(this);
 }
 
-@JsonSerializable()
+@JsonSerializable(createToJson: false)
 class MonthChange {
   const MonthChange({
     required this.currentMinor,
@@ -380,10 +353,9 @@ class MonthChange {
   final String status;
   factory MonthChange.fromJson(Map<String, dynamic> json) =>
       _$MonthChangeFromJson(json);
-  Map<String, dynamic> toJson() => _$MonthChangeToJson(this);
 }
 
-@JsonSerializable()
+@JsonSerializable(createToJson: false)
 class MonthChanges {
   const MonthChanges({this.netExpense, this.income, this.balance});
   final MonthChange? netExpense;
@@ -391,10 +363,9 @@ class MonthChanges {
   final MonthChange? balance;
   factory MonthChanges.fromJson(Map<String, dynamic> json) =>
       _$MonthChangesFromJson(json);
-  Map<String, dynamic> toJson() => _$MonthChangesToJson(this);
 }
 
-@JsonSerializable()
+@JsonSerializable(createToJson: false)
 class PeakExpense {
   const PeakExpense({
     required this.transactionId,
@@ -406,11 +377,10 @@ class PeakExpense {
   final int amountMinor;
   factory PeakExpense.fromJson(Map<String, dynamic> json) =>
       _$PeakExpenseFromJson(json);
-  Map<String, dynamic> toJson() => _$PeakExpenseToJson(this);
 }
 
 /// The day with the highest net spending this month, and its largest expense.
-@JsonSerializable()
+@JsonSerializable(createToJson: false)
 class PeakSpendingDay {
   const PeakSpendingDay({
     required this.date,
@@ -424,10 +394,9 @@ class PeakSpendingDay {
   final PeakExpense? topExpense;
   factory PeakSpendingDay.fromJson(Map<String, dynamic> json) =>
       _$PeakSpendingDayFromJson(json);
-  Map<String, dynamic> toJson() => _$PeakSpendingDayToJson(this);
 }
 
-@JsonSerializable()
+@JsonSerializable(createToJson: false)
 class StatisticsOverview {
   const StatisticsOverview({
     required this.month,
@@ -455,10 +424,9 @@ class StatisticsOverview {
   final List<TransactionItem> recentTransactions;
   factory StatisticsOverview.fromJson(Map<String, dynamic> json) =>
       _$StatisticsOverviewFromJson(json);
-  Map<String, dynamic> toJson() => _$StatisticsOverviewToJson(this);
 }
 
-@JsonSerializable()
+@JsonSerializable(createToJson: false)
 class RecognitionProviderInfo {
   const RecognitionProviderInfo({
     required this.id,
@@ -474,10 +442,9 @@ class RecognitionProviderInfo {
   final String retentionPolicy;
   factory RecognitionProviderInfo.fromJson(Map<String, dynamic> json) =>
       _$RecognitionProviderInfoFromJson(json);
-  Map<String, dynamic> toJson() => _$RecognitionProviderInfoToJson(this);
 }
 
-@JsonSerializable()
+@JsonSerializable(createToJson: false)
 class RecognitionJob {
   const RecognitionJob({
     required this.id,
@@ -497,10 +464,9 @@ class RecognitionJob {
   final int skippedCount;
   factory RecognitionJob.fromJson(Map<String, dynamic> json) =>
       _$RecognitionJobFromJson(json);
-  Map<String, dynamic> toJson() => _$RecognitionJobToJson(this);
 }
 
-@JsonSerializable()
+@JsonSerializable(createToJson: false)
 class RecognitionItem {
   const RecognitionItem({
     required this.id,
@@ -550,17 +516,15 @@ class RecognitionItem {
   final List<dynamic> validationErrors;
   factory RecognitionItem.fromJson(Map<String, dynamic> json) =>
       _$RecognitionItemFromJson(json);
-  Map<String, dynamic> toJson() => _$RecognitionItemToJson(this);
 }
 
-@JsonSerializable()
+@JsonSerializable(createToJson: false)
 class RecognitionReview {
   const RecognitionReview({required this.job, required this.items});
   final RecognitionJob job;
   final List<RecognitionItem> items;
   factory RecognitionReview.fromJson(Map<String, dynamic> json) =>
       _$RecognitionReviewFromJson(json);
-  Map<String, dynamic> toJson() => _$RecognitionReviewToJson(this);
 }
 
 class NotificationCaptureItem {

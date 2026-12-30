@@ -68,6 +68,14 @@ void main() {
     );
     await tester.enterText(
       find.widgetWithText(TextFormField, 'Confirm password'),
+      'another-password',
+    );
+    await tester.tap(find.widgetWithText(FilledButton, 'Create account'));
+    await tester.pumpAndSettle();
+    expect(find.text('Passwords do not match'), findsOneWidget);
+    expect(harness.repository.adminAccountCreates, isEmpty);
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Confirm password'),
       'new-account-password',
     );
     await tester.tap(find.widgetWithText(FilledButton, 'Create account'));

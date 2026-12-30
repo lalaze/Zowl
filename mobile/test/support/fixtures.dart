@@ -1,12 +1,13 @@
 import 'package:zowl_mobile/core/models.dart';
 
-const testUser = SessionUser(
-  id: 'user-1',
-  email: 'test@zowl.local',
-  displayName: 'Ze',
-  avatarPreset: 'piggy',
-  timezone: 'Asia/Shanghai',
-);
+const testUserJson = <String, dynamic>{
+  'id': 'user-1',
+  'email': 'test@zowl.local',
+  'displayName': 'Ze',
+  'avatarPreset': 'piggy',
+  'timezone': 'Asia/Shanghai',
+};
+final testUser = SessionUser.fromJson(testUserJson);
 
 const foodCategory = Category(
   id: 'food',
@@ -22,105 +23,113 @@ const salaryCategory = Category(
   color: '#16a34a',
 );
 
-const testTransaction = TransactionItem(
-  id: 'tx-1',
-  type: 'expense',
-  amountMinor: 3580,
-  amount: '35.80',
-  currency: 'CNY',
-  merchantName: 'Mountain Cafe',
-  description: 'Oat latte',
-  categoryId: 'food',
-  categoryName: 'Food',
-  categoryColor: '#f97316',
-  transactionTime: '2026-07-18T04:30:00.000Z',
-  source: 'manual',
-  paymentMethod: 'Alipay',
-  currentRevisionId: 'revision-1',
-  revisionNumber: 1,
-);
+const testTransactionJson = <String, dynamic>{
+  'id': 'tx-1',
+  'type': 'expense',
+  'amountMinor': 3580,
+  'amount': '35.80',
+  'currency': 'CNY',
+  'merchantName': 'Mountain Cafe',
+  'description': 'Oat latte',
+  'categoryId': 'food',
+  'categoryName': 'Food',
+  'categoryColor': '#f97316',
+  'transactionTime': '2026-07-18T04:30:00.000Z',
+  'source': 'manual',
+  'paymentMethod': 'Alipay',
+  'currentRevisionId': 'revision-1',
+  'revisionNumber': 1,
+};
+final testTransaction = TransactionItem.fromJson(testTransactionJson);
 
-const testSummary = FlowSummary(
-  grossExpenseMinor: 248600,
-  refundMinor: 8600,
-  netExpenseMinor: 240000,
-  incomeMinor: 1280000,
-  transferMinor: 50000,
-  balanceMinor: 1040000,
-  expenseCount: 18,
-  refundCount: 1,
-  incomeCount: 1,
-  transferCount: 1,
-  transactionCount: 21,
-);
+const testSummaryJson = <String, dynamic>{
+  'grossExpenseMinor': 248600,
+  'refundMinor': 8600,
+  'netExpenseMinor': 240000,
+  'incomeMinor': 1280000,
+  'transferMinor': 50000,
+  'balanceMinor': 1040000,
+  'expenseCount': 18,
+  'refundCount': 1,
+  'incomeCount': 1,
+  'transferCount': 1,
+  'transactionCount': 21,
+};
+final testSummary = FlowSummary.fromJson(testSummaryJson);
 
-const testStatistics = StatisticsOverview(
-  month: '2026-07',
-  currency: 'CNY',
-  summary: testSummary,
-  excludedCurrencies: [
-    CurrencyBreakdown(currency: 'USD', summary: testSummary),
+const testStatisticsJson = <String, dynamic>{
+  'month': '2026-07',
+  'currency': 'CNY',
+  'summary': testSummaryJson,
+  'excludedCurrencies': [
+    {'currency': 'USD', 'summary': testSummaryJson},
   ],
-  categoryDistribution: [
-    DistributionItem(
-      name: 'Food',
-      color: '#f97316',
-      amountMinor: 148600,
-      transactionCount: 12,
-      sharePercent: 61.9,
-    ),
+  'categoryDistribution': [
+    {
+      'name': 'Food',
+      'color': '#f97316',
+      'amountMinor': 148600,
+      'transactionCount': 12,
+      'sharePercent': 61.9,
+    },
   ],
-  sourceDistribution: [
-    DistributionItem(
-      source: 'manual',
-      amountMinor: 240000,
-      transactionCount: 18,
-      sharePercent: 100,
-    ),
+  'sourceDistribution': [
+    {
+      'source': 'manual',
+      'amountMinor': 240000,
+      'transactionCount': 18,
+      'sharePercent': 100,
+    },
   ],
-  dailyTrend: [
-    TrendPoint(label: '1Day', netExpenseMinor: 3500, incomeMinor: 0),
+  'dailyTrend': [
+    {'label': '1Day', 'netExpenseMinor': 3500, 'incomeMinor': 0},
   ],
-  monthlyTrend: [
-    TrendPoint(label: '7Month', netExpenseMinor: 240000, incomeMinor: 1280000),
+  'monthlyTrend': [
+    {'label': '7Month', 'netExpenseMinor': 240000, 'incomeMinor': 1280000},
   ],
-  recentTransactions: [testTransaction],
-);
+  'recentTransactions': [testTransactionJson],
+};
+final testStatistics = StatisticsOverview.fromJson(testStatisticsJson);
 
-const testProviderInfo = RecognitionProviderInfo(
-  id: 'mock',
-  label: 'Local recognition',
-  sendsImagesToThirdParty: false,
-  disclosure: 'Images are processed only by the local test service',
-  retentionPolicy: 'Not retained',
-);
+const testProviderInfoJson = <String, dynamic>{
+  'id': 'mock',
+  'label': 'Local recognition',
+  'sendsImagesToThirdParty': false,
+  'disclosure': 'Images are processed only by the local test service',
+  'retentionPolicy': 'Not retained',
+};
+final testProviderInfo = RecognitionProviderInfo.fromJson(testProviderInfoJson);
 
-const testRecognitionJob = RecognitionJob(
-  id: 'job-1',
-  status: 'reviewing',
-  createdAt: '2026-07-18T04:30:00.000Z',
-  providerId: 'mock',
-  totalCount: 1,
-);
+const testRecognitionJobJson = <String, dynamic>{
+  'id': 'job-1',
+  'status': 'reviewing',
+  'createdAt': '2026-07-18T04:30:00.000Z',
+  'providerId': 'mock',
+  'totalCount': 1,
+};
 
-const testRecognitionItem = RecognitionItem(
-  id: 'item-1',
-  fileId: 'file-1',
-  fileName: 'payment.png',
-  previewUrl: '',
-  status: 'recognized',
-  transactionTime: '2026-07-18T04:30:00.000Z',
-  type: 'expense',
-  amountMinor: 3580,
-  amount: '35.80',
-  currency: 'CNY',
-  merchantName: 'Mountain Cafe',
-  confidence: .92,
-);
+const testRecognitionItemJson = <String, dynamic>{
+  'id': 'item-1',
+  'fileId': 'file-1',
+  'fileName': 'payment.png',
+  'previewUrl': '',
+  'status': 'recognized',
+  'transactionTime': '2026-07-18T04:30:00.000Z',
+  'type': 'expense',
+  'amountMinor': 3580,
+  'amount': '35.80',
+  'currency': 'CNY',
+  'merchantName': 'Mountain Cafe',
+  'confidence': .92,
+};
+final testRecognitionItem = RecognitionItem.fromJson(testRecognitionItemJson);
 
-const testRecognitionReview = RecognitionReview(
-  job: testRecognitionJob,
-  items: [testRecognitionItem],
+const testRecognitionReviewJson = <String, dynamic>{
+  'job': testRecognitionJobJson,
+  'items': [testRecognitionItemJson],
+};
+final testRecognitionReview = RecognitionReview.fromJson(
+  testRecognitionReviewJson,
 );
 
 const testNotificationCapture = NotificationCaptureItem(

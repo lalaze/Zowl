@@ -514,7 +514,7 @@ void main() {
           overrides: harness.overrides,
           retry: (count, _) =>
               count == 0 ? const Duration(milliseconds: 50) : null,
-          child: const MaterialApp(
+          child: MaterialApp(
             home: TransactionDetailScreen(id: 'tx-1', initial: testTransaction),
           ),
         ),
@@ -614,7 +614,7 @@ void main() {
         ProviderScope(
           overrides: harness.overrides,
           retry: (count, _) => count < 2 ? const Duration(seconds: 10) : null,
-          child: const MaterialApp(
+          child: MaterialApp(
             home: TransactionDetailScreen(id: 'tx-1', initial: testTransaction),
           ),
         ),
