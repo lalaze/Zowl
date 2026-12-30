@@ -44,6 +44,12 @@ describe("import posting confirmation", () => {
 
   const stage = (rows: string[]) => stageRows(service, userId, rows);
 
+  /** Rows with different amounts, so none looks like a duplicate of another. */
+  const distinctRows = (count: number) =>
+    Array.from({ length: count }, (_, index) =>
+      validRow(`ALI-BULK-${index}`, "2026-07-16 09:00:00", "Cedar Coffee", `${index + 1}.00`),
+    );
+
   afterEach(async () => {
     database.sqlite.close();
     await removeStorage();
@@ -145,6 +151,18 @@ describe("import posting confirmation", () => {
           postedCount: 2,
         }),
       ]);
+    });
+
+    it("posts every row of a statement with more than 500 rows", async () => {
+      const { batchId } = await stage(distinctRows(501));
+
+      expect(service.confirm(userId, batchId).batch).toMatchObject({
+        status: "completed",
+        totalCount: 501,
+        importedCount: 501,
+        createdCount: 501,
+      });
+      expect(importedTransactions()).toHaveLength(501);
     });
 
     it("counts each confirmation outcome on the completed batch", async () => {
@@ -446,6 +464,25 @@ describe("import posting confirmation", () => {
   });
 
   describe("final duplicate review", () => {
+    it("posts nothing from a statement with more than 500 rows when the last row needs review", async () => {
+      const { batchId } = await stage(distinctRows(501));
+      insertTransaction(database.db, userId, "manual-late", {
+        source: "manual",
+        amountMinor: 50_100,
+        merchantName: "Cedar Coffee",
+        transactionTime: "2026-07-16T01:02:00.000Z",
+      });
+
+      expect(confirmError(batchId).code).toBe("UNRESOLVED_DUPLICATES");
+      expect(importedTransactions()).toEqual([]);
+      expect(database.db.select().from(postingConfirmations).all()).toEqual([]);
+      expect(batchRow(batchId)).toMatchObject({ status: "reviewing", importedCount: 0 });
+      expect(service.getReview(userId, batchId).decisionCounts).toMatchObject({
+        pending: 1,
+        import: 500,
+      });
+    });
+
     it("points a row that matches another row of the same batch at that row", async () => {
       const { batchId, items } = await stage([
         validRow("ALI-PAIR-1", "2026-07-16 09:00:00", "Cedar Coffee", "18.00"),
