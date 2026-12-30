@@ -1,7 +1,24 @@
-import { and, eq, isNotNull, sql } from "drizzle-orm";
+import { and, asc, eq, isNotNull, sql } from "drizzle-orm";
 
 import type { Database } from "@/db/client";
 import { importBatches, importItems } from "@/db/schema";
+import { ImportServiceError } from "@/services/import-service/error";
+
+export function ownedImportBatch(userId: string, batchId: string) {
+  return and(eq(importBatches.id, batchId), eq(importBatches.userId, userId));
+}
+
+export function ownedImportItems(userId: string, batchId: string) {
+  return and(eq(importItems.userId, userId), eq(importItems.batchId, batchId));
+}
+
+export function ownedImportItem(
+  userId: string,
+  batchId: string,
+  itemId: string,
+) {
+  return and(ownedImportItems(userId, batchId), eq(importItems.id, itemId));
+}
 
 export function getImportBatchRow(
   database: Database,
@@ -11,8 +28,56 @@ export function getImportBatchRow(
   return database
     .select()
     .from(importBatches)
-    .where(and(eq(importBatches.id, batchId), eq(importBatches.userId, userId)))
+    .where(ownedImportBatch(userId, batchId))
     .get();
+}
+
+export function requireImportBatch(
+  database: Database,
+  userId: string,
+  batchId: string,
+) {
+  const batch = getImportBatchRow(database, userId, batchId);
+  if (!batch) {
+    throw new ImportServiceError("BATCH_NOT_FOUND", "Import batch not found", 404);
+  }
+  return batch;
+}
+
+export function assertBatchReviewing(batch: { status: string }) {
+  if (batch.status !== "reviewing") {
+    throw new ImportServiceError("BATCH_NOT_EDITABLE", "Import batch is no longer editable", 409);
+  }
+}
+
+export function listImportItems(
+  database: Database,
+  userId: string,
+  batchId: string,
+) {
+  return database
+    .select()
+    .from(importItems)
+    .where(ownedImportItems(userId, batchId))
+    .orderBy(asc(importItems.rowNumber))
+    .all();
+}
+
+export function requireImportItem(
+  database: Database,
+  userId: string,
+  batchId: string,
+  itemId: string,
+) {
+  const item = database
+    .select()
+    .from(importItems)
+    .where(ownedImportItem(userId, batchId, itemId))
+    .get();
+  if (!item) {
+    throw new ImportServiceError("ITEM_NOT_FOUND", "Import record not found", 404);
+  }
+  return item;
 }
 
 export function refreshImportBatchCounts(
@@ -20,10 +85,7 @@ export function refreshImportBatchCounts(
   userId: string,
   batchId: string,
 ) {
-  const batchItemsWhere = and(
-    eq(importItems.userId, userId),
-    eq(importItems.batchId, batchId),
-  );
+  const batchItemsWhere = ownedImportItems(userId, batchId);
   const hasResults = Boolean(
     database
       .select({ id: importItems.id })
@@ -71,7 +133,7 @@ export function refreshImportBatchCounts(
   database
     .update(importBatches)
     .set({ ...counts, updatedAt: new Date().toISOString() })
-    .where(and(eq(importBatches.id, batchId), eq(importBatches.userId, userId)))
+    .where(ownedImportBatch(userId, batchId))
     .run();
 
   return counts;
