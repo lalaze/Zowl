@@ -157,7 +157,7 @@ describe("deduplication service", () => {
       status: "duplicate",
       transactionId: "existing",
       reasonCode: "same_platform_transaction_id",
-      algorithmVersion: 4,
+      algorithmVersion: 5,
       reason: "Identical platform transaction ID",
     });
   });
@@ -316,7 +316,7 @@ describe("deduplication service", () => {
         transactionId: null,
         reason: null,
         reasonCode: null,
-        algorithmVersion: 4,
+        algorithmVersion: 5,
         fingerprint: createHash("sha256").update(material).digest("hex"),
       });
     });
@@ -380,7 +380,7 @@ describe("deduplication service", () => {
         status: "possible_duplicate",
         transactionId: "existing",
         reasonCode: "same_amount_merchant_near_time",
-        algorithmVersion: 4,
+        algorithmVersion: 5,
       });
     });
 
@@ -590,7 +590,7 @@ describe("deduplication service", () => {
         status: "possible_duplicate",
         transactionId: "first",
         reasonCode: "bank_payment_near_time",
-        algorithmVersion: 4,
+        algorithmVersion: 5,
       });
     });
 
@@ -611,6 +611,52 @@ describe("deduplication service", () => {
       ["between two payment apps", { source: "alipay" }, { source: "wechat" }],
     ] as const)("does not pair them %s", (_, existing, incoming) => {
       expect(checkPair(existing, incoming).status).toBe("unique");
+    });
+  });
+
+  describe("WeChat capture and statement row within five minutes", () => {
+    const capture = { source: "wechat", merchantName: "山岚咖啡", platformTransactionId: null } as const;
+    const statement = { source: "wechat", merchantName: "山岚餐饮有限公司", platformTransactionId: "WX-0001" } as const;
+
+    function checkPair(existing: Partial<DeduplicationInput>, incoming: Partial<DeduplicationInput>) {
+      insertTransaction("first", { amountMinor: 1880, transactionTime: "2026-07-15T10:00:00.000Z", ...existing });
+      return service.check("dedupe-user", {
+        ...base, amountMinor: 1880, transactionTime: "2026-07-15T10:00:00.000Z", ...incoming,
+      });
+    }
+
+    it.each([
+      ["a statement row two seconds before the capture", capture, { ...statement, transactionTime: "2026-07-15T09:59:58.000Z" }],
+      ["a statement row five minutes before the capture", capture, { ...statement, transactionTime: "2026-07-15T09:55:00.000Z" }],
+      ["a statement row after a capture on a slow phone clock", capture, { ...statement, transactionTime: "2026-07-15T10:01:00.000Z" }],
+      ["a capture after its statement row", statement, { ...capture, transactionTime: "2026-07-15T10:02:00.000Z" }],
+      ["a capture without a merchant", statement, { ...capture, merchantName: null, transactionTime: "2026-07-15T10:02:00.000Z" }],
+    ] as const)("asks about %s", (_, existing, incoming) => {
+      const assessment = checkPair(existing, incoming);
+      expect(assessment).toMatchObject({
+        status: "possible_duplicate", transactionId: "first", reasonCode: "capture_statement_near_time",
+      });
+      expect(zhReason(assessment)).toBe("手机记录与微信账单在 5 分钟内金额相同，商户名称可能不同");
+    });
+
+    it.each([
+      ["more than five minutes apart", capture, { ...statement, transactionTime: "2026-07-15T09:54:59.999Z" }],
+      ["with another amount", capture, { ...statement, amountMinor: 1881 }],
+      ["for a refund", capture, { ...statement, type: "refund" }],
+      ["between two captures", capture, { ...capture, merchantName: "山岚书店", transactionTime: "2026-07-15T10:01:00.000Z" }],
+      ["between two statement rows", statement, { ...statement, merchantName: "山岚书店", platformTransactionId: "WX-0002" }],
+      ["for Alipay", { ...capture, source: "alipay" }, { ...statement, source: "alipay" }],
+      ["for a manual entry", { ...capture, source: "manual" }, statement],
+    ] as const)("does not ask %s", (_, existing, incoming) => {
+      expect(checkPair(existing, incoming).status).toBe("unique");
+    });
+
+    it("leaves two rows of one statement alone", () => {
+      const cohort = createCandidateCohort();
+      cohort.add(cohortCandidate("row-1", { ...base, ...statement }));
+      expect(service.checkCohort(cohortCandidate("row-2", {
+        ...base, ...statement, merchantName: "山岚书店", platformTransactionId: null,
+      }), cohort).status).toBe("unique");
     });
   });
 

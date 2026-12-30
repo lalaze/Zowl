@@ -19,6 +19,23 @@ This revises ADR-0006's prohibition on accessibility services. Its remaining bou
 - Page automatic posting has a separate server authorization, `autoPostPaymentPages`, default false. It never inherits notification platform authorization. When enabled it uses existing amount limits, AI categorization, duplicate checks, and Ledger confirmations. Uncertain results remain reviewable.
 - Deduplication algorithm v3 retains existing exact-match and same-merchant rules. Same-amount observations within 30 seconds with missing merchant data, or differing supported payment channels, are possible duplicates rather than new automatic postings. They are never silently merged or deleted. Ledger rechecks each posting, including multiple candidates in the same ingest batch. Existing transactions are not retroactively altered.
 
+### WeChat captures and statement rows, algorithm v5, 2026-12-30
+
+WeChat's success page and its statement often name the same seller differently, for example 山岚咖啡
+and 山岚餐饮有限公司. A WeChat capture and a WeChat statement row of equal type, amount and currency
+within five minutes are therefore a possible duplicate whatever their merchants. The user is asked
+and can keep both. Only the statement row carries a platform transaction number, which tells the two
+apart. Alipay is excluded because its statements complete captures through bill enrichment.
+
+The statement gives the second of the payment. The capture gives the moment its success page was
+read, after a 500 ms settling delay and at most the 120 seconds for which a new window is reread, on
+the phone's own clock. Thirty seconds would miss late reads. Five minutes covers that lag and a clock
+that is off by a few minutes, in either direction, and is the window the same-merchant and
+bank-debit rules already use.
+
+As with v3 and v4, the new version invalidates duplicate decisions saved in unfinished imports, so
+those rows are asked about once more. Posted transactions are not altered.
+
 ## Verification and rollout
 
 Use JVM fixtures for parser/session boundaries, service tests for duplicate posting and independent page authorization/provenance, Flutter tests for permission/mode flows, and Android instrumentation against a debug-only synthetic payment activity. The synthetic activity is not packaged in release builds and cannot demonstrate compatibility with actual payment-app layouts.
