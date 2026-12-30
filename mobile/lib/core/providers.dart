@@ -118,6 +118,14 @@ class AuthController extends AsyncNotifier<SessionUser?> {
     }
   }
 
+  /// Sends queued captures now, under the account that is signed in.
+  Future<void> uploadCaptures() async {
+    final user = await future;
+    if (user == null) return;
+    await _syncCaptureSession(user);
+    await ref.read(paymentCaptureBridgeProvider).flushNow();
+  }
+
   Future<void> logout() async {
     try {
       await ref.read(repositoryProvider).logout();

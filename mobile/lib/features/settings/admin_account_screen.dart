@@ -14,6 +14,7 @@ import '../common/page_states.dart';
 import '../common/sky.dart';
 import '../common/ze_labels.dart';
 import '../common/ze_surfaces.dart';
+import 'queued_captures.dart';
 
 class AdminAccountScreen extends ConsumerStatefulWidget {
   const AdminAccountScreen({super.key});
@@ -122,6 +123,16 @@ class _AdminAccountScreenState extends ConsumerState<AdminAccountScreen> {
   }
 
   Future<void> _showResetDialog(AdminAccount target) async {
+    // Changing one's own password signs out here, with a token that can no
+    // longer upload.
+    if (target.id == ref.read(authControllerProvider).value?.id) {
+      final settled = await settleQueuedCaptures(
+        context,
+        ref,
+        proceedLabel: tr('Go on anyway', '仍要继续'),
+      );
+      if (!settled || !mounted) return;
+    }
     var adminPassword = '';
     var newPassword = '';
     final updated = await showDialog<bool>(

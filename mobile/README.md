@@ -157,7 +157,8 @@ runs also run iOS E2E and both debug builds.
   Page text and OCR screenshots are parsed in memory and never written, logged, or uploaded. The one opt-in
   exception is scrubbed order text for Taobao and Pinduoduo ([ADR-0014](../docs/adr/0014-order-context-for-shopping-captures.md)).
 - Structured candidates wait in an Android Keystore AES-GCM queue, limited to 100 items or 7 days. Signing out
-  or turning capture off clears the queue and the native worker's credentials.
+  or turning capture off clears the queue and the native worker's credentials, after asking about records that
+  are not uploaded yet.
 - `POST_NOTIFICATIONS` is only used for pending-candidate reminders; denying it does not stop capture.
 - iOS only asks for photo-library access. Android uses the system photo picker without broad storage access.
 - Upload limits match the server: at most 10 images, 40 MiB in total, JPG/PNG/WebP only.

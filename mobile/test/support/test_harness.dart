@@ -81,6 +81,11 @@ class FakePaymentCaptureBridge implements PaymentCaptureBridge {
     status = _updated(enabled: true);
   }
 
+  /// What the native upload does to the queue when the app asks for one.
+  void Function()? onFlush;
+
+  void setQueuedForTest(int count) => status = _updated(queuedCount: count);
+
   void setDiagnosticsForTest(List<PaymentCaptureDiagnostic> diagnostics) {
     status = _updated(diagnostics: diagnostics);
   }
@@ -90,6 +95,7 @@ class FakePaymentCaptureBridge implements PaymentCaptureBridge {
     Set<String>? enabledSources,
     bool? orderDetailsEnabled,
     List<PaymentCaptureDiagnostic>? diagnostics,
+    int? queuedCount,
   }) => PaymentCaptureStatus(
     accessibilityAccessGranted: status.accessibilityAccessGranted,
     accessibilityConnected: status.accessibilityConnected,
@@ -97,7 +103,7 @@ class FakePaymentCaptureBridge implements PaymentCaptureBridge {
     enabled: enabled ?? status.enabled,
     enabledSources: enabledSources ?? status.enabledSources,
     orderDetailsEnabled: orderDetailsEnabled ?? status.orderDetailsEnabled,
-    queuedCount: status.queuedCount,
+    queuedCount: queuedCount ?? status.queuedCount,
     authPaused: status.authPaused,
     lastCaptureAt: status.lastCaptureAt,
     syncError: status.syncError,
@@ -122,7 +128,8 @@ class FakePaymentCaptureBridge implements PaymentCaptureBridge {
 
   @override
   Future<PaymentCaptureStatus> setEnabled(bool enabled) async {
-    status = _updated(enabled: enabled);
+    // The native side clears its queue when capture is turned off.
+    status = _updated(enabled: enabled, queuedCount: enabled ? null : 0);
     return status;
   }
 
@@ -166,12 +173,13 @@ class FakePaymentCaptureBridge implements PaymentCaptureBridge {
   @override
   Future<void> clearSession() async {
     clearCalls++;
-    status = _updated(enabled: false);
+    status = _updated(enabled: false, queuedCount: 0);
   }
 
   @override
   Future<void> flushNow() async {
     flushCalls++;
+    onFlush?.call();
   }
 
   @override
