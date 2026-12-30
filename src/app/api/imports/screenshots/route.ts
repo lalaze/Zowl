@@ -1,10 +1,9 @@
+import { handle } from "@/app/api/handler";
 import {
   dataResponse,
   errorResponse,
-  isSameOrigin,
   serviceErrorResponse,
 } from "@/lib/api-response";
-import { getCurrentUser } from "@/lib/auth/session";
 import { getLocale } from "@/lib/i18n/server";
 import {
   screenshotRecognitionService,
@@ -43,18 +42,22 @@ async function readLimitedFormData(request: Request) {
   }).formData();
 }
 
-export async function GET(request: Request) {
-  const user = await getCurrentUser();
-  if (!user) return errorResponse(401, "UNAUTHENTICATED", "Sign in first");
-  return dataResponse(new URL(request.url).searchParams.get("status") === "pending" ? screenshotRecognitionService.pendingJobs(user.id) : screenshotRecognitionService.listJobs(user.id));
+export function GET(request: Request) {
+  return handle(request, (user) => {
+    const pending = new URL(request.url).searchParams.get("status") === "pending";
+    return dataResponse(
+      pending
+        ? screenshotRecognitionService.pendingJobs(user.id)
+        : screenshotRecognitionService.listJobs(user.id),
+    );
+  }, { rethrowUnexpected: true });
 }
 
-export async function POST(request: Request) {
-  const user = await getCurrentUser();
-  if (!user) return errorResponse(401, "UNAUTHENTICATED", "Sign in first");
-  if (!isSameOrigin(request)) {
-    return errorResponse(403, "ORIGIN_MISMATCH", "Untrusted request origin");
-  }
+export function POST(request: Request) {
+  return handle(request, (user) => upload(request, user.id));
+}
+
+async function upload(request: Request, userId: string) {
   if (
     !request.headers
       .get("content-type")
@@ -110,7 +113,7 @@ export async function POST(request: Request) {
       );
     }
     const result = await screenshotRecognitionService.upload(
-      user.id,
+      userId,
       imageParts as File[],
       {
         consentToThirdParty:
@@ -122,7 +125,7 @@ export async function POST(request: Request) {
     if (autoConfirm) {
       return dataResponse(
         screenshotRecognitionService.confirmAutomatically(
-          user.id,
+          userId,
           result.jobId,
         ),
         { status: 201 },

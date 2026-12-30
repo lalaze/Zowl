@@ -19,16 +19,17 @@ import {
   type CategoryCreateInput,
   type CategoryUpdateInput,
 } from "@/services/category-management-service/schema";
+import { ServiceError } from "@/services/error";
 
 export * from "@/services/category-management-service/schema";
 
-export class CategoryManagementError extends Error {
+export class CategoryManagementError extends ServiceError {
   constructor(
-    public readonly code: string,
+    code: string,
     message: string,
-    public readonly status = 400,
+    status = 400,
   ) {
-    super(message);
+    super(code, message, status);
     this.name = "CategoryManagementError";
   }
 }

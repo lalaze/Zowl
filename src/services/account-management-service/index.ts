@@ -10,6 +10,7 @@ import { defaultCategoryRows } from "@/lib/default-categories";
 import { defaultLocale, type Locale } from "@/lib/i18n/locale";
 import { hashPassword, verifyPassword } from "@/lib/password";
 import { loginAttemptLimiter } from "@/services/auth-service/login-attempt-limiter";
+import { ServiceError } from "@/services/error";
 
 const paginationValue = (defaultValue: number, maximum: number) =>
   z.preprocess(
@@ -56,10 +57,10 @@ export type AccountPasswordResetInput = z.infer<
   typeof accountPasswordResetInputSchema
 >;
 
-export class AccountManagementError extends Error {
+export class AccountManagementError extends ServiceError {
   constructor(
-    readonly status: number,
-    readonly code:
+    status: number,
+    code:
       | "ACCOUNT_NOT_FOUND"
       | "EMAIL_ALREADY_EXISTS"
       | "ADMIN_REQUIRED"
@@ -69,7 +70,7 @@ export class AccountManagementError extends Error {
     message: string,
     readonly retryAfterSeconds?: number,
   ) {
-    super(message);
+    super(code, message, status);
     this.name = "AccountManagementError";
   }
 }

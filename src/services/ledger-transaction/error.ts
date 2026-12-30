@@ -1,10 +1,12 @@
-export class LedgerTransactionError extends Error {
+import { ServiceError } from "@/services/error";
+
+export class LedgerTransactionError extends ServiceError {
   constructor(
-    readonly code: string,
+    code: string,
     message: string,
-    readonly status: number,
+    status: number,
   ) {
-    super(message);
+    super(code, message, status);
     this.name = "LedgerTransactionError";
   }
 }

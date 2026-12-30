@@ -11,6 +11,7 @@ import {
   AccountInitializationError,
   initializeAccount,
 } from "@/services/account-initialization-service";
+import { ServiceError } from "@/services/error";
 
 export const setupAdminInputSchema = z.object({
   setupToken: z.string().min(1, "Enter the setup secret").max(1_000),
@@ -29,16 +30,16 @@ export const setupAdminInputSchema = z.object({
 
 export type SetupAdminInput = z.infer<typeof setupAdminInputSchema>;
 
-export class SetupServiceError extends Error {
+export class SetupServiceError extends ServiceError {
   constructor(
-    readonly status: number,
-    readonly code:
+    status: number,
+    code:
       | "ALREADY_INITIALIZED"
       | "SETUP_UNAVAILABLE"
       | "INVALID_SETUP_TOKEN",
     message: string,
   ) {
-    super(message);
+    super(code, message, status);
     this.name = "SetupServiceError";
   }
 }

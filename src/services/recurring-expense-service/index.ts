@@ -4,6 +4,7 @@ import { and, desc, eq, getTableColumns, gte, isNull, lt, lte, ne, sql } from "d
 import { db, type Database } from "@/db/client";
 import { recurringExpenses as rules, recurringExpenseOccurrences as occurrences, transactionRevisions, transactions } from "@/db/schema";
 import { normalizeMerchantName } from "@/lib/merchant";
+import { ServiceError } from "@/services/error";
 import { createLedgerTransactionService } from "@/services/ledger-transaction";
 import { assertLedgerCategory } from "@/services/ledger-transaction/validation";
 import { calendarDate, firstDue, localTime, shiftDay } from "./calendar";
@@ -12,9 +13,9 @@ import { actionSchema, changeSchema, ruleSchema, versionSchema } from "./schema"
 type Rule = typeof rules.$inferSelect;
 type Occurrence = typeof occurrences.$inferSelect;
 
-export class RecurringExpenseError extends Error {
-  constructor(readonly code: string, message: string, readonly status: number, readonly occurrence?: unknown) {
-    super(message);
+export class RecurringExpenseError extends ServiceError {
+  constructor(code: string, message: string, status: number, readonly occurrence?: unknown) {
+    super(code, message, status);
   }
 }
 

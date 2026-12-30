@@ -14,6 +14,7 @@ import {
   fileStorageService,
   type FileStorage,
 } from "@/services/file-storage-service";
+import { ServiceError } from "@/services/error";
 
 export const storedFileIdSchema = z
   .string()
@@ -45,13 +46,13 @@ export const profileSettingsInputSchema = z
 export type StoredFilesQuery = z.infer<typeof storedFilesQuerySchema>;
 export type ProfileSettingsInput = z.infer<typeof profileSettingsInputSchema>;
 
-export class AccountSettingsError extends Error {
+export class AccountSettingsError extends ServiceError {
   constructor(
-    public readonly code: string,
+    code: string,
     message: string,
-    public readonly status = 400,
+    status = 400,
   ) {
-    super(message);
+    super(code, message, status);
     this.name = "AccountSettingsError";
   }
 }

@@ -1,10 +1,12 @@
-export class ScreenshotRecognitionServiceError extends Error {
+import { ServiceError } from "@/services/error";
+
+export class ScreenshotRecognitionServiceError extends ServiceError {
   constructor(
-    public readonly code: string,
+    code: string,
     message: string,
-    public readonly status = 400,
+    status = 400,
   ) {
-    super(message);
+    super(code, message, status);
     this.name = "ScreenshotRecognitionServiceError";
   }
 }

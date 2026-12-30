@@ -7,14 +7,7 @@ import {
   localizeServerMessage,
 } from "@/lib/i18n/server-messages";
 import { getLocale } from "@/lib/i18n/server";
-
-import { LedgerTransactionError } from "@/services/ledger-transaction";
-import { FileStorageError } from "@/services/file-storage-service";
-import { ImportServiceError } from "@/services/import-service";
-import { ReceiptRecognitionError } from "@/services/receipt-recognition-service";
-import { ScreenshotRecognitionServiceError } from "@/services/screenshot-recognition-service/error";
-import { AiCategorizationError } from "@/services/ai-categorization-service/error";
-import { NotificationCaptureServiceError } from "@/services/notification-capture-service/error";
+import { ServiceError } from "@/services/error";
 
 export function dataResponse<T>(data: T, init?: ResponseInit) {
   return NextResponse.json({ data }, init);
@@ -55,8 +48,8 @@ export async function errorResponse(
   );
 }
 
-export function invalidJsonResponse() {
-  return errorResponse(400, "INVALID_JSON", "Request body is not valid JSON");
+export function originMismatchResponse() {
+  return errorResponse(403, "ORIGIN_MISMATCH", "Untrusted request origin");
 }
 
 export function validationErrorResponse(error: ZodError) {
@@ -68,27 +61,25 @@ export function validationErrorResponse(error: ZodError) {
   );
 }
 
-export function serviceErrorResponse(error: unknown) {
-  if (error instanceof LedgerTransactionError) {
-    return errorResponse(error.status, error.code, error.message);
+export async function serviceErrorResponse(error: unknown) {
+  if (!(error instanceof ServiceError)) {
+    return errorResponse(500, "INTERNAL_ERROR", "Service temporarily unavailable. Try again later");
   }
-  if (error instanceof ImportServiceError || error instanceof FileStorageError) {
-    return errorResponse(error.status, error.code, error.message);
-  }
-  if (
-    error instanceof ScreenshotRecognitionServiceError ||
-    error instanceof ReceiptRecognitionError
-  ) {
-    return errorResponse(error.status, error.code, error.message);
-  }
-  if (error instanceof AiCategorizationError) {
-    return errorResponse(error.status, error.code, error.message);
-  }
-  if (error instanceof NotificationCaptureServiceError) {
-    return errorResponse(error.status, error.code, error.message);
-  }
-
-  return errorResponse(500, "INTERNAL_ERROR", "Service temporarily unavailable. Try again later");
+  return NextResponse.json(
+    {
+      error: {
+        code: error.code,
+        message: localizeServerMessage(error.message, await getLocale()),
+      },
+      occurrence: error.occurrence,
+    },
+    {
+      status: error.status,
+      headers: error.retryAfterSeconds
+        ? { "Retry-After": String(error.retryAfterSeconds) }
+        : undefined,
+    },
+  );
 }
 
 export function isSameOrigin(request: Request) {

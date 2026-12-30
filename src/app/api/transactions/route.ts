@@ -1,34 +1,15 @@
-import { ZodError } from "zod";
-
-import {
-  dataResponse,
-  errorResponse,
-  invalidJsonResponse,
-  isSameOrigin,
-  localizedDataResponse,
-  serviceErrorResponse,
-  validationErrorResponse,
-} from "@/lib/api-response";
-import { getCurrentUser } from "@/lib/auth/session";
+import { handle, readJson } from "@/app/api/handler";
+import { dataResponse, localizedDataResponse } from "@/lib/api-response";
 import {
   manualPostingAdapter,
   manualPostingInputSchema,
 } from "@/services/ledger-transaction/manual-adapter";
 import { transactionService } from "@/services/transaction-service";
-import {
-  transactionListQuerySchema,
-} from "@/services/transaction-service/schema";
+import { transactionListQuerySchema } from "@/services/transaction-service/schema";
 
-export async function GET(request: Request) {
-  const user = await getCurrentUser();
-
-  if (!user) {
-    return errorResponse(401, "UNAUTHENTICATED", "Sign in first");
-  }
-
-  const searchParams = new URL(request.url).searchParams;
-
-  try {
+export function GET(request: Request) {
+  return handle(request, (user) => {
+    const searchParams = new URL(request.url).searchParams;
     const query = transactionListQuerySchema.parse({
       dateFrom: searchParams.get("dateFrom") ?? undefined,
       dateTo: searchParams.get("dateTo") ?? undefined,
@@ -42,32 +23,12 @@ export async function GET(request: Request) {
       limit: searchParams.get("limit") ?? undefined,
     });
     return dataResponse(transactionService.listPage(user.id, query));
-  } catch (error) {
-    if (error instanceof ZodError) return validationErrorResponse(error);
-    return serviceErrorResponse(error);
-  }
+  });
 }
 
-export async function POST(request: Request) {
-  const user = await getCurrentUser();
-
-  if (!user) {
-    return errorResponse(401, "UNAUTHENTICATED", "Sign in first");
-  }
-
-  if (!isSameOrigin(request)) {
-    return errorResponse(403, "ORIGIN_MISMATCH", "Untrusted request origin");
-  }
-
-  let body: unknown;
-  try {
-    body = await request.json();
-  } catch {
-    return invalidJsonResponse();
-  }
-
-  try {
-    const input = manualPostingInputSchema.parse(body);
+export function POST(request: Request) {
+  return handle(request, async (user) => {
+    const input = manualPostingInputSchema.parse(await readJson(request));
     const result = manualPostingAdapter.confirm(user.id, input);
     if (result.status === "needs_review") {
       return localizedDataResponse(result, { status: 409 });
@@ -82,8 +43,5 @@ export async function POST(request: Request) {
       },
       { status: 201 },
     );
-  } catch (error) {
-    if (error instanceof ZodError) return validationErrorResponse(error);
-    return serviceErrorResponse(error);
-  }
+  });
 }

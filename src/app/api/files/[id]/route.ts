@@ -1,19 +1,11 @@
-import {
-  dataResponse,
-  errorResponse,
-  isSameOrigin,
-  serviceErrorResponse,
-} from "@/lib/api-response";
-import { getCurrentUser } from "@/lib/auth/session";
+import { handle } from "@/app/api/handler";
+import { dataResponse, errorResponse } from "@/lib/api-response";
 import { fileStorageService } from "@/services/file-storage-service";
 
 type RouteContext = { params: Promise<{ id: string }> };
 
-export async function GET(_request: Request, context: RouteContext) {
-  const user = await getCurrentUser();
-  if (!user) return errorResponse(401, "UNAUTHENTICATED", "Sign in first");
-
-  try {
+export function GET(request: Request, context: RouteContext) {
+  return handle(request, async (user) => {
     const { id } = await context.params;
     const { record, bytes } = await fileStorageService.read(user.id, id);
     const encodedName = encodeURIComponent(record.originalName);
@@ -31,24 +23,14 @@ export async function GET(_request: Request, context: RouteContext) {
           : {}),
       },
     });
-  } catch (error) {
-    return serviceErrorResponse(error);
-  }
+  });
 }
 
-export async function DELETE(request: Request, context: RouteContext) {
-  const user = await getCurrentUser();
-  if (!user) return errorResponse(401, "UNAUTHENTICATED", "Sign in first");
-  if (!isSameOrigin(request)) {
-    return errorResponse(403, "ORIGIN_MISMATCH", "Untrusted request origin");
-  }
-
-  try {
+export function DELETE(request: Request, context: RouteContext) {
+  return handle(request, async (user) => {
     const { id } = await context.params;
     const removed = await fileStorageService.delete(user.id, id);
     if (!removed) return errorResponse(404, "FILE_NOT_FOUND", "File not found");
     return dataResponse({ id });
-  } catch (error) {
-    return serviceErrorResponse(error);
-  }
+  });
 }

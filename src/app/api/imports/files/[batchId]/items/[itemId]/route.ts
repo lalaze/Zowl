@@ -1,14 +1,7 @@
-import { z, ZodError } from "zod";
+import { z } from "zod";
 
-import {
-  errorResponse,
-  invalidJsonResponse,
-  isSameOrigin,
-  localizedDataResponse,
-  serviceErrorResponse,
-  validationErrorResponse,
-} from "@/lib/api-response";
-import { getCurrentUser } from "@/lib/auth/session";
+import { handle, readJson } from "@/app/api/handler";
+import { localizedDataResponse } from "@/lib/api-response";
 import { importService } from "@/services/import-service";
 import { importItemEditSchema } from "@/services/import-service/cleaner";
 
@@ -40,22 +33,9 @@ type RouteContext = {
   params: Promise<{ batchId: string; itemId: string }>;
 };
 
-export async function PATCH(request: Request, context: RouteContext) {
-  const user = await getCurrentUser();
-  if (!user) return errorResponse(401, "UNAUTHENTICATED", "Sign in first");
-  if (!isSameOrigin(request)) {
-    return errorResponse(403, "ORIGIN_MISMATCH", "Untrusted request origin");
-  }
-
-  let body: unknown;
-  try {
-    body = await request.json();
-  } catch {
-    return invalidJsonResponse();
-  }
-
-  try {
-    const input = requestSchema.parse(body);
+export function PATCH(request: Request, context: RouteContext) {
+  return handle(request, async (user) => {
+    const input = requestSchema.parse(await readJson(request));
     const { batchId, itemId } = await context.params;
     const result =
       input.action === "decision"
@@ -76,8 +56,5 @@ export async function PATCH(request: Request, context: RouteContext) {
                 input.resolutions,
               );
     return localizedDataResponse(result);
-  } catch (error) {
-    if (error instanceof ZodError) return validationErrorResponse(error);
-    return serviceErrorResponse(error);
-  }
+  });
 }

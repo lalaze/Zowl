@@ -1,3 +1,5 @@
+import { ServiceError } from "@/services/error";
+
 export function captureChanged(): never {
   throw new NotificationCaptureServiceError(
     "CAPTURE_CHANGED",
@@ -6,13 +8,13 @@ export function captureChanged(): never {
   );
 }
 
-export class NotificationCaptureServiceError extends Error {
+export class NotificationCaptureServiceError extends ServiceError {
   constructor(
-    readonly code: string,
+    code: string,
     message: string,
-    readonly status: number,
+    status: number,
   ) {
-    super(message);
+    super(code, message, status);
     this.name = "NotificationCaptureServiceError";
   }
 }

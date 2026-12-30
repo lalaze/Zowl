@@ -1,34 +1,24 @@
 import { ZodError } from "zod";
 
+import { readJson } from "@/app/api/handler";
 import {
   dataResponse,
   errorResponse,
-  invalidJsonResponse,
   isSameOrigin,
+  originMismatchResponse,
+  serviceErrorResponse,
   validationErrorResponse,
 } from "@/lib/api-response";
 import { createSession } from "@/lib/auth/session";
 import { getLocale } from "@/lib/i18n/server";
-import {
-  setupAdminInputSchema,
-  setupService,
-  SetupServiceError,
-} from "@/services/setup-service";
+import { ServiceError } from "@/services/error";
+import { setupAdminInputSchema, setupService } from "@/services/setup-service";
 
 export async function POST(request: Request) {
-  if (!isSameOrigin(request)) {
-    return errorResponse(403, "ORIGIN_MISMATCH", "Untrusted request origin");
-  }
-
-  let body: unknown;
-  try {
-    body = await request.json();
-  } catch {
-    return invalidJsonResponse();
-  }
+  if (!isSameOrigin(request)) return originMismatchResponse();
 
   try {
-    const input = setupAdminInputSchema.parse(body);
+    const input = setupAdminInputSchema.parse(await readJson(request));
     const user = await setupService.initializeAdmin(input, await getLocale());
     await createSession(user.id);
     return dataResponse({ user: { ...user, role: "admin" as const } }, {
@@ -36,9 +26,7 @@ export async function POST(request: Request) {
     });
   } catch (error) {
     if (error instanceof ZodError) return validationErrorResponse(error);
-    if (error instanceof SetupServiceError) {
-      return errorResponse(error.status, error.code, error.message);
-    }
+    if (error instanceof ServiceError) return serviceErrorResponse(error);
     return errorResponse(500, "INTERNAL_ERROR", "Initialization failed. Try again later");
   }
 }

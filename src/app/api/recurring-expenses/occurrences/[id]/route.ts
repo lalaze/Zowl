@@ -1,7 +1,15 @@
+import { handle, readJson } from "@/app/api/handler";
+import { dataResponse } from "@/lib/api-response";
 import { recurringExpenseService } from "@/services/recurring-expense-service";
-import { handle } from "../../handler";
 
-export async function POST(request: Request, context: { params: Promise<{ id: string }> }) {
-  const { id } = await context.params;
-  return handle(request, (user, body) => recurringExpenseService.resolve(user.id, id, body, new Date(), user.timezone));
+type RouteContext = { params: Promise<{ id: string }> };
+
+export function POST(request: Request, context: RouteContext) {
+  return handle(request, async (user) => {
+    const { id } = await context.params;
+    const body = await readJson(request);
+    return dataResponse(
+      recurringExpenseService.resolve(user.id, id, body, new Date(), user.timezone),
+    );
+  });
 }
