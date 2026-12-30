@@ -14,7 +14,6 @@ export {
 } from "@/services/ai-categorization-service/settings";
 export { storedAiCategorySuggestionSchema } from "@/services/ai-categorization-service/schema";
 export {
-  isAiCategorySuggestionCurrent,
   isAiCategorySuggestionStale,
 } from "@/services/ai-categorization-service/suggestion-lifecycle";
 export type {
