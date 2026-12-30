@@ -1046,6 +1046,28 @@ describe("screenshot recognition service", () => {
       thrownBy(() => service.confirm("user-b", uploaded.jobId)),
     ).toMatchObject({ code: "RECOGNITION_JOB_NOT_FOUND", status: 404 });
     expect(service.listJobs("user-b")).toEqual([]);
+    const jobNotFound = { code: "RECOGNITION_JOB_NOT_FOUND", status: 404 };
+    expect(
+      thrownBy(() =>
+        service.updateItem("user-b", uploaded.jobId, item.id, completedEdit()),
+      ),
+    ).toMatchObject(jobNotFound);
+    expect(
+      thrownBy(() => service.setDecision("user-b", uploaded.jobId, item.id, "skip")),
+    ).toMatchObject(jobNotFound);
+    expect(
+      thrownBy(() =>
+        service.adoptAiCategorySuggestion("user-b", uploaded.jobId, item.id),
+      ),
+    ).toMatchObject(jobNotFound);
+    await expect(
+      service.classifyWithAi("user-b", uploaded.jobId),
+    ).rejects.toMatchObject(jobNotFound);
+    const foreign = await service.upload("user-b", [screenshot("foreign.png")]);
+    expect(
+      thrownBy(() => service.setDecision("user-b", foreign.jobId, item.id, "skip")),
+    ).toMatchObject({ code: "RECOGNITION_ITEM_NOT_FOUND", status: 404 });
+    expect(service.getItem("user-a", uploaded.jobId, item.id)).toEqual(item);
   });
 
   it("requires an explicit skip or import-anyway decision for possible duplicates", async () => {
