@@ -29,7 +29,9 @@ class QuickConfirmWorker(
                 return@withContext Result.success()
             }
             val actions = queue.snapshot(session.userId)
-            if (actions.isEmpty()) return@withContext Result.success()
+            if (actions.isEmpty()) {
+                return@withContext if (retriesUnread(queue)) Result.retry() else Result.success()
+            }
 
             var shouldRetry = false
             for (action in actions) {
@@ -82,12 +84,15 @@ class QuickConfirmWorker(
                     }
                 }
             }
-            if (shouldRetry || queue.count(session.userId) > 0) {
+            if (shouldRetry || queue.count(session.userId) > 0 || retriesUnread(queue)) {
                 Result.retry()
             } else {
                 Result.success()
             }
         }
+
+    private fun retriesUnread(queue: EncryptedQuickConfirmQueue) =
+        CaptureWork.retriesUnread(queue.hasUnread, runAttemptCount)
 
     private fun isCurrentAndEnabled(
         preferences: CapturePreferences,

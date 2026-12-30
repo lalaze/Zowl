@@ -22,7 +22,8 @@ class NotificationCaptureWorker(
             val queue = EncryptedCaptureQueue(applicationContext)
             val preferences = CapturePreferences(applicationContext)
             val epoch = preferences.orderDetailsEpoch
-            val pending = queue.snapshot(BATCH_SIZE) ?: return@withContext Result.success()
+            val pending = queue.snapshot(BATCH_SIZE)
+                ?: return@withContext if (retriesUnread(queue)) Result.retry() else Result.success()
             val session = preferences.session()
             if (session == null || preferences.authPaused) {
                 CaptureTrace.d { "upload waiting: signed out events=${pending.events.size}" }
@@ -147,7 +148,7 @@ class NotificationCaptureWorker(
                         // Re-run this same work request to drain the next batch.
                         // Enqueuing KEEP work while this worker is RUNNING would
                         // be ignored by WorkManager and could strand item 21+.
-                        if (queue.count() > 0) Result.retry() else Result.success()
+                        if (queue.count() > 0 || retriesUnread(queue)) Result.retry() else Result.success()
                     }
                     CaptureUploadDisposition.UNAUTHORIZED -> {
                         val stillCurrent = preferences.pauseSessionIfOwnedBy(ownerUserId)
@@ -176,6 +177,9 @@ class NotificationCaptureWorker(
                 connection.disconnect()
             }
         }
+
+    private fun retriesUnread(queue: EncryptedCaptureQueue) =
+        CaptureWork.retriesUnread(queue.hasUnread, runAttemptCount)
 
     companion object {
         // Kept from the zeMoney name so pending WorkManager upload jobs are not duplicated across upgrades.
