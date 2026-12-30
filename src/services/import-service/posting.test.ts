@@ -217,6 +217,21 @@ describe("import posting confirmation", () => {
       ]);
     });
 
+    it("posts every payment of a CSV whose IDs a spreadsheet shortened", async () => {
+      const { batchId } = await stage([
+        validRow("2.02607E+27", "2026-07-15 12:00:00", "Cedar Coffee", "18.00"),
+        validRow("2.02607E+27", "2026-07-16 12:00:00", "Harbor Books", "30.00"),
+      ]);
+      service.confirm(userId, batchId);
+
+      expect(
+        importedTransactions().map((row) => [row.amountMinor, row.platformTransactionId]),
+      ).toEqual([
+        [1_800, null],
+        [3_000, null],
+      ]);
+    });
+
     it("counts each confirmation outcome on the completed batch", async () => {
       insertTransaction(database.db, userId, "existing-exact", {
         source: "alipay",

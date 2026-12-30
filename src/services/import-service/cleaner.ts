@@ -209,6 +209,12 @@ export function parseChinaTransactionTime(value: string | undefined) {
   );
 }
 
+/** A spreadsheet saves a long ID as "2.02607E+27", the same text for different payments. */
+function cleanPlatformId(value: string | undefined) {
+  const id = cleanText(value, 160);
+  return id && /^\d(?:\.\d+)?E\+\d+$/iu.test(id) ? null : id;
+}
+
 export function cleanParsedTransaction(parsed: ParsedTransaction) {
   const errors: ImportValidationError[] = [];
   const warnings: ImportWarning[] = [];
@@ -256,7 +262,7 @@ export function cleanParsedTransaction(parsed: ParsedTransaction) {
     transactionTime,
     source: parsed.source,
     paymentMethod: cleanText(parsed.paymentMethod, 80),
-    platformTransactionId: cleanText(parsed.platformTransactionId, 160),
+    platformTransactionId: cleanPlatformId(parsed.platformTransactionId),
     status,
   };
 
