@@ -34,19 +34,6 @@ type CheckOptions = {
 const deduplicationAlgorithmVersion = 4;
 
 export function createDeduplicationService(database: Database) {
-  let supplementalEvidenceTableExists = false;
-
-  function hasSupplementalEvidenceTable() {
-    if (supplementalEvidenceTableExists) return true;
-    const exists = Boolean(
-      database.get<{ name: string }>(
-        sql`select name from sqlite_master where type = 'table' and name = 'transaction_supplemental_evidence'`,
-      ),
-    );
-    if (exists) supplementalEvidenceTableExists = true;
-    return exists;
-  }
-
   function check(
     userId: string,
     input: DeduplicationInput,
@@ -59,29 +46,27 @@ export function createDeduplicationService(database: Database) {
     });
 
     if (input.platformTransactionId) {
-      const supplementalMatch = hasSupplementalEvidenceTable()
-        ? database
-            .select({
-              transactionId: transactionSupplementalEvidence.transactionId,
-              source: transactionSupplementalEvidence.source,
-            })
-            .from(transactionSupplementalEvidence)
-            .innerJoin(
-              transactions,
-              eq(transactions.id, transactionSupplementalEvidence.transactionId),
-            )
-            .where(
-              and(
-                eq(transactionSupplementalEvidence.userId, userId),
-                eq(
-                  transactionSupplementalEvidence.platformTransactionId,
-                  input.platformTransactionId,
-                ),
-                isNull(transactions.voidedAt),
-              ),
-            )
-            .get()
-        : null;
+      const supplementalMatch = database
+        .select({
+          transactionId: transactionSupplementalEvidence.transactionId,
+          source: transactionSupplementalEvidence.source,
+        })
+        .from(transactionSupplementalEvidence)
+        .innerJoin(
+          transactions,
+          eq(transactions.id, transactionSupplementalEvidence.transactionId),
+        )
+        .where(
+          and(
+            eq(transactionSupplementalEvidence.userId, userId),
+            eq(
+              transactionSupplementalEvidence.platformTransactionId,
+              input.platformTransactionId,
+            ),
+            isNull(transactions.voidedAt),
+          ),
+        )
+        .get();
       if (supplementalMatch) {
         return {
           status:
