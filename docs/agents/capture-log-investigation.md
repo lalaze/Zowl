@@ -98,7 +98,7 @@ logcat 环形缓冲区只保留很短时间，此方法仅适用于刚刚发生�
    ```
    检查 `mobile/build/app/test-results/testDebugUnitTest/` 下 XML 结果的时间戳与通过情况。
 3. **更新对应 ADR**：在归属该规则的 ADR 末尾追加带日期的说明（`docs/adr/0010-*` 负责微信/支付宝 OCR，`docs/adr/0012-*` 负责电商应用，`docs/adr/0013-*` 负责采集日志）。
-4. **若扫描器漏报或误报**：在 `scripts/capture-logs.ts` 的 `PAYMENT_SIGNALS` 信号表中补充或调整规则，并在 `scripts/capture-logs.test.ts` 中增加对应测试用例。
+4. **若扫描器漏报或误报**：在 `scripts/capture-logs/analysis.ts` 的 `PAYMENT_SIGNALS` 信号表中补充或调整规则，并在 `scripts/capture-logs.test.ts` 中增加对应测试用例。
 5. **升级版本并打包安装**：
    - 递增 `mobile/pubspec.yaml` 的 `version: x.y.z+N`；
    - 按 `scripts/build-android-release.ts` 运行 `npm run mobile:release` 构建 release APK；

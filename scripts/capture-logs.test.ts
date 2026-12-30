@@ -1,19 +1,14 @@
+import { spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { gzipSync } from "node:zlib";
 import { afterEach, describe, expect, it } from "vitest";
 
-import {
-  formatScanReport,
-  parseAdbDevices,
-  parseLogContent,
-  parseRemoteListing,
-  planPull,
-  readLastReviewed,
-  scanMirror,
-  writeLastReviewed,
-} from "./capture-logs";
+import { parseLogContent, scanMirror } from "./capture-logs/analysis";
+import { readLastReviewed, writeLastReviewed } from "./capture-logs/log-files";
+import { parseAdbDevices, parseRemoteListing, planPull } from "./capture-logs/pull";
+import { formatScanReport } from "./capture-logs/report";
 
 const tempDirs: string[] = [];
 
@@ -530,4 +525,22 @@ describe("capture-logs scan", () => {
     });
     expect(formatScanReport(result)).toContain("uncaptured-cashier(2)");
   });
+});
+
+describe("capture-logs options", () => {
+  it.each([
+    [["--bogus"], "Unknown option '--bogus'"],
+    [["--since"], "'--since <value>' argument missing"],
+    [["--since", ""], "--since requires a value"],
+    [["--since", "2026-02-30"], "Invalid --since date (expected YYYY-MM-DD): 2026-02-30"],
+  ])("fails scan %j with a clear message", (args, message) => {
+    const result = spawnSync(
+      process.execPath,
+      ["--import", "tsx", "scripts/capture-logs.ts", "scan", "--dir", createTempDir(), ...args],
+      { encoding: "utf8" },
+    );
+    expect(result.stderr).toContain(message);
+    expect(result.stdout).toBe("");
+    expect(result.status).toBe(1);
+  }, 30_000);
 });
