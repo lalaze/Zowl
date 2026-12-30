@@ -172,20 +172,9 @@ object PaymentPageParser {
                 is ShoppingResult.Block -> read
             }
             return PaymentNotificationEvaluation.Captured(
-                CapturedPayment(
-                    idempotencyKey = digest("$installationId|$packageName|payment-page|$sessionId"),
-                    platform = platform,
-                    sourcePackage = packageName,
-                    postedAt = Instant.ofEpochMilli(capturedAt).toString(),
-                    parserId = parserId,
-                    parserVersion = 1,
-                    // The feed below the result changes on every visit; only the result is evidence.
-                    evidenceDigest = digest(block.evidence.joinToString("\n")),
-                    confidenceBasisPoints = 9_000,
-                    amountMinor = block.amountMinor,
-                    // The page names the shop inconsistently or not at all; nothing is guessed.
-                    merchantName = null,
-                ),
+                // The feed below the result changes on every visit; only the result is evidence.
+                // The page names the shop inconsistently or not at all; nothing is guessed.
+                pageCandidate(platform, packageName, installationId, sessionId, capturedAt, block.evidence, block.amountMinor, null),
             )
         }
         // A cut-off tree can hide a second amount or a failure/refund marker.

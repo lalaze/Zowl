@@ -124,8 +124,7 @@ object PaymentPageOcr {
                                 sessions.onOtherPage(windowId)
                                 val confirmed = if (PaymentOcrText.hasSuccessHeading(text)) cashier(platform).onResultSuccess() else null
                                 val payment = confirmed?.let {
-                                    PaymentPageOcrFacts.candidate(PaymentPageOcrFacts.fields(it.amountMinor), text, platform,
-                                        sourcePackage, installationId, bootCount(service), it.windowId, 0, System.currentTimeMillis())
+                                    confirmedCandidate(service, it, platform, sourcePackage, installationId, text)
                                 }
                                 if (payment != null) deliver(payment)
                                 return@recognize finish()
@@ -290,17 +289,7 @@ object PaymentPageOcr {
             cashiers["alipay"],
             PaymentPageParser.confirmWindow("xianyu"),
         ) ?: return null
-        return PaymentPageOcrFacts.candidate(
-            PaymentPageOcrFacts.fields(confirmed.amountMinor),
-            "paid\n${confirmed.amountMinor}",
-            "xianyu",
-            sourcePackage,
-            installationId,
-            bootCount(service),
-            confirmed.windowId,
-            0,
-            System.currentTimeMillis(),
-        )?.copy(parserId = "xianyu_payment_page_v1", confidenceBasisPoints = 9_000)
+        return confirmedCandidate(service, confirmed, "xianyu", sourcePackage, installationId)
     }
 
     /**
@@ -315,11 +304,21 @@ object PaymentPageOcr {
         installationId: String,
     ): CapturedPayment? {
         val confirmed = cashier(platform).onResultSuccess() ?: return null
-        // The notice has no text worth digesting; the evidence is the amount it confirms.
-        return PaymentPageOcrFacts.candidate(PaymentPageOcrFacts.fields(confirmed.amountMinor),
-            "paid\n${confirmed.amountMinor}", platform, sourcePackage, installationId, bootCount(service),
-            confirmed.windowId, 0, System.currentTimeMillis(),
-        )?.copy(parserId = "${platform}_payment_page_v1", confidenceBasisPoints = 9_000)
+        return confirmedCandidate(service, confirmed, platform, sourcePackage, installationId)
+    }
+
+    /**
+     * The amount an order panel or cashier showed, once something reported it as paid: a result
+     * page read by OCR ([pageText]), or a notice without text worth digesting, whose evidence is
+     * the amount it confirms.
+     */
+    private fun confirmedCandidate(service: AccessibilityService, confirmed: ShoppingCashierFlow.Pending,
+        platform: String, sourcePackage: String, installationId: String, pageText: String? = null): CapturedPayment? {
+        val payment = PaymentPageOcrFacts.candidate(PaymentPageOcrFacts.fields(confirmed.amountMinor),
+            pageText ?: "paid\n${confirmed.amountMinor}", platform, sourcePackage, installationId, bootCount(service),
+            confirmed.windowId, 0, System.currentTimeMillis())
+        return if (pageText != null) payment
+        else payment?.copy(parserId = "${platform}_payment_page_v1", confidenceBasisPoints = 9_000)
     }
 
     /**
