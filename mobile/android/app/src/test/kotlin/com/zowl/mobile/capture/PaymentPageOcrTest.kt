@@ -52,6 +52,27 @@ class PaymentPageOcrTest {
         assertNull(fields.warning)
     }
 
+    @Test fun aWechatResultNamesTheSellerOnTheLineBetweenItsHeadingAndTheAmount() {
+        val flow = WechatPaymentFlow { 0L }
+        fun merchant(page: String) = flow.read(9).parse(page).also { assertEquals(page, "12.80", it.amount) }.merchant
+        // A payment code, a mini-program and an app that opened WeChat's cashier; OCR may drop the yen sign.
+        assertEquals("山岚咖啡", merchant("O支付成功\n山岚咖啡\n12.80\n完成"))
+        assertEquals("山岚平台商户", merchant("支付成功\n山岚平台商户\n12.80\n返回商家"))
+        assertEquals("Shanlan Coffee", merchant("0支付成功\nShanlan Coffee\n¥12.80\n返回商家"))
+        assertEquals("山岚咖啡", merchant("支付成功\n山岚咖啡\n¥ 12.80\n付款方式\n完成"))
+        // The seller is a fact only when that place holds one line, and that line is a name.
+        listOf("支付成功\n12.80\n完成", "支付成功\n山岚咖啡\n会员日\n12.80\n完成", "支付成功\n12.80\n山岚咖啡\n完成",
+            "支付成功\n实付金额\n12.80\n完成", "支付成功\n10:30\n12.80\n完成", "支付成功\n待甲确认收款>\n12.80\n完成",
+            "支付成功\n${"山".repeat(121)}\n12.80\n完成").forEach { assertNull(it, merchant(it)) }
+    }
+
+    @Test fun aSellerNextToAMisreadYenSignIsKept() {
+        val flow = WechatPaymentFlow { 0L }
+        val page = "支付成功\n山岚咖啡\n羊12.80\n完成"
+        assertNull(flow.read(9).parse(page).merchant)
+        assertEquals("山岚咖啡", flow.read(9).parse(page).merchant)
+    }
+
     @Test fun aMisreadYenSignNeedsTwoAgreeingReadsOfTheSameWindow() {
         val flow = WechatPaymentFlow { 0L }
         fun read(windowId: Int, line: String) = flow.read(windowId).parse("支付成功\n$line\n完成").amount

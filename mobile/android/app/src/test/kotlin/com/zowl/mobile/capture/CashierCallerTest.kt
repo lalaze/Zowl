@@ -115,6 +115,9 @@ class CashierCallerTest {
         assertEquals("山岚咖啡", PaymentPageParser.merchantName("alipay", shown = "山岚咖啡", pupuOrderWaits = false, caller = "麦当劳"))
         assertEquals("麦当劳", PaymentPageParser.merchantName("alipay", shown = null, pupuOrderWaits = false, caller = "麦当劳"))
         assertEquals("美团", PaymentPageParser.merchantName("wechat", shown = null, pupuOrderWaits = false, caller = "美团"))
+        // WeChat spells out the same seller; category rules are learned on the app's own name.
+        assertEquals("美团", PaymentPageParser.merchantName("wechat", shown = "美团平台商户", pupuOrderWaits = false, caller = "美团"))
+        assertEquals("山岚咖啡", PaymentPageParser.merchantName("wechat", shown = "山岚咖啡", pupuOrderWaits = false, caller = "美团"))
         assertNull(PaymentPageParser.merchantName("taobao", shown = null, pupuOrderWaits = false, caller = "麦当劳"))
         assertEquals("朴朴", PaymentPageParser.merchantName("pupu", shown = null, pupuOrderWaits = false, caller = "麦当劳"))
     }
