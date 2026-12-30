@@ -10,7 +10,6 @@ export {
 export {
   getCurrentMonthInTimeZone,
   getMonthRange,
-  parseMonth,
   StatisticsInputError,
 } from "@/services/statistics-service/time-range";
 

@@ -100,5 +100,3 @@ export function createCategorizationService(database: Database = db) {
 
   return { suggest };
 }
-
-export const categorizationService = createCategorizationService();

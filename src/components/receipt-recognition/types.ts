@@ -59,12 +59,6 @@ export type ReceiptConfirmResult = {
   failedCount: number;
 };
 
-export {
-  getApiError,
-  readApiPayload,
-  unwrapApiData,
-} from "@/lib/client-api";
-
 export function isDuplicateKind(kind: string | null) {
   if (!kind) return false;
   return !["none", "unique", "not_duplicate"].includes(kind.toLowerCase());

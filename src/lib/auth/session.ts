@@ -87,21 +87,9 @@ export async function getCurrentUser(): Promise<SessionUser | null> {
  */
 export const getCurrentUserForRender = cache(getCurrentUser);
 
-export async function requireCurrentUser() {
-  const user = await getCurrentUser();
-  if (!user) redirect("/login");
-  return user;
-}
-
 export async function requireCurrentUserForRender() {
   const user = await getCurrentUserForRender();
   if (!user) redirect("/login");
-  return user;
-}
-
-export async function requireAdministrator() {
-  const user = await requireCurrentUser();
-  if (user.role !== "admin") redirect("/settings");
   return user;
 }
 

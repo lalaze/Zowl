@@ -63,8 +63,6 @@ export function parseAmountToMinor(value: string, currency: string) {
   }
 }
 
-export { toDatetimeLocal };
-
 export function confidenceLabel(confidence: number | null, locale: Locale) {
   if (confidence == null || !Number.isFinite(confidence)) return null;
   const percentage = confidence <= 1 ? confidence * 100 : confidence;

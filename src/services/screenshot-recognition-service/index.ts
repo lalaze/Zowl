@@ -25,7 +25,6 @@ export { ScreenshotRecognitionServiceError } from "@/services/screenshot-recogni
 export {
   receiptDecisionSchema,
   receiptItemEditSchema,
-  stagedReceiptDataSchema,
 } from "@/services/screenshot-recognition-service/schema";
 
 export function createScreenshotRecognitionService(
