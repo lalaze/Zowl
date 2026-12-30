@@ -460,8 +460,8 @@ All `/api` routes use one envelope: `{ data, meta? }` for success and `{ error: 
 | Method and path | Input | Output/description |
 | --- | --- | --- |
 | `POST /api/captures/notifications` | Bearer authentication; at most 20 structured events | Per-item accepted, already_accepted, or rejected |
-| `GET /api/captures/settings` | None | Per-platform auto-post authorization and amount and trusted-merchant limits, including defaults |
-| `PUT /api/captures/settings` | Per-platform switches and per-transaction amount and trusted-merchant limits | Save authorization for subsequent candidates |
+| `GET /api/captures/settings` | None | Payment-page auto-post authorization and amount and trusted-merchant limits, including defaults |
+| `PUT /api/captures/settings` | Payment-page switch and per-transaction amount and trusted-merchant limits | Save authorization for subsequent candidates |
 | `GET /api/captures/notifications` | `status/page/limit` | User candidates, pagination, pending count |
 | `GET /api/captures/notifications/[id]` | ID | One user-owned candidate |
 | `PATCH /api/captures/notifications/[id]` | Complete canonical fields | Edit, reclassify, and deduplicate |
