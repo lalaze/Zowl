@@ -1,14 +1,9 @@
 import { randomUUID } from "node:crypto";
 
-import { and, eq, isNotNull } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 
 import type { Database } from "@/db/client";
-import {
-  importBatches,
-  importItems,
-  transactions,
-  transactionSupplementalEvidence,
-} from "@/db/schema";
+import { importBatches, importItems } from "@/db/schema";
 import { createCategorizationService } from "@/services/categorization-service";
 import {
   ambiguousEnrichment,
@@ -35,7 +30,6 @@ import type {
   FieldMapping,
   BillEnrichmentData,
   ImportDecision,
-  ImportSource,
   ParsedTransaction,
 } from "@/services/import-service/types";
 
@@ -45,23 +39,6 @@ function chunks<T>(items: T[], size: number) {
     result.push(items.slice(index, index + size));
   }
   return result;
-}
-
-/** The IDs of this source whose transaction, posted or enriched from a statement, was voided. */
-function voidedPlatformIds(database: Database, userId: string, source: ImportSource) {
-  const voided = and(eq(transactions.userId, userId), isNotNull(transactions.voidedAt));
-  const posted = database
-    .select({ id: transactions.platformTransactionId })
-    .from(transactions)
-    .where(and(voided, eq(transactions.source, source), isNotNull(transactions.platformTransactionId)))
-    .all();
-  const enriched = database
-    .select({ id: transactionSupplementalEvidence.platformTransactionId })
-    .from(transactionSupplementalEvidence)
-    .innerJoin(transactions, eq(transactions.id, transactionSupplementalEvidence.transactionId))
-    .where(and(voided, eq(transactionSupplementalEvidence.source, source)))
-    .all();
-  return new Set([...posted, ...enriched].map(({ id }) => id));
 }
 
 export function createImportStagingWorkflow(
@@ -75,11 +52,9 @@ export function createImportStagingWorkflow(
     source: Database,
     userId: string,
     batchId: string,
-    platform: ImportSource,
     parsedItems: ParsedTransaction[],
   ) {
     const now = new Date().toISOString();
-    const voidedIds = voidedPlatformIds(source, userId, platform);
     const duplicates = createFileDuplicateReview(source, userId);
 
     const rows = parsedItems.map((parsed) => {
@@ -154,24 +129,10 @@ export function createImportStagingWorkflow(
             decision: unassessedDecision,
           };
       if (facts) duplicates.include(facts, review.decision);
-      const warnings =
-        facts &&
-        data.platformTransactionId &&
-        voidedIds.has(data.platformTransactionId) &&
-        review.duplicateStatus !== "duplicate"
-          ? [
-              ...review.warnings,
-              {
-                code: "VOIDED_BEFORE",
-                message: "Posted before and then voided. Importing posts it again",
-              },
-            ]
-          : review.warnings;
 
       return {
         ...row,
         ...review,
-        warnings,
         userId,
         batchId,
         rawData: parsed.rawData,
@@ -232,7 +193,7 @@ export function createImportStagingWorkflow(
             updatedAt: now,
           })
           .run();
-        return stageItems(tx, userId, batchId, parser.source, parsedItems);
+        return stageItems(tx, userId, batchId, parsedItems);
       });
 
       return {
@@ -310,7 +271,7 @@ export function createImportStagingWorkflow(
           409,
         );
       }
-      return { batchId, ...stageItems(tx, userId, batchId, parser.source, parsedItems) };
+      return { batchId, ...stageItems(tx, userId, batchId, parsedItems) };
     });
   }
 

@@ -2,7 +2,7 @@
 
 Ordinary transaction deletion means voiding: append a terminal revision and exclude the transaction from current lists, statistics, and deduplication while retaining identity, provenance, and history. Physical deletion is reserved for account deletion or explicit permanent erasure. Voiding preserves explanations for disappearing financial facts without affecting the active ledger or preventing new posting. Queries, statistics, and duplicate detection must consistently exclude voided records, with a separate physical-erasure path for privacy.
 
-The unique index on platform transaction IDs therefore covers only transactions that are not voided. A statement row whose payment was voided is posted again by default, and its review row says that it was voided before.
+The unique index on platform transaction IDs therefore covers only transactions that are not voided. A statement row whose payment was voided is posted again by default, and its review row says that it was voided before. That note is computed when the review is read, so it also covers a void after the upload. For a generic statement, whose IDs can start again, it needs the same amount and time as well as the same ID.
 
 ## Going back from migration 0025
 
