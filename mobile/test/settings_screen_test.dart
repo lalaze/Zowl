@@ -196,7 +196,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(SwitchListTile, 'WeChat Pay'));
     await tester.pumpAndSettle();
-    expect(harness.capture.status.wechatEnabled, isFalse);
+    expect(harness.capture.status.enabledSources, isNot(contains('wechat')));
 
     await tester.scrollUntilVisible(
       find.text('Sync now'),
@@ -315,25 +315,25 @@ void main() {
       await tester.tap(find.text('Automatic payment capture'));
       await tester.pumpAndSettle();
       expect(find.text('Use payment pages (Beta)'), findsNothing);
-      expect(harness.capture.status.jdEnabled, isFalse);
+      expect(harness.capture.status.enabledSources, isNot(contains('jd')));
       await tester.tap(find.widgetWithText(SwitchListTile, 'JD.com'));
       await tester.pumpAndSettle();
-      expect(harness.capture.status.jdEnabled, isTrue);
-      expect(harness.capture.status.pupuEnabled, isFalse);
+      expect(harness.capture.status.enabledSources, contains('jd'));
+      expect(harness.capture.status.enabledSources, isNot(contains('pupu')));
       await tester.tap(find.widgetWithText(SwitchListTile, 'Pupu'));
       await tester.pumpAndSettle();
-      expect(harness.capture.status.pupuEnabled, isTrue);
-      expect(harness.capture.status.xianyuEnabled, isFalse);
+      expect(harness.capture.status.enabledSources, contains('pupu'));
+      expect(harness.capture.status.enabledSources, isNot(contains('xianyu')));
       await tester.tap(find.widgetWithText(SwitchListTile, 'Xianyu'));
       await tester.pumpAndSettle();
-      expect(harness.capture.status.xianyuEnabled, isTrue);
-      expect(harness.capture.status.cmbEnabled, isFalse);
+      expect(harness.capture.status.enabledSources, contains('xianyu'));
+      expect(harness.capture.status.enabledSources, isNot(contains('cmb')));
       await tester.tap(
         find.widgetWithText(SwitchListTile, 'China Merchants Bank'),
       );
       await tester.pumpAndSettle();
-      expect(harness.capture.status.cmbEnabled, isTrue);
-      expect(harness.capture.status.taobaoEnabled, isFalse);
+      expect(harness.capture.status.enabledSources, contains('cmb'));
+      expect(harness.capture.status.enabledSources, isNot(contains('taobao')));
       expect(find.widgetWithText(SwitchListTile, 'Taobao'), findsOneWidget);
       expect(find.widgetWithText(SwitchListTile, 'Pinduoduo'), findsOneWidget);
       expect(find.text('Accessibility access'), findsOneWidget);
@@ -434,11 +434,6 @@ void main() {
           (input) async {
             final current = harness.repository.notificationCaptureSettingsValue;
             final updated = NotificationCaptureSettings(
-              autoPostAlipay:
-                  input['autoPostAlipay'] as bool? ?? current.autoPostAlipay,
-              autoPostWechat:
-                  input['autoPostWechat'] as bool? ?? current.autoPostWechat,
-              autoPostCmb: input['autoPostCmb'] as bool? ?? current.autoPostCmb,
               autoPostPaymentPages:
                   input['autoPostPaymentPages'] as bool? ??
                   current.autoPostPaymentPages,
@@ -510,10 +505,7 @@ void main() {
       accessibilityAccessGranted: true,
       accessibilityConnected: true,
       enabled: true,
-      alipayEnabled: true,
-      wechatEnabled: true,
-      queuedCount: 0,
-      authPaused: false,
+      enabledSources: const {'alipay', 'wechat'},
       lastCaptureAt: lastCaptureAt.millisecondsSinceEpoch,
     );
     await _show(tester, harness);

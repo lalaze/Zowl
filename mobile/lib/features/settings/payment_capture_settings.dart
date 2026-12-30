@@ -392,91 +392,21 @@ class _PaymentCaptureSettingsScreenState
                           value: status.enabled,
                           onChanged: _busy ? null : _setEnabled,
                         ),
-                        SwitchListTile(
-                          secondary: _SourceTile(
-                            'alipay',
-                            resting: !status.enabled,
-                          ),
-                          title: Text(tr('Alipay', '支付宝')),
-                          subtitle: Text(tr('Payment success pages', '支付成功页')),
-                          value: status.alipayEnabled,
-                          onChanged: !_busy && status.enabled
-                              ? (value) => _setSource('alipay', value)
-                              : null,
-                        ),
-                        SwitchListTile(
-                          secondary: _SourceTile(
-                            'wechat',
-                            resting: !status.enabled,
-                          ),
-                          title: Text(tr('WeChat Pay', '微信支付')),
-                          subtitle: Text(tr('Payment success pages', '支付成功页')),
-                          value: status.wechatEnabled,
-                          onChanged: !_busy && status.enabled
-                              ? (value) => _setSource('wechat', value)
-                              : null,
-                        ),
-                        for (final (platform, label, enabled) in [
-                          ('taobao', tr('Taobao', '淘宝'), status.taobaoEnabled),
-                          (
-                            'pinduoduo',
-                            tr('Pinduoduo', '拼多多'),
-                            status.pinduoduoEnabled,
-                          ),
-                          ('jd', tr('JD.com', '京东'), status.jdEnabled),
-                          ('pupu', tr('Pupu', '朴朴'), status.pupuEnabled),
-                          ('xianyu', tr('Xianyu', '闲鱼'), status.xianyuEnabled),
-                        ]) ...[
+                        for (final source in paymentCaptureSources)
                           SwitchListTile(
                             secondary: _SourceTile(
-                              platform,
+                              source.platform,
                               resting: !status.enabled,
                             ),
-                            title: Text(label),
-                            subtitle: Text(
-                              platform == 'taobao' || platform == 'xianyu'
-                                  ? tr(
-                                      'Experimental · Cashier and result page',
-                                      '实验性 · 收银台与支付结果页',
-                                    )
-                                  : platform == 'pinduoduo'
-                                  ? tr(
-                                      'Experimental · Order panel and success notice',
-                                      '实验性 · 下单面板与成功提示',
-                                    )
-                                  : platform == 'pupu'
-                                  ? tr(
-                                      'Experimental · Checkout and payment-complete page',
-                                      '实验性 · 结算页与支付完成页',
-                                    )
-                                  : tr(
-                                      'Experimental · Order payment success page',
-                                      '实验性 · 订单支付成功页',
-                                    ),
+                            title: Text(source.label),
+                            subtitle: Text(source.subtitle),
+                            value: status.enabledSources.contains(
+                              source.platform,
                             ),
-                            value: enabled,
                             onChanged: !_busy && status.enabled
-                                ? (value) => _setSource(platform, value)
+                                ? (value) => _setSource(source.platform, value)
                                 : null,
                           ),
-                        ],
-                        SwitchListTile(
-                          secondary: _SourceTile(
-                            'cmb',
-                            resting: !status.enabled,
-                          ),
-                          title: Text(tr('China Merchants Bank', '招商银行')),
-                          subtitle: Text(
-                            tr(
-                              'Experimental · Successful outgoing transfers',
-                              '实验性 · 成功转出',
-                            ),
-                          ),
-                          value: status.cmbEnabled,
-                          onChanged: !_busy && status.enabled
-                              ? (value) => _setSource('cmb', value)
-                              : null,
-                        ),
                         SwitchListTile(
                           secondary: const ZeIconTile(
                             icon: Icons.receipt_long_rounded,
@@ -497,8 +427,10 @@ class _PaymentCaptureSettingsScreenState
                           onChanged:
                               !_busy &&
                                   status.enabled &&
-                                  (status.taobaoEnabled ||
-                                      status.pinduoduoEnabled)
+                                  (status.enabledSources.contains('taobao') ||
+                                      status.enabledSources.contains(
+                                        'pinduoduo',
+                                      ))
                               ? _setOrderDetails
                               : null,
                         ),
@@ -762,17 +694,12 @@ class _CaptureDiagnosticsPanel extends StatelessWidget {
     );
   }
 
-  static String _platformLabel(String platform) => switch (platform) {
-    'alipay' => tr('Alipay', '支付宝'),
-    'wechat' => tr('WeChat Pay', '微信支付'),
-    'taobao' => tr('Taobao', '淘宝'),
-    'pinduoduo' => tr('Pinduoduo', '拼多多'),
-    'jd' => tr('JD.com', '京东'),
-    'pupu' => tr('Pupu', '朴朴'),
-    'xianyu' => tr('Xianyu', '闲鱼'),
-    'cmb' => tr('China Merchants Bank', '招商银行'),
-    _ => platform,
-  };
+  static String _platformLabel(String platform) =>
+      paymentCaptureSources
+          .where((source) => source.platform == platform)
+          .firstOrNull
+          ?.label ??
+      platform;
 
   static String _diagnosticLabel(PaymentCaptureDiagnostic entry) {
     if (entry.outcome == 'observed') {

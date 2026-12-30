@@ -38,12 +38,7 @@ void main() {
     expect(status.supported, isTrue);
     expect(status.accessibilityAccessGranted, isTrue);
     expect(status.accessibilityConnected, isFalse);
-    expect(status.jdEnabled, isTrue);
-    expect(status.pupuEnabled, isTrue);
-    expect(status.xianyuEnabled, isTrue);
-    expect(status.cmbEnabled, isTrue);
-    expect(status.taobaoEnabled, isFalse);
-    expect(status.pinduoduoEnabled, isFalse);
+    expect(status.enabledSources, {'alipay', 'jd', 'pupu', 'xianyu', 'cmb'});
     // Builds from before the goods switch do not report it.
     expect(status.orderDetailsEnabled, isFalse);
     expect(

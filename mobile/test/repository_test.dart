@@ -356,9 +356,7 @@ void main() {
     'notification capture settings round-trip the mobile API contract',
     () async {
       const settings = {
-        'autoPostAlipay': true,
-        'autoPostWechat': false,
-        'autoPostCmb': false,
+        'autoPostPaymentPages': true,
         'autoPostMaxAmountMinor': 50000,
         'autoPostTrustedMaxAmountMinor': 500000,
       };
@@ -369,19 +367,18 @@ void main() {
 
       final loaded = await repository.notificationCaptureSettings();
       final updated = await repository.updateNotificationCaptureSettings({
-        'autoPostAlipay': true,
+        'autoPostPaymentPages': true,
       });
 
-      expect(loaded.autoPostAlipay, isTrue);
-      expect(loaded.autoPostWechat, isFalse);
+      expect(loaded.autoPostPaymentPages, isTrue);
       expect(loaded.autoPostMaxAmountMinor, 50000);
-      expect(updated.autoPostAlipay, isTrue);
+      expect(updated.autoPostPaymentPages, isTrue);
       expect(adapter.requests.map((request) => request.path), [
         '/api/captures/settings',
         '/api/captures/settings',
       ]);
       expect(adapter.requests[1].method, 'PUT');
-      expect(adapter.requests[1].data, {'autoPostAlipay': true});
+      expect(adapter.requests[1].data, {'autoPostPaymentPages': true});
     },
   );
   test(

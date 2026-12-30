@@ -644,26 +644,17 @@ class NotificationCaptureItem {
 
 class NotificationCaptureSettings {
   const NotificationCaptureSettings({
-    required this.autoPostAlipay,
-    required this.autoPostWechat,
-    required this.autoPostCmb,
     this.autoPostPaymentPages = false,
     required this.autoPostMaxAmountMinor,
     required this.autoPostTrustedMaxAmountMinor,
   });
 
-  final bool autoPostAlipay;
-  final bool autoPostWechat;
-  final bool autoPostCmb;
   final bool autoPostPaymentPages;
   final int autoPostMaxAmountMinor;
   final int autoPostTrustedMaxAmountMinor;
 
   factory NotificationCaptureSettings.fromJson(Map<String, dynamic> json) =>
       NotificationCaptureSettings(
-        autoPostAlipay: json['autoPostAlipay'] == true,
-        autoPostWechat: json['autoPostWechat'] == true,
-        autoPostCmb: json['autoPostCmb'] == true,
         autoPostPaymentPages: json['autoPostPaymentPages'] == true,
         autoPostMaxAmountMinor:
             (json['autoPostMaxAmountMinor'] as num?)?.toInt() ?? 50000,

@@ -61,10 +61,7 @@ class FakePaymentCaptureBridge implements PaymentCaptureBridge {
   PaymentCaptureStatus status = const PaymentCaptureStatus(
     supported: true,
     enabled: false,
-    alipayEnabled: true,
-    wechatEnabled: true,
-    queuedCount: 0,
-    authPaused: false,
+    enabledSources: {'alipay', 'wechat'},
   );
   int accessibilitySettingsCalls = 0;
   int notificationPermissionCalls = 0;
@@ -90,14 +87,7 @@ class FakePaymentCaptureBridge implements PaymentCaptureBridge {
 
   PaymentCaptureStatus _updated({
     bool? enabled,
-    bool? alipayEnabled,
-    bool? wechatEnabled,
-    bool? taobaoEnabled,
-    bool? pinduoduoEnabled,
-    bool? jdEnabled,
-    bool? pupuEnabled,
-    bool? xianyuEnabled,
-    bool? cmbEnabled,
+    Set<String>? enabledSources,
     bool? orderDetailsEnabled,
     List<PaymentCaptureDiagnostic>? diagnostics,
   }) => PaymentCaptureStatus(
@@ -105,14 +95,7 @@ class FakePaymentCaptureBridge implements PaymentCaptureBridge {
     accessibilityConnected: status.accessibilityConnected,
     supported: status.supported,
     enabled: enabled ?? status.enabled,
-    alipayEnabled: alipayEnabled ?? status.alipayEnabled,
-    wechatEnabled: wechatEnabled ?? status.wechatEnabled,
-    taobaoEnabled: taobaoEnabled ?? status.taobaoEnabled,
-    pinduoduoEnabled: pinduoduoEnabled ?? status.pinduoduoEnabled,
-    jdEnabled: jdEnabled ?? status.jdEnabled,
-    pupuEnabled: pupuEnabled ?? status.pupuEnabled,
-    xianyuEnabled: xianyuEnabled ?? status.xianyuEnabled,
-    cmbEnabled: cmbEnabled ?? status.cmbEnabled,
+    enabledSources: enabledSources ?? status.enabledSources,
     orderDetailsEnabled: orderDetailsEnabled ?? status.orderDetailsEnabled,
     queuedCount: status.queuedCount,
     authPaused: status.authPaused,
@@ -148,17 +131,11 @@ class FakePaymentCaptureBridge implements PaymentCaptureBridge {
     String platform,
     bool enabled,
   ) async {
-    status = switch (platform) {
-      'alipay' => _updated(alipayEnabled: enabled),
-      'wechat' => _updated(wechatEnabled: enabled),
-      'taobao' => _updated(taobaoEnabled: enabled),
-      'pinduoduo' => _updated(pinduoduoEnabled: enabled),
-      'jd' => _updated(jdEnabled: enabled),
-      'pupu' => _updated(pupuEnabled: enabled),
-      'xianyu' => _updated(xianyuEnabled: enabled),
-      'cmb' => _updated(cmbEnabled: enabled),
-      _ => status,
-    };
+    status = _updated(
+      enabledSources: enabled
+          ? {...status.enabledSources, platform}
+          : status.enabledSources.difference({platform}),
+    );
     return status;
   }
 
@@ -200,25 +177,7 @@ class FakePaymentCaptureBridge implements PaymentCaptureBridge {
   @override
   Future<PaymentCaptureStatus> resetDiagnostics() async {
     resetDiagnosticsCalls++;
-    status = PaymentCaptureStatus(
-      accessibilityAccessGranted: status.accessibilityAccessGranted,
-      accessibilityConnected: status.accessibilityConnected,
-      supported: status.supported,
-      enabled: status.enabled,
-      alipayEnabled: status.alipayEnabled,
-      wechatEnabled: status.wechatEnabled,
-      taobaoEnabled: status.taobaoEnabled,
-      pinduoduoEnabled: status.pinduoduoEnabled,
-      jdEnabled: status.jdEnabled,
-      pupuEnabled: status.pupuEnabled,
-      xianyuEnabled: status.xianyuEnabled,
-      cmbEnabled: status.cmbEnabled,
-      orderDetailsEnabled: status.orderDetailsEnabled,
-      queuedCount: status.queuedCount,
-      authPaused: status.authPaused,
-      lastCaptureAt: status.lastCaptureAt,
-      syncError: status.syncError,
-    );
+    status = _updated(diagnostics: const []);
     return status;
   }
 
@@ -285,9 +244,6 @@ class FakeZowlRepository extends ZowlRepository {
   NotificationCapturePage notificationCapturePage = testNotificationCapturePage;
   NotificationCaptureSettings notificationCaptureSettingsValue =
       const NotificationCaptureSettings(
-        autoPostAlipay: false,
-        autoPostWechat: false,
-        autoPostCmb: false,
         autoPostMaxAmountMinor: 50000,
         autoPostTrustedMaxAmountMinor: 500000,
       );
