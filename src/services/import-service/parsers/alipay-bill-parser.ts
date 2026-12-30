@@ -8,8 +8,8 @@ const aliases = {
   transactionTime: ["付款时间", "Payment time", "交易时间", "Transaction time", "交易创建时间", "Transaction creation time"],
   merchantName: ["交易对方", "Counterparty", "对方名称", "Counterparty name", "商家名称", "Merchant name"],
   description: ["商品名称", "Item name", "商品说明", "Item description", "备注", "Notes"],
-  paymentMethod: ["付款方式", "Payment method", "支付方式"],
-  platformTransactionId: ["支付宝交易号", "Alipay transaction ID", "交易号", "Transaction ID"],
+  paymentMethod: ["付款方式", "Payment method", "支付方式", "收/付款方式"],
+  platformTransactionId: ["支付宝交易号", "Alipay transaction ID", "交易号", "Transaction ID", "交易订单号"],
   status: ["交易状态", "Transaction status", "状态", "Status"],
   currency: ["币种", "Currency"],
 };

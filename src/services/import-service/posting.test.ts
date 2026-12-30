@@ -13,6 +13,8 @@ import {
 import { localizeServerMessage } from "@/lib/i18n/server-messages";
 import { createLocalFileStorage } from "@/services/file-storage-service";
 import { createImportService } from "@/services/import-service";
+import { createLedgerTransactionService } from "@/services/ledger-transaction";
+import { stagedCandidateFacts } from "@/services/ledger-transaction/staged-outcome";
 import {
   insertTransaction,
   refusal,
@@ -229,6 +231,38 @@ describe("import posting confirmation", () => {
       ).toEqual([
         [1_800, null],
         [3_000, null],
+      ]);
+    });
+
+    it("does not post a payment of the current Alipay export again after its merchant was amended", async () => {
+      const upload = () =>
+        service.upload(
+          userId,
+          new File(
+            [
+              [
+                "支付宝账户：demo@example.com",
+                "交易时间,交易分类,交易对方,对方账号,商品说明,收/支,金额,收/付款方式,交易状态,交易订单号,商家订单号,备注,",
+                "2026-07-15 12:00:00,日用百货,雪松咖啡,/,拿铁,支出,18.00,余额,交易成功,2026071522001\t,T1\t,,",
+              ].join("\n"),
+            ],
+            "alipay.csv",
+            { type: "text/csv" },
+          ),
+        );
+      service.confirm(userId, (await upload()).batchId);
+      const [posted] = importedTransactions();
+      createLedgerTransactionService(database.db).amendTransaction(userId, {
+        transactionId: posted!.id,
+        expectedRevisionId: posted!.currentRevisionId!,
+        operationId: "amend-merchant",
+        facts: { ...stagedCandidateFacts(posted!), merchantName: "Cedar Coffee" },
+        learnCategoryRule: false,
+      });
+      service.confirm(userId, (await upload()).batchId);
+
+      expect(importedTransactions()).toMatchObject([
+        { merchantName: "Cedar Coffee", platformTransactionId: "2026071522001" },
       ]);
     });
 
