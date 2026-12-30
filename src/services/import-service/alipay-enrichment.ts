@@ -1,4 +1,4 @@
-import { and, eq, gte, isNull, lte } from "drizzle-orm";
+import { and, eq, gte, isNull, lte, ne } from "drizzle-orm";
 
 import type { Database } from "@/db/client";
 import {
@@ -85,6 +85,23 @@ export function ambiguousEnrichment(
 export function createAlipayBillEnrichmentMatcher(database: Database) {
   const categorization = createCategorizationService(database);
 
+  /** An earlier statement already said which payment this transaction is. */
+  function isLinkedToAnotherPayment(transactionId: string, platformTransactionId: string) {
+    return Boolean(
+      database
+        .select({ id: transactionSupplementalEvidence.id })
+        .from(transactionSupplementalEvidence)
+        .where(
+          and(
+            eq(transactionSupplementalEvidence.transactionId, transactionId),
+            eq(transactionSupplementalEvidence.source, "alipay"),
+            ne(transactionSupplementalEvidence.platformTransactionId, platformTransactionId),
+          ),
+        )
+        .get(),
+    );
+  }
+
   function candidates(
     userId: string,
     data: NormalizedImportTransaction,
@@ -162,6 +179,9 @@ export function createAlipayBillEnrichmentMatcher(database: Database) {
           data.transactionTime!,
         )
       ) {
+        return [];
+      }
+      if (data.platformTransactionId && isLinkedToAnotherPayment(transaction.id, data.platformTransactionId)) {
         return [];
       }
       const facts = ledgerFactsSchema.parse(transaction);

@@ -356,11 +356,28 @@ describe("Alipay bill enrichment", () => {
         duplicateTransactionId: transactionId,
         decision: "skip",
       });
-      expect(items[1]!.enrichmentData).toMatchObject({
-        status: "ready",
-        targetKind: "transaction",
-        targetId: transactionId,
+      expect(items[1]!.enrichmentData).toBeNull();
+    });
+
+    it("posts a payment that a later statement lists next to an enriched one", async () => {
+      const { transactionId } = postedCaptureTransaction("enriched-earlier");
+      service.confirm(userId, (await stage([cafeRow("ALI-FIRST")])).batchId);
+
+      const second = await stage([
+        cafeRow("ALI-FIRST"),
+        cafeRow("ALI-SECOND", { time: "2026-07-15 12:33:00" }),
+      ]);
+      expect(second.items[1]).toMatchObject({
+        duplicateStatus: "possible_duplicate",
+        duplicateTransactionId: transactionId,
+        decision: "pending",
       });
+      service.setItemDecision(userId, second.batchId, second.items[1]!.id, "import_anyway");
+      service.confirm(userId, second.batchId);
+
+      expect(
+        database.db.select({ id: transactions.platformTransactionId }).from(transactions).all(),
+      ).toEqual([{ id: null }, { id: "ALI-SECOND" }]);
     });
 
     it("follows a posted capture to its active transaction and its current revision", async () => {
