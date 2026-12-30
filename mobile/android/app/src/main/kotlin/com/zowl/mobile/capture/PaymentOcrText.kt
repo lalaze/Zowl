@@ -32,22 +32,23 @@ object PaymentOcrText {
     // WeChat's result page for a transfer awaiting receipt names only the payee.
     private val pendingPayee = Regex("^待\\s*(.{1,60}?)\\s*确认收款$")
 
-    private val notAPayee = Regex("金额|实付|确认收款")
+    private val notAPayee = Regex("金额|实付|付款方式|支付方式|确认收款")
 
     /** The lines a success page shows between its heading and [amount]; null when either is missing. */
     private fun aboveAmount(text: String, amount: String): List<String>? {
         val lines = lines(text)
         val heading = lines.indexOfFirst(::isSuccessLine)
-        val paid = lines.indexOfFirst { amount in it }
+        val paid = lines.indexOfFirst { line -> decimal.findAll(line).any { it.value == amount } }
         return if (heading in 0 until paid) lines.subList(heading + 1, paid) else null
     }
 
     /**
      * WeChat's result page names the seller without a label, on the one line between its heading and
-     * the amount. Null when that place holds no line, several, or one that is not a name.
+     * the amount. Null when that place holds no line, several, or one that is not a name; a single
+     * character is more likely the yen sign, read apart from its amount.
      */
     fun unlabelledPayee(text: String, amount: String): String? = aboveAmount(text, amount)?.singleOrNull()
-        ?.takeIf { it.length <= 120 && it.any(Char::isLetter) && !notAPayee.containsMatchIn(it) }
+        ?.takeIf { it.length in 2..120 && it.any(Char::isLetter) && !notAPayee.containsMatchIn(it.filterNot(Char::isWhitespace)) }
 
     /** How many lines stand where [unlabelledPayee] expects one, for developer tracing only. */
     fun linesAboveAmount(text: String, amount: String): Int? = aboveAmount(text, amount)?.size

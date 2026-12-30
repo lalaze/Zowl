@@ -93,7 +93,7 @@ object PaymentPageParser {
         "pupu" -> PUPU_MERCHANT
         "alipay", "wechat" -> when {
             pupuOrderWaits -> PUPU_MERCHANT
-            platform == "wechat" && caller != null && shown?.contains(caller) == true -> caller
+            platform == "wechat" && caller != null && shown?.startsWith(caller) == true -> caller
             else -> shown ?: caller
         }
         else -> shown

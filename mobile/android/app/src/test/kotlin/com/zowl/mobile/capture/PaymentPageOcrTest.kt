@@ -62,7 +62,9 @@ class PaymentPageOcrTest {
         assertEquals("山岚咖啡", merchant("支付成功\n山岚咖啡\n¥ 12.80\n付款方式\n完成"))
         // The seller is a fact only when that place holds one line, and that line is a name.
         listOf("支付成功\n12.80\n完成", "支付成功\n山岚咖啡\n会员日\n12.80\n完成", "支付成功\n12.80\n山岚咖啡\n完成",
-            "支付成功\n实付金额\n12.80\n完成", "支付成功\n10:30\n12.80\n完成", "支付成功\n待甲确认收款>\n12.80\n完成",
+            "支付成功\n实付金额\n12.80\n完成", "支付成功\n付款方式\n12.80\n完成", "支付成功\n10:30\n12.80\n完成",
+            "支付成功\nY\n12.80\n完成", "支付成功\n待甲确认 收款>\n12.80\n完成",
+            "支付成功\n会员日\n满112.80可用\n¥12.80\n完成",
             "支付成功\n${"山".repeat(121)}\n12.80\n完成").forEach { assertNull(it, merchant(it)) }
     }
 
