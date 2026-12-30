@@ -7,6 +7,7 @@ import android.security.keystore.KeyProperties
 import android.util.Base64
 import java.security.InvalidAlgorithmParameterException
 import java.security.KeyStore
+import java.security.KeyStoreException
 import javax.crypto.AEADBadTagException
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
@@ -58,7 +59,7 @@ internal object AndroidKeystoreCipher : EnvelopeCipher {
             throw LostEnvelopeException("Encrypted payload is malformed", error)
         }
         try {
-            val key = existingKey() ?: throw LostEnvelopeException("The key no longer exists")
+            val key = existingKey() ?: throw missingKey()
             val cipher = Cipher.getInstance(TRANSFORMATION)
             cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(128, iv))
             return cipher.doFinal(encrypted)
@@ -67,6 +68,12 @@ internal object AndroidKeystoreCipher : EnvelopeCipher {
             throw error
         }
     }
+
+    // Before Android 12 a key store that goes away while it is asked also answers that there is no key. The file
+    // then stays: once a new key exists it fails to decrypt for good, and until then it expires after seven days.
+    private fun missingKey(): Exception =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) LostEnvelopeException("The key no longer exists")
+        else KeyStoreException("The key was not found")
 
     private fun split(payload: ByteArray): Pair<ByteArray, ByteArray> {
         require(payload.isNotEmpty()) { "Encrypted payload is empty" }
