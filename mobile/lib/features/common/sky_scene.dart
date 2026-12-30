@@ -214,38 +214,41 @@ class SkyPalette {
     lamp: true,
   );
 
-  static const _night = SkyPalette(
-    sky: [
+  static SkyPalette _nightWith({required Color verge}) => SkyPalette(
+    sky: const [
       Color(0xff111634),
       Color(0xff1b2247),
       Color(0xff3d4a7a),
       Color(0xff5a6b9c),
     ],
-    sun: Color(0xffffe7c0),
+    sun: const Color(0xffffe7c0),
     haloStrength: .56,
-    haze: Color(0xff4b5c8e),
-    far: Color(0xff405587),
-    farLit: Color(0xff7487b3),
-    ridge: Color(0xff223c5e),
-    near: Color(0xff17304c),
-    nearLit: Color(0xff2b4b6e),
-    field: Color(0xff2b4c6b),
-    furrow: Color(0xff4f7196),
-    roundTree: Color(0xff153650),
-    roundTreeLit: Color(0xff2d5670),
-    cypress: Color(0xff10253f),
-    cypressLit: Color(0xff244463),
-    smallTree: Color(0xff1a4058),
-    smallTreeLit: Color(0xff386480),
-    cloud: Color(0xff46568a),
-    cloudShade: Color(0xff36457a),
-    verge: Color(0xffaab6cd),
+    haze: const Color(0xff4b5c8e),
+    far: const Color(0xff405587),
+    farLit: const Color(0xff7487b3),
+    ridge: const Color(0xff223c5e),
+    near: const Color(0xff17304c),
+    nearLit: const Color(0xff2b4b6e),
+    field: const Color(0xff2b4c6b),
+    furrow: const Color(0xff4f7196),
+    roundTree: const Color(0xff153650),
+    roundTreeLit: const Color(0xff2d5670),
+    cypress: const Color(0xff10253f),
+    cypressLit: const Color(0xff244463),
+    smallTree: const Color(0xff1a4058),
+    smallTreeLit: const Color(0xff386480),
+    cloud: const Color(0xff46568a),
+    cloudShade: const Color(0xff36457a),
+    verge: verge,
     foreground: Colors.white,
-    muted: Color(0xffd5d8ee),
+    muted: const Color(0xffd5d8ee),
     stars: 12,
     moon: true,
     lamp: true,
   );
+
+  static final _night = _nightWith(verge: const Color(0xffaab6cd));
+  static final _nightDark = _nightWith(verge: const Color(0xff26324a));
 
   static const _dawnDark = SkyPalette(
     sky: [
@@ -337,39 +340,6 @@ class SkyPalette {
     muted: Color(0xfff0dfe6),
     stars: 5,
     rise: -.2,
-    lamp: true,
-  );
-
-  static const _nightDark = SkyPalette(
-    sky: [
-      Color(0xff111634),
-      Color(0xff1b2247),
-      Color(0xff3d4a7a),
-      Color(0xff5a6b9c),
-    ],
-    sun: Color(0xffffe7c0),
-    haloStrength: .56,
-    haze: Color(0xff4b5c8e),
-    far: Color(0xff405587),
-    farLit: Color(0xff7487b3),
-    ridge: Color(0xff223c5e),
-    near: Color(0xff17304c),
-    nearLit: Color(0xff2b4b6e),
-    field: Color(0xff2b4c6b),
-    furrow: Color(0xff4f7196),
-    roundTree: Color(0xff153650),
-    roundTreeLit: Color(0xff2d5670),
-    cypress: Color(0xff10253f),
-    cypressLit: Color(0xff244463),
-    smallTree: Color(0xff1a4058),
-    smallTreeLit: Color(0xff386480),
-    cloud: Color(0xff46568a),
-    cloudShade: Color(0xff36457a),
-    verge: Color(0xff26324a),
-    foreground: Colors.white,
-    muted: Color(0xffd5d8ee),
-    stars: 12,
-    moon: true,
     lamp: true,
   );
 }
