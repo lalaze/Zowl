@@ -133,6 +133,7 @@ describe("possible duplicates inside one statement", () => {
   }
 
   const unique = ["unique", "import", null];
+  const skipped = ["unique", "skip", null];
   const pending = (row: number) => ["possible_duplicate", "pending", row];
   const kept = (row: number) => ["possible_duplicate", "import_anyway", row];
 
@@ -540,7 +541,7 @@ describe("possible duplicates inside one statement", () => {
       });
     });
 
-    it("frees the copy of a skipped row and flags the rows that come after the copy", async () => {
+    it("keeps the copy of a skipped row out until the user asks for it", async () => {
       const file = await stage([
         coffee("A", "00:00"),
         coffee("A", "00:00"),
@@ -549,7 +550,22 @@ describe("possible duplicates inside one statement", () => {
       expect(file.rows()).toEqual([unique, ["duplicate", "skip", 0], pending(0)]);
 
       file.decide(0, "skip");
-      expect(file.rows()).toEqual([["unique", "skip", null], unique, pending(1)]);
+      expect(file.rows()).toEqual([skipped, skipped, unique]);
+
+      file.decide(1, "import");
+      expect(file.rows()).toEqual([skipped, unique, pending(1)]);
+    });
+
+    it("keeps the copy out when the first row is skipped from its edit form", async () => {
+      const file = await stage([coffee("A", "00:00"), coffee("A", "00:00")]);
+      file.edit(0, {}, "skip");
+      expect(file.rows()).toEqual([skipped, skipped]);
+    });
+
+    it("frees the copy of a row that is corrected to another payment", async () => {
+      const file = await stage([coffee("A", "00:00"), coffee("A", "00:00")]);
+      file.edit(0, { amount: "19.00", platformTransactionId: "B" });
+      expect(file.rows()).toEqual([unique, unique]);
     });
 
     it("leaves the copy of a skipped row skipped when the user skipped it too", async () => {

@@ -54,11 +54,14 @@ export function duplicateWarning(warnings: ImportWarning[]) {
   return warnings.find((warning) => warning.code === "DUPLICATE_MATCH");
 }
 
-function choiceOf(row: StoredRow): RowChoice {
+/** Skipping a row also answers for its exact copies: neither is wanted. */
+function choiceOf(row: StoredRow, skippedItemId?: string): RowChoice {
   if (row.decision === "import_anyway") return "kept";
-  return row.decision === "skip" && !duplicateWarning(row.warnings)?.autoSkipped
-    ? "skip"
-    : "none";
+  if (row.decision !== "skip") return "none";
+  const match = duplicateWarning(row.warnings);
+  return match?.autoSkipped && (!skippedItemId || match.matchedItemId !== skippedItemId)
+    ? "none"
+    : "skip";
 }
 
 function ambiguityReason(enrichmentData: BillEnrichmentData | null) {
@@ -225,14 +228,18 @@ function affectedRows(
 /**
  * Brings the duplicate results of a batch up to date after one row changed.
  * `seeds` holds the row's data before and after the change. `reassess` names a
- * row whose own result is recomputed for a choice the user just made.
+ * row whose own result is recomputed for a choice the user just made, and
+ * `skippedItemId` the row the user just skipped.
  */
 export function refreshFileDuplicates(
   database: Database,
   userId: string,
   batchId: string,
   seeds: NormalizedImportTransaction[],
-  reassess?: { itemId: string; choice: RowChoice },
+  { reassess, skippedItemId }: {
+    reassess?: { itemId: string; choice: RowChoice };
+    skippedItemId?: string;
+  } = {},
 ) {
   const review = createFileDuplicateReview(database, userId);
   const updatedAt = new Date().toISOString();
@@ -240,7 +247,7 @@ export function refreshFileDuplicates(
     let decision = row.decision;
     const requested = reassess?.itemId === row.id;
     if (requested || review.isStale(row)) {
-      const result = review.assess(row, requested ? reassess.choice : choiceOf(row));
+      const result = review.assess(row, requested ? reassess.choice : choiceOf(row, skippedItemId));
       database
         .update(importItems)
         .set({ ...result, updatedAt })
