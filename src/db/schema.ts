@@ -1001,6 +1001,8 @@ export const recurringExpenseOccurrences = sqliteTable("recurring_expense_occurr
   status: text("status", { enum: ["pending", "posted", "linked", "auto_linked", "skipped"] }).notNull().default("pending"),
   resultTransactionId: text("result_transaction_id").references(() => transactions.id, { onDelete: "set null" }),
   autoLinkAllowed: integer("auto_link_allowed", { mode: "boolean" }).notNull().default(true),
+  /** The amount last entered for this date that met a posted payment nobody had been shown. */
+  enteredAmountMinor: integer("entered_amount_minor"),
   version: integer("version").notNull().default(1),
   createdAt: text("created_at").notNull(),
   updatedAt: text("updated_at").notNull(),

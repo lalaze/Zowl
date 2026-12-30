@@ -91,7 +91,7 @@ it("drops only the per-platform notification switches", () => {
     const before = everythingElse();
     expect(before.captures).toHaveLength(2);
 
-    migrate(database.db, { migrationsFolder: migrations });
+    migrateThrough(database, "0024_drop_notification_auto_post");
 
     expect(database.sqlite.prepare("SELECT * FROM notification_capture_settings").all()).toEqual([{
       user_id: "upgrade-user", auto_post_payment_pages: 1, auto_post_max_amount_minor: 12345,

@@ -1,0 +1,1 @@
+ALTER TABLE `recurring_expense_occurrences` ADD `entered_amount_minor` integer;

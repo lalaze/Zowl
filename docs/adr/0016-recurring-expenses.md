@@ -24,6 +24,14 @@ side, excluding payments already used. Auto-link only a single same-amount match
 merchant equals the nonempty payee. A variable amount allows payee suggestions only. Undo disables
 auto-linking for that occurrence. Posting rechecks the matches the user acknowledged.
 
+The amount the user enters can differ from the rule, or the rule can have none. Posting therefore
+also looks for payments of the entered amount in the same window, whatever the merchant. A payment
+the user has not seen stops the posting with `EXPENSE_CHANGED`. The occurrence keeps the entered
+amount, so every later read lists that payment as a match, the user can link it or record the expense
+separately, and installed apps that only reload the list after a 409 can answer too. The version does
+not change, because no reviewed fact did. Editing the rule clears the entered amount. An entered
+amount never links a payment automatically.
+
 When the occurrence comes first, Ledger records its provenance and keeps the manual transaction
 source for older clients. The posting time is local noon or the current instant if earlier that day.
 A later expense of the same amount and currency requires review if its date falls within three

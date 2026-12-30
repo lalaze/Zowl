@@ -133,6 +133,60 @@ it("requires variable amounts, records edits once and keeps provenance", () => {
   expect(list().rules[0]).toMatchObject({ amountMinor: null, categoryId: null });
 });
 
+it.each([
+  ["another amount", { ...rule, name: "Kite club" }, "Acme"],
+  ["a variable amount without a payee", { ...rule, amountMinor: null, merchantName: null }, "Paper Kite"],
+])("asks about posted payments of the entered amount for %s", (_, input, merchantName) => {
+  service.create("a", input, now, zone);
+  payment("actual", { merchantName, amountMinor: 2000, transactionTime: "2027-01-30T04:00:00.000Z" });
+  const { id } = list().pending[0];
+  expect(list().pending[0].matches).toEqual([]);
+  const entered = { ...post, amount: "20.00" };
+  expect(() => resolve(id, entered)).toThrow(expect.objectContaining({
+    status: 409, code: "EXPENSE_CHANGED",
+    occurrence: expect.objectContaining({ matches: [expect.objectContaining({ id: "actual", amountMinor: 2000 })] }),
+  }));
+  expect(database.db.select().from(transactions).all()).toHaveLength(1);
+  // Installed apps reload the list after a 409 and offer its matches.
+  expect(list().pending[0]).toMatchObject({ version: 1, matches: [{ id: "actual" }] });
+  expect(() => resolve(id, entered)).toThrow(expect.objectContaining({ status: 409 }));
+  expect(resolve(id, { ...entered, acknowledgedTransactionIds: ["actual"] }).status).toBe("posted");
+  expect(database.db.select().from(transactions).all()).toHaveLength(2);
+});
+
+it("links a payment of the entered amount and offers it again after an undo", () => {
+  service.create("a", rule, now, zone);
+  payment("actual", { amountMinor: 2000 });
+  const { id } = list().pending[0];
+  expect(() => resolve(id, { action: "link", version: 1, transactionId: "actual" })).toThrow();
+  expect(() => resolve(id, { ...post, amount: "20" })).toThrow(expect.objectContaining({ status: 409 }));
+  expect(resolve(id, { action: "link", version: 1, transactionId: "actual" })).toMatchObject({
+    status: "linked", resultTransactionId: "actual",
+  });
+  expect(database.db.select().from(transactions).all()).toHaveLength(1);
+  resolve(id, { action: "reopen", version: 2 });
+  expect(list().pending[0].matches.map((match) => match.id)).toEqual(["actual"]);
+});
+
+it("asks again for each new amount and never links an entered amount by itself", () => {
+  const { id: ruleId } = service.create("a", rule, now, zone);
+  payment("first", { amountMinor: 2000 });
+  payment("second", { amountMinor: 2100 });
+  payment("late", { amountMinor: 2000, transactionTime: "2027-02-03T16:00:00.000Z" });
+  payment("foreign", { amountMinor: 2000, userId: "b" });
+  payment("void", { amountMinor: 2000, voidedAt: stamp });
+  const { id } = list().pending[0];
+  const ids = () => list().pending[0].matches.map((match) => match.id);
+  expect(() => resolve(id, { ...post, amount: "20" })).toThrow(expect.objectContaining({ status: 409 }));
+  expect(ids()).toEqual(["first"]);
+  expect(() => resolve(id, { ...post, amount: "21", acknowledgedTransactionIds: ["first"] }))
+    .toThrow(expect.objectContaining({ status: 409 }));
+  expect(ids()).toEqual(["second"]);
+  service.update("a", ruleId, { version: 1, amountMinor: 2200 }, now, zone);
+  expect(ids()).toEqual([]);
+  expect(resolve(id, { ...post, version: 2 }).status).toBe("posted");
+});
+
 it("ignores nearby payments already linked to another rule", () => {
   service.create("a", rule, now, zone);
   payment("linked", { transactionTime: "2027-01-31T04:02:00.000Z" });

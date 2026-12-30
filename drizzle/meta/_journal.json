@@ -169,6 +169,13 @@
       "when": 1798628240903,
       "tag": "0024_drop_notification_auto_post",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "6",
+      "when": 1798655970705,
+      "tag": "0025_recurring_entered_amount",
+      "breakpoints": true
     }
   ]
 }
