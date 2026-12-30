@@ -37,7 +37,7 @@ type CheckOptions = {
   skipRecurringRule?: boolean;
   /** Earlier candidates of the same confirmation, compared under the same rule. */
   cohort?: CandidateCohort;
-  /** The user chose to post this candidate despite an earlier assessment. */
+  /** The user chose to post this candidate whatever it matches in the cohort. */
   kept?: boolean;
 };
 

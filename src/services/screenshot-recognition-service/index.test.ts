@@ -1410,6 +1410,48 @@ describe("screenshot recognition service", () => {
     expect(database.db.select().from(storedFiles).all().filter((file) => !file.deletedAt)).toHaveLength(1);
   });
 
+  it("posts one of two identical screenshots kept despite a posted transaction", async () => {
+    const existing = {
+      source: "manual" as const,
+      type: "expense" as const,
+      amountMinor: 3580,
+      currency: "CNY",
+      merchantName: "Mountain Cafe",
+      transactionTime: "2026-07-15T04:30:00.000Z",
+    };
+    database.db
+      .insert(transactions)
+      .values({
+        id: "posted-nearby",
+        userId: "user-a",
+        ...existing,
+        createdAt: existing.transactionTime,
+        updatedAt: existing.transactionTime,
+        fingerprint: createTransactionFingerprint(existing),
+        duplicateStatus: "unique",
+        needsReview: false,
+      })
+      .run();
+    const service = createScreenshotRecognitionService(
+      database.db,
+      storage,
+      new StaticReceiptProvider({ ...recognizedReceipt, platformTransactionId: null }),
+    );
+    const uploaded = await service.upload("user-a", [
+      screenshot("copy-1.png", pngVariant(61)),
+      screenshot("copy-2.png", pngVariant(62)),
+    ]);
+    for (const item of uploaded.items) {
+      expect(item.duplicateKind).toBe("possible_duplicate");
+      service.setDecision("user-a", uploaded.jobId, item.id, "import_anyway");
+    }
+
+    expect(service.confirm("user-a", uploaded.jobId)).toMatchObject({ createdCount: 1 });
+    expect(
+      service.getReview("user-a", uploaded.jobId).items.map((item) => item.resultCode),
+    ).toEqual(["IMPORTED", "SKIPPED_DUPLICATE"]);
+  });
+
   it("records every IMPORTED and SKIPPED_* result code and outcome column on confirm", async () => {
     const existing = {
       source: "screenshot" as const,

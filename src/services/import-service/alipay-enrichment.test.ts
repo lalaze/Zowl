@@ -859,6 +859,31 @@ describe("Alipay bill enrichment", () => {
       expect(database.db.select().from(transactions).all()).toHaveLength(1);
     });
 
+    it("frees the copy of a row that is moved to another payment and enriches that one", async () => {
+      const { batchId, items } = await stage([cafeRow("ALI-FIRST"), cafeRow("ALI-SECOND")]);
+      expect(items[1]).toMatchObject({ duplicateStatus: "duplicate", decision: "skip" });
+      insertCapture("capture-other", { postedAt: "2026-07-15T05:00:00.000Z" });
+
+      const edited = service.updateItem(userId, batchId, items[0]!.id, {
+        type: "expense",
+        amount: "35.80",
+        currency: "CNY",
+        merchantName: "Mountain Cafe",
+        description: "Latte coffee",
+        categoryId: null,
+        transactionTime: "2026-07-15T05:00:00.000Z",
+        paymentMethod: "Alipay balance",
+        platformTransactionId: "ALI-FIRST",
+        status: "Transaction successful",
+        decision: "import",
+      });
+      expect(edited.enrichmentData).toMatchObject({ targetId: "capture-other" });
+      expect(service.getReview(userId, batchId).items[1]).toMatchObject({
+        duplicateStatus: "unique",
+        decision: "import",
+      });
+    });
+
     it("does not look for a target for a closed statement row", async () => {
       insertCapture("capture-closed");
 

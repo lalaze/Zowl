@@ -54,14 +54,31 @@ export function duplicateWarning(warnings: ImportWarning[]) {
   return warnings.find((warning) => warning.code === "DUPLICATE_MATCH");
 }
 
-/** An exact copy of the settled row stays skipped although that row left the comparison. */
-function choiceOf(row: StoredRow, settledItemId?: string): RowChoice {
+/**
+ * A row that will not post on its own any more but still answers for its exact
+ * copies: the user skipped it, or it now completes a captured payment. In that
+ * case `data` holds what it became, because a copy of the old facts is free.
+ */
+type SettledRow = { itemId: string; data?: NormalizedImportTransaction };
+
+function isCopyOf(row: StoredRow, data: NormalizedImportTransaction) {
+  const copy = cohortCandidate(row.id, row.data);
+  const settled = cohortCandidate("", data as AssessableData);
+  return (
+    copy.fingerprint === settled.fingerprint ||
+    (copy.platformTransactionId !== null &&
+      copy.platformTransactionId === settled.platformTransactionId)
+  );
+}
+
+function choiceOf(row: StoredRow, settled?: SettledRow): RowChoice {
   if (row.decision === "import_anyway") return "kept";
   if (row.decision !== "skip") return "none";
   const match = duplicateWarning(row.warnings);
-  return match?.autoSkipped && (!settledItemId || match.matchedItemId !== settledItemId)
-    ? "none"
-    : "skip";
+  if (!match?.autoSkipped) return "skip";
+  return settled?.itemId === match.matchedItemId && (!settled?.data || isCopyOf(row, settled.data))
+    ? "skip"
+    : "none";
 }
 
 function ambiguityReason(enrichmentData: BillEnrichmentData | null) {
@@ -228,18 +245,16 @@ function affectedRows(
 /**
  * Brings the duplicate results of a batch up to date after one row changed.
  * `seeds` holds the row's data before and after the change. `reassess` names a
- * row whose own result is recomputed for a choice the user just made, and
- * `settledItemId` a row that will not post on its own any more but still stands
- * for its exact copies: the user skipped it, or it now completes a captured payment.
+ * row whose own result is recomputed for a choice the user just made.
  */
 export function refreshFileDuplicates(
   database: Database,
   userId: string,
   batchId: string,
   seeds: NormalizedImportTransaction[],
-  { reassess, settledItemId }: {
+  { reassess, settled }: {
     reassess?: { itemId: string; choice: RowChoice };
-    settledItemId?: string;
+    settled?: SettledRow;
   } = {},
 ) {
   const review = createFileDuplicateReview(database, userId);
@@ -248,7 +263,7 @@ export function refreshFileDuplicates(
     let decision = row.decision;
     const requested = reassess?.itemId === row.id;
     if (requested || review.isStale(row)) {
-      const result = review.assess(row, requested ? reassess.choice : choiceOf(row, settledItemId));
+      const result = review.assess(row, requested ? reassess.choice : choiceOf(row, settled));
       database
         .update(importItems)
         .set({ ...result, updatedAt })
