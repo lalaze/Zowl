@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { toDatetimeLocal } from "@/lib/date-time";
+import { fromDatetimeLocal, toDatetimeLocal } from "@/lib/date-time";
 import { translator, type Translate } from "@/lib/i18n/locale";
 import { decimalToMinor } from "@/lib/money";
 
@@ -188,7 +188,10 @@ export function buildTransactionRequestBody({
     merchantName: values.merchantName || null,
     description: values.description || null,
     categoryId: values.categoryId || null,
-    transactionTime: new Date(values.transactionTime).toISOString(),
+    transactionTime: fromDatetimeLocal(
+      values.transactionTime,
+      initialValue?.transactionTime,
+    ),
     paymentMethod: values.paymentMethod || null,
   };
   const duplicateOverride = assessmentDigest

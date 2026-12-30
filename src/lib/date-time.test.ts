@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { localDayOfMonth, toDatetimeLocal } from "@/lib/date-time";
+import { fromDatetimeLocal, localDayOfMonth, toDatetimeLocal } from "@/lib/date-time";
 
 describe("date-time helpers", () => {
   it("formats ISO timestamps for datetime-local inputs with minute or second precision", () => {
@@ -10,6 +10,14 @@ describe("date-time helpers", () => {
     expect(toDatetimeLocal(iso)).toBe("2026-07-15T09:05:42");
     expect(toDatetimeLocal(iso, "seconds")).toBe("2026-07-15T09:05:42");
     expect(toDatetimeLocal(iso, "minutes")).toBe("2026-07-15T09:05");
+  });
+
+  it("keeps the seconds of a saved time the input still shows", () => {
+    const saved = new Date(2026, 6, 15, 9, 5, 42, 120).toISOString();
+
+    expect(fromDatetimeLocal("2026-07-15T09:05", saved)).toBe(saved);
+    expect(fromDatetimeLocal("2026-07-15T09:06", saved)).toBe(new Date(2026, 6, 15, 9, 6).toISOString());
+    expect(fromDatetimeLocal("2026-07-15T09:05")).toBe(new Date(2026, 6, 15, 9, 5).toISOString());
   });
 
   it("returns an empty string for missing or invalid timestamps", () => {

@@ -10,7 +10,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { ApiRequestError, requestApi } from "@/lib/client-api";
-import { toDatetimeLocal } from "@/lib/date-time";
+import { fromDatetimeLocal, toDatetimeLocal } from "@/lib/date-time";
 import { localeTag } from "@/lib/i18n/locale";
 import { transactionSourceLabel } from "@/lib/transaction-display";
 import type { notificationCaptureService } from "@/services/notification-capture-service";
@@ -101,7 +101,7 @@ export function NotificationInbox({ initialPage, categories }: { initialPage: Pa
         method: "PATCH",
         json: { version: editing.confirmationVersion, amountMinor: decimalToMinor(String(form.get("amount")), editing.currency),
           merchantName: form.get("merchantName") || null, categoryId: form.get("categoryId") || null,
-          transactionTime: new Date(String(form.get("transactionTime"))).toISOString(),
+          transactionTime: fromDatetimeLocal(String(form.get("transactionTime")), editing.transactionTime),
           description: editing.description, paymentMethod: editing.paymentMethod },
         fallbackError: t("Could not update candidate", "无法更新候选"),
       });
