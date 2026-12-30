@@ -77,9 +77,9 @@ class WechatPaymentFlow(private val now: () -> Long) {
         // This read can finish after another screen has cleared the flow.
         private val earlierSign = misreadSign?.takeIf { it.first == windowId }
 
-        fun parse(text: String): PaymentOcrText.Fields = withMisreadSign(windowId, text, earlierSign,
+        fun parse(text: String): PaymentOcrText.Fields = withPayee(text, withMisreadSign(windowId, text, earlierSign,
             if (collectionReturn) PaymentOcrText.parse(text, collectionReturn = true)
-            else parsePayment(windowId, text))
+            else parsePayment(windowId, text)))
 
         /** Consume only this payment. A later one may already be in progress. */
         fun claim(): Boolean {
@@ -124,6 +124,11 @@ class WechatPaymentFlow(private val now: () -> Long) {
             misreadSign?.first == windowId -> misreadSign = null
         }
         return if (agreed) fields.copy(amount = amount, warning = null) else fields
+    }
+
+    private fun withPayee(text: String, fields: PaymentOcrText.Fields): PaymentOcrText.Fields {
+        if (fields.merchant != null || fields.warning != null || fields.amount == null) return fields
+        return fields.copy(merchant = PaymentOcrText.unlabelledPayee(text, fields.amount))
     }
 
     private companion object {

@@ -32,6 +32,26 @@ object PaymentOcrText {
     // WeChat's result page for a transfer awaiting receipt names only the payee.
     private val pendingPayee = Regex("^待\\s*(.{1,60}?)\\s*确认收款$")
 
+    private val notAPayee = Regex("金额|实付|确认收款")
+
+    /** The lines a success page shows between its heading and [amount]; null when either is missing. */
+    private fun aboveAmount(text: String, amount: String): List<String>? {
+        val lines = lines(text)
+        val heading = lines.indexOfFirst(::isSuccessLine)
+        val paid = lines.indexOfFirst { amount in it }
+        return if (heading in 0 until paid) lines.subList(heading + 1, paid) else null
+    }
+
+    /**
+     * WeChat's result page names the seller without a label, on the one line between its heading and
+     * the amount. Null when that place holds no line, several, or one that is not a name.
+     */
+    fun unlabelledPayee(text: String, amount: String): String? = aboveAmount(text, amount)?.singleOrNull()
+        ?.takeIf { it.length <= 120 && it.any(Char::isLetter) && !notAPayee.containsMatchIn(it) }
+
+    /** How many lines stand where [unlabelledPayee] expects one, for developer tracing only. */
+    fun linesAboveAmount(text: String, amount: String): Int? = aboveAmount(text, amount)?.size
+
     private fun amountValues(text: String, lines: List<String>): Set<String> =
         (money.findAll(text).map { it.groupValues[1].ifEmpty { it.groupValues[2] } } +
             labelled.findAll(text).map { it.groupValues[1] } +
