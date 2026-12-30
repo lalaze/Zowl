@@ -246,9 +246,7 @@ export function createAlipayBillEnrichmentMatcher(database: Database) {
     ) {
       return null;
     }
-    const possible = candidates(userId, data);
-    const clear = possible.filter((candidate) => !candidate.unclear);
-    const matches = clear.length ? clear : possible;
+    const matches = candidates(userId, data);
     const proposed: BillEnrichmentValues = {
       merchantName: data.merchantName,
       description: data.description,

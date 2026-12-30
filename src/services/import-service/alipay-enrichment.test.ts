@@ -394,6 +394,35 @@ describe("Alipay bill enrichment", () => {
       expect(database.db.select().from(transactions).all()).toHaveLength(2);
     });
 
+    it("asks when a late capture of the same payment is waiting too", async () => {
+      const { transactionId } = postedCaptureTransaction("enriched-early");
+      service.confirm(userId, (await stage([cafeRow("ALI-FIRST")])).batchId);
+      database.db.update(transactionSupplementalEvidence).set({ platformTransactionId: null }).run();
+      amend(transactionId, { merchantName: "My Cafe" });
+      insertCapture("captured-late", { postedAt: "2026-07-15T04:30:10.000Z" });
+
+      const { items } = await stage([cafeRow("ALI-FIRST", { time: "2026-07-15 12:30:45" })]);
+      expect(items[0]).toMatchObject({ decision: "pending", enrichmentData: { status: "ambiguous" } });
+    });
+
+    it("asks when a file with shortened IDs is imported again after a merchant was renamed", async () => {
+      const row = cafeRow("2.02607E+27");
+      service.confirm(userId, (await stage([row])).batchId);
+      const [posted] = database.db.select().from(transactions).all();
+      amend(posted!.id, { merchantName: "My Cafe" });
+
+      const { batchId, items } = await stage([row]);
+      expect(items[0]).toMatchObject({
+        decision: "pending",
+        duplicateStatus: "possible_duplicate",
+        duplicateTransactionId: posted!.id,
+      });
+      expect(confirmError(batchId)).toMatchObject({ code: "UNRESOLVED_DUPLICATES" });
+      service.setItemDecision(userId, batchId, items[0]!.id, "import_anyway");
+      service.confirm(userId, batchId);
+      expect(database.db.select().from(transactions).all()).toHaveLength(2);
+    });
+
     it("posts a payment that a later statement lists next to an enriched one", async () => {
       const { transactionId } = postedCaptureTransaction("enriched-earlier");
       service.confirm(userId, (await stage([cafeRow("ALI-FIRST")])).batchId);
