@@ -25,7 +25,6 @@ import { ApiRequestError, requestApi } from "@/lib/client-api";
 import type { Translate } from "@/lib/i18n/locale";
 import { cn } from "@/lib/utils";
 
-
 export type QuickScreenshotProviderInfo = {
   id: string;
   label: string;
