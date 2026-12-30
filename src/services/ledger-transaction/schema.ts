@@ -92,19 +92,17 @@ export const postingConfirmationCommandSchema = z.object({
     id: z.string().trim().min(1).max(160),
     version: z.number().int().positive(),
   }),
-  items: z
-    .array(
-      z.object({
-        sourceItemRef: z.string().trim().min(1).max(160),
-        decision: z.enum(["post", "skip"]),
-        candidate: z.object({
-          facts: ledgerFactsSchema,
-          provenance: sourceProvenanceSchema,
-        }),
-        duplicateOverride: possibleDuplicateOverrideSchema.optional(),
+  items: z.array(
+    z.object({
+      sourceItemRef: z.string().trim().min(1).max(160),
+      decision: z.enum(["post", "skip"]),
+      candidate: z.object({
+        facts: ledgerFactsSchema,
+        provenance: sourceProvenanceSchema,
       }),
-    )
-    .max(500),
+      duplicateOverride: possibleDuplicateOverrideSchema.optional(),
+    }),
+  ),
 });
 
 export const transactionAmendmentCommandSchema = z.object({

@@ -277,19 +277,6 @@ describe("Ledger command schemas", () => {
       candidate: { facts, provenance: { kind: "manual" } },
     };
 
-    it("accepts up to 500 candidates and rejects more", () => {
-      const command = (count: number) => ({
-        identity: { id: "confirmation", version: 1 },
-        items: Array.from({ length: count }, (_, index) => ({
-          ...item,
-          sourceItemRef: `item-${index}`,
-        })),
-      });
-
-      expect(postingConfirmationCommandSchema.safeParse(command(500)).success).toBe(true);
-      expect(postingConfirmationCommandSchema.safeParse(command(501)).success).toBe(false);
-    });
-
     it.each<[string, Record<string, unknown>]>([
       ["a blank identity", { identity: { id: " ", version: 1 } }],
       ["a version of zero", { identity: { id: "confirmation", version: 0 } }],
