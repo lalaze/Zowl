@@ -1133,6 +1133,32 @@ describe("screenshot recognition service", () => {
     ).toHaveLength(0);
   });
 
+  it.each([
+    ["a similar payment", { transactionTime: "2026-07-15T04:34:00.000Z" }],
+    ["a payment without a merchant", { transactionTime: "2026-07-15T04:32:10.000Z", merchantName: null }],
+  ])("posts two screenshots of one job when the user keeps %s", async (_, second) => {
+    const service = createScreenshotRecognitionService(
+      database.db,
+      storage,
+      new SequenceReceiptProvider([
+        recognizedReceipt,
+        { ...recognizedReceipt, platformTransactionId: "SHOT-002", ...second },
+      ]),
+    );
+    const { jobId, items } = await service.upload("user-a", [
+      screenshot("near-1.png", pngVariant(71)),
+      screenshot("near-2.png", pngVariant(72)),
+    ]);
+    expect(thrownBy(() => service.confirm("user-a", jobId))).toMatchObject({
+      code: "DUPLICATE_REVIEW_REQUIRED",
+    });
+    expect(
+      service.setDecision("user-a", jobId, items[1]!.id, "import_anyway"),
+    ).toMatchObject({ duplicateKind: "possible_duplicate", decision: "import_anyway" });
+
+    expect(service.confirm("user-a", jobId)).toMatchObject({ createdCount: 2, skippedCount: 0 });
+  });
+
   it("skips later byte-identical screenshots in the same job by default", async () => {
     const batchResult: ReceiptRecognitionResult = {
       ...recognizedReceipt,

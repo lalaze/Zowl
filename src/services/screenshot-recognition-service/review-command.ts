@@ -2,7 +2,8 @@ import { and, eq } from "drizzle-orm";
 
 import type { Database } from "@/db/client";
 import { recognitionItems, recognitionJobs } from "@/db/schema";
-import { createDeduplicationService } from "@/services/deduplication-service";
+import { cohortCandidate, createDeduplicationService } from "@/services/deduplication-service";
+import { createCandidateCohort } from "@/services/deduplication-service/cohort";
 import {
   duplicateAssessmentDigest,
   toDuplicateAssessment,
@@ -58,7 +59,21 @@ export function createScreenshotReviewCommands(
     return possibleDuplicate ? ("possible_duplicate" as const) : null;
   }
 
-  /** The ledger is checked first; only an item unique there is compared with its batch. */
+  /** The items the final review compares this one with: those posted before it. */
+  function earlierItems(tx: Database, item: RecognitionItem) {
+    const cohort = createCandidateCohort();
+    for (const other of listRecognitionItems(tx, item.userId, item.jobId)) {
+      if (other.position >= item.position || other.decision === "skip") continue;
+      const parsed = confirmableReceiptDataSchema.safeParse(other.normalizedData);
+      if (parsed.success) cohort.add(cohortCandidate(other.id, deduplicationInput(parsed.data)));
+    }
+    return cohort;
+  }
+
+  /**
+   * Assesses an item as the final review will, so that a decision to post it
+   * anyway still holds there. A unique item is also compared with later ones.
+   */
   function assessDuplicates(
     tx: Database,
     item: RecognitionItem,
@@ -67,9 +82,15 @@ export function createScreenshotReviewCommands(
     const ledgerMatch = createDeduplicationService(tx).check(
       item.userId,
       deduplicationInput(data),
+      { cohort: earlierItems(tx, item) },
     );
+    const assessment = toDuplicateAssessment(ledgerMatch);
     const batchMatch =
-      ledgerMatch.status === "unique" ? findBatchDuplicate(tx, item, data) : null;
+      ledgerMatch.status === "unique"
+        ? findBatchDuplicate(tx, item, data)
+        : assessment.matchedCandidateRef
+          ? ledgerMatch.status
+          : null;
     const message = batchMatch
       ? batchMatch === "duplicate"
         ? "Identical transaction to another screenshot in this batch"
@@ -84,7 +105,7 @@ export function createScreenshotReviewCommands(
       duplicateTransactionId: ledgerMatch.transactionId,
       duplicateAssessmentDigest:
         ledgerMatch.status === "possible_duplicate"
-          ? duplicateAssessmentDigest(toDuplicateAssessment(ledgerMatch))
+          ? duplicateAssessmentDigest(assessment)
           : null,
       warnings,
     };
