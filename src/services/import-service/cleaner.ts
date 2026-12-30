@@ -209,6 +209,11 @@ export function parseChinaTransactionTime(value: string | undefined) {
   );
 }
 
+function normalizeCurrency(value: string | undefined) {
+  const code = cleanText(value, 3)?.toUpperCase() ?? "CNY";
+  return code === "RMB" || code === "人民币" ? "CNY" : code;
+}
+
 /** A spreadsheet saves a long ID as "2.02607E+27", the same text for different payments. */
 function cleanPlatformId(value: string | undefined) {
   const id = cleanText(value, 160);
@@ -219,7 +224,7 @@ export function cleanParsedTransaction(parsed: ParsedTransaction) {
   const errors: ImportValidationError[] = [];
   const warnings: ImportWarning[] = [];
   const type = normalizeType(parsed);
-  const currency = cleanText(parsed.currency, 3)?.toUpperCase() ?? "CNY";
+  const currency = normalizeCurrency(parsed.currency);
   const currencySupported = isSupportedCurrency(currency);
   const amount = normalizeAmount(parsed.amount, currency);
   const transactionTime = parseChinaTransactionTime(parsed.transactionTime);

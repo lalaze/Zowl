@@ -198,6 +198,12 @@ describe("currency", () => {
     });
   });
 
+  it.each([["RMB"], ["rmb"], ["人民币"], ["人民币元"], ["人民币（元）"]])("reads %s as CNY", (currency) => {
+    const result = cleanParsedTransaction(parsedRow({ currency }));
+    expect(result.errors).toEqual([]);
+    expect(result.data).toMatchObject({ currency: "CNY", amountMinor: 3580 });
+  });
+
   it("rejects a zero-decimal currency without also blaming the amount", () => {
     const result = cleanParsedTransaction(
       parsedRow({ currency: "JPY", amount: "500" }),
