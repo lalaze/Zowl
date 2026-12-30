@@ -31,6 +31,7 @@ export type StagedItemAdapter<
   ServiceError: new (code: string, message: string, status: number) => Error;
   schema: ZodType<Data>;
   assertReviewing(userId: string, parentId: string): void;
+  isReviewing(userId: string, parentId: string): boolean;
   /** In display order, which decides who gets into a limited provider batch. */
   listItems(userId: string, parentId: string): Item[];
   /** Throws the service's own not-found error. */
@@ -120,7 +121,12 @@ export function createStagedItemCategorization<
       database,
       runtime,
     ).classify(userId, pending, locale);
-    if (classified.failed || !classified.enabled) {
+    // The user can confirm while the model answers; posted items stay as they are.
+    if (
+      classified.failed ||
+      !classified.enabled ||
+      !adapter.isReviewing(userId, parentId)
+    ) {
       return {
         enabled: classified.enabled,
         failed: classified.failed,

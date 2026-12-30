@@ -7,6 +7,7 @@ import { findSuggestedCategory } from "@/services/screenshot-recognition-service
 import { ScreenshotRecognitionServiceError } from "@/services/screenshot-recognition-service/error";
 import { stagedReceiptDataSchema } from "@/services/screenshot-recognition-service/schema";
 import {
+  getRecognitionJobRow,
   listRecognitionItems,
   notEditableError,
   ownedRecognitionItem,
@@ -25,6 +26,8 @@ export function createScreenshotAiCategorizationWorkflow(
       const job = requireRecognitionJob(database, userId, jobId);
       if (job.status !== "reviewing") throw notEditableError();
     },
+    isReviewing: (userId, jobId) =>
+      getRecognitionJobRow(database, userId, jobId)?.status === "reviewing",
     listItems: (userId, jobId) => listRecognitionItems(database, userId, jobId),
     requireItem: (userId, jobId, itemId) =>
       requireRecognitionItem(database, userId, jobId, itemId),

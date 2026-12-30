@@ -763,6 +763,41 @@ describe("screenshot recognition service", () => {
     expect(tenItems).toEqual({ count: oneItem.count, itemCount: 10 });
   });
 
+  it("leaves a job confirmed while the model was answering as it was posted", async () => {
+    const aiProvider = new ScreenshotAiProvider();
+    const service = createScreenshotRecognitionService(
+      database.db,
+      storage,
+      new StaticReceiptProvider({
+        ...recognizedReceipt,
+        merchantName: "Lumora Joy Shop",
+        description: "Default item",
+        suggestedCategory: null,
+        platformTransactionId: "SHOT-AI-CONFIRMED",
+      }),
+      screenshotAiRuntime(aiProvider),
+    );
+    const { jobId } = await service.upload("user-a", [screenshot()]);
+    // classifyWithAi runs up to the provider's answer before it returns its promise.
+    const classification = service.classifyWithAi("user-a", jobId);
+    expect(aiProvider.calls).toHaveLength(1);
+    service.confirm("user-a", jobId);
+
+    expect(await classification).toEqual({
+      enabled: true,
+      failed: false,
+      errorCode: null,
+      processed: 0,
+      autoApplied: 0,
+      needsReview: 0,
+      remaining: 1,
+    });
+    expect(service.getReview("user-a", jobId).items[0]).toMatchObject({
+      categoryId: "other-a",
+      categorySuggestion: undefined,
+    });
+  });
+
   it("posts Other instead of a stale auto-applied screenshot suggestion", async () => {
     const aiProvider = new ScreenshotAiProvider();
     let currentRuntime = screenshotAiRuntime(aiProvider, "1".repeat(64));

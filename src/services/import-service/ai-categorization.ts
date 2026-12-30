@@ -6,6 +6,7 @@ import { ImportServiceError } from "@/services/import-service/error";
 import { storedNormalizedSchema } from "@/services/import-service/schema";
 import {
   assertBatchReviewing,
+  getImportBatchRow,
   listImportItems,
   ownedImportItem,
   requireImportBatch,
@@ -22,6 +23,8 @@ export function createImportAiCategorizationWorkflow(
     assertReviewing: (userId, batchId) => {
       assertBatchReviewing(requireImportBatch(database, userId, batchId));
     },
+    isReviewing: (userId, batchId) =>
+      getImportBatchRow(database, userId, batchId)?.status === "reviewing",
     listItems: (userId, batchId) => listImportItems(database, userId, batchId),
     requireItem: (userId, batchId, itemId) =>
       requireImportItem(database, userId, batchId, itemId),
