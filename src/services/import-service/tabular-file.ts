@@ -100,6 +100,19 @@ function excelDateText(cell: CellObject, date1904: boolean | undefined) {
   return /[hs]/iu.test(codes) ? `${date} ${pad(H)}:${pad(M)}:${pad(S)}` : date;
 }
 
+/** The number itself when its format rounds cents away or shortens a long ID. */
+function hiddenNumberText(cell: CellObject) {
+  if (cell.t !== "n" || typeof cell.v !== "number") return undefined;
+  if (SSF.is_date(String(cell.z ?? "")) || cell.w?.includes("%")) return undefined;
+  const shown = Number(cell.w?.replace(/[^\d.]/gu, ""));
+  if (Math.abs(shown - Math.abs(cell.v)) < 0.0051) return undefined;
+  if (Number.isInteger(cell.v)) {
+    // A longer number has already lost its last digits in the file.
+    return Number.isSafeInteger(cell.v) ? String(cell.v) : undefined;
+  }
+  return String(Number(cell.v.toPrecision(15)));
+}
+
 function parseXlsxRows(bytes: Buffer) {
   const endSignature = Buffer.from([0x50, 0x4b, 0x05, 0x06]);
   const endOffset = bytes.lastIndexOf(endSignature);
@@ -178,7 +191,7 @@ function parseXlsxRows(bytes: Buffer) {
   const date1904 = workbook.Workbook?.WBProps?.date1904;
   for (const row of sheet["!data"] ?? []) {
     for (const cell of row ?? []) {
-      if (cell) cell.w = excelDateText(cell, date1904) ?? cell.w;
+      if (cell) cell.w = excelDateText(cell, date1904) ?? hiddenNumberText(cell) ?? cell.w;
     }
   }
 

@@ -1,5 +1,6 @@
 import { eq, isNotNull } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { utils, write } from "xlsx";
 
 import {
   categories,
@@ -192,6 +193,27 @@ describe("import posting confirmation", () => {
       ).toEqual([
         { type: "expense", amountMinor: 10_000 },
         { type: "refund", amountMinor: 10_000 },
+      ]);
+    });
+
+    it("posts every payment of a workbook whose IDs are numbers", async () => {
+      const sheet = utils.aoa_to_sheet([
+        ["交易时间", "收/支", "金额", "交易对方", "交易号"],
+        ["2026-07-15 12:00:00", "支出", 12.56, "Cedar Coffee", 2_026_071_500_001],
+        ["2026-07-16 12:00:00", "支出", 30, "Harbor Books", 2_026_071_500_002],
+      ]);
+      sheet.C2!.z = "0";
+      const workbook = utils.book_new();
+      utils.book_append_sheet(workbook, sheet, "Sheet1");
+      const bytes = write(workbook, { type: "buffer", bookType: "xlsx" });
+      const { batchId } = await service.upload(userId, new File([bytes], "ledger.xlsx"));
+      service.confirm(userId, batchId);
+
+      expect(
+        importedTransactions().map((row) => [row.amountMinor, row.platformTransactionId]),
+      ).toEqual([
+        [1_256, "2026071500001"],
+        [3_000, "2026071500002"],
       ]);
     });
 

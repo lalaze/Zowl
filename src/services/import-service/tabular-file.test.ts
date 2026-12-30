@@ -422,6 +422,32 @@ describe("XLSX worksheets", () => {
     ).toEqual(["12:00", "8:30:45 AM", "2026-07-15 12:30", ""]);
   });
 
+  it("reads the whole number when the format displays only part of it", () => {
+    expect(
+      dateColumn([
+        { t: "n", v: 12.56, z: "0" },
+        { t: "n", v: 12.56, z: "#,##0.0" },
+        { t: "n", v: -1_234.5, z: "#,##0" },
+        { t: "n", v: 1_500, z: '0.0,"k"' },
+        { t: "n", v: 2_026_071_500_001_234 },
+        { t: "n", v: 1_234_567_890_123 },
+      ]),
+    ).toEqual(["12.56", "12.56", "-1234.5", "1500", "2026071500001234", "1234567890123"]);
+  });
+
+  it("keeps the displayed text of a number that shows its cents", () => {
+    expect(
+      dateColumn([
+        { t: "n", v: 1_234.5, z: '"¥"#,##0.00' },
+        { t: "n", v: 30.429_999_999_999_996, z: "0.00" },
+        { t: "n", v: 30.429_999_999_999_996 },
+        { t: "n", v: 12.565, z: "0.00" },
+        { t: "n", v: 0.5, z: "0%" },
+        { t: "n", v: 35, z: "0" },
+      ]),
+    ).toEqual(["¥1,234.50", "30.43", "30.43", "12.57", "50%", "35"]);
+  });
+
   it("reads an empty first worksheet as no rows", () => {
     expect(readXlsx(workbookBytes(utils.aoa_to_sheet([]))).rows).toEqual([]);
   });
