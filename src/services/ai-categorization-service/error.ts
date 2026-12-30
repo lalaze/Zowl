@@ -1,11 +1,13 @@
-export class AiCategorizationError extends Error {
+import { ServiceError } from "@/services/error";
+
+export class AiCategorizationError extends ServiceError {
   constructor(
-    public readonly code: string,
+    code: string,
     message: string,
-    public readonly status = 502,
-    public readonly providerStatus?: number,
+    status = 502,
+    readonly providerStatus?: number,
   ) {
-    super(message);
+    super(code, message, status);
     this.name = "AiCategorizationError";
   }
 }

@@ -1,8 +1,10 @@
+import { ServiceError } from "@/services/error";
+
 const MONTH_PATTERN = /^([1-9]\d{3})-(0[1-9]|1[0-2])$/;
 
-export class StatisticsInputError extends Error {
+export class StatisticsInputError extends ServiceError {
   constructor(message: string) {
-    super(message);
+    super("INVALID_STATISTICS_QUERY", message, 400);
     this.name = "StatisticsInputError";
   }
 }

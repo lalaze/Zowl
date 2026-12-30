@@ -1,10 +1,12 @@
-export class FileStorageError extends Error {
+import { ServiceError } from "@/services/error";
+
+export class FileStorageError extends ServiceError {
   constructor(
-    public readonly code: string,
+    code: string,
     message: string,
-    public readonly status = 422,
+    status = 422,
   ) {
-    super(message);
+    super(code, message, status);
     this.name = "FileStorageError";
   }
 }
