@@ -32,7 +32,19 @@ export const stagedReceiptDataSchema = z
   })
   .strict();
 
+/** The longest texts the ledger accepts for a transaction. */
+export const receiptTextLimits = {
+  merchantName: 120,
+  description: 240,
+  paymentMethod: 80,
+  platformTransactionId: 160,
+} as const;
+
 export const confirmableReceiptDataSchema = stagedReceiptDataSchema.extend({
+  merchantName: nullableText(receiptTextLimits.merchantName),
+  description: nullableText(receiptTextLimits.description),
+  paymentMethod: nullableText(receiptTextLimits.paymentMethod),
+  platformTransactionId: nullableText(receiptTextLimits.platformTransactionId),
   type: z.enum(transactionTypes),
   amountMinor: z.number().int().positive().safe(),
   currency: z
@@ -49,7 +61,8 @@ function editableNullableText(maximumLength: number) {
       if (value === null) return null;
       const normalized = value.normalize("NFKC").trim();
       return normalized || null;
-    });
+    })
+    .pipe(nullableText(maximumLength));
 }
 
 export const receiptItemEditSchema = z
@@ -66,13 +79,13 @@ export const receiptItemEditSchema = z
           .regex(/^[A-Z]{3}$/u)
           .refine(isSupportedCurrency, "Only currencies with two decimal places are supported"),
       ),
-    merchantName: editableNullableText(240),
-    description: editableNullableText(1_000),
+    merchantName: editableNullableText(receiptTextLimits.merchantName),
+    description: editableNullableText(receiptTextLimits.description),
     transactionTime: transactionTimeSchema,
-    paymentMethod: editableNullableText(120),
-    platformTransactionId: editableNullableText(256),
+    paymentMethod: editableNullableText(receiptTextLimits.paymentMethod),
+    platformTransactionId: editableNullableText(receiptTextLimits.platformTransactionId),
     transactionStatus: editableNullableText(120),
-    categoryId: editableNullableText(160),
+    categoryId: editableNullableText(80),
   })
   .strict();
 

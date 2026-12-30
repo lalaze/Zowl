@@ -1159,6 +1159,26 @@ describe("screenshot recognition service", () => {
     expect(service.confirm("user-a", jobId)).toMatchObject({ createdCount: 2, skippedCount: 0 });
   });
 
+  it.each([
+    ["merchantName", 120],
+    ["description", 240],
+    ["paymentMethod", 80],
+    ["platformTransactionId", 160],
+  ] as const)("posts a screenshot whose recognized %s is longer than the ledger allows", async (field, limit) => {
+    const service = createScreenshotRecognitionService(
+      database.db,
+      storage,
+      new StaticReceiptProvider({ ...recognizedReceipt, [field]: "x".repeat(limit + 1) }),
+    );
+    const { jobId } = await service.upload("user-a", [screenshot("long.png")]);
+    expect(service.confirm("user-a", jobId)).toMatchObject({ createdCount: 1 });
+    expect(database.db.select().from(transactions).get()![field]).toBe("x".repeat(limit));
+
+    expect(receiptItemEditSchema.safeParse(completedEdit({ [field]: "x".repeat(limit) })).success).toBe(true);
+    expect(receiptItemEditSchema.safeParse(completedEdit({ [field]: "x".repeat(limit + 1) })).success).toBe(false);
+    expect(receiptItemEditSchema.safeParse(completedEdit({ [field]: `${"x".repeat(limit - 1)}…` })).success).toBe(false);
+  });
+
   it("skips later byte-identical screenshots in the same job by default", async () => {
     const batchResult: ReceiptRecognitionResult = {
       ...recognizedReceipt,

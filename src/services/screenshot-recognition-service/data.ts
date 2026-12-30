@@ -14,6 +14,7 @@ import { getDefaultCategory } from "@/services/categorization-service/default-ca
 import type { ReceiptRecognitionResult } from "@/services/receipt-recognition-service";
 import { ScreenshotRecognitionServiceError } from "@/services/screenshot-recognition-service/error";
 import {
+  receiptTextLimits,
   stagedReceiptDataSchema,
   type ConfirmableReceiptData,
   type StagedReceiptData,
@@ -81,16 +82,18 @@ export function fromProviderResult(
       amountMinor = null;
     }
   }
+  const cut = (field: keyof typeof receiptTextLimits) =>
+    result[field]?.slice(0, receiptTextLimits[field]).trim() ?? null;
   return stagedReceiptDataSchema.parse({
     type: result.type,
     amountMinor,
     currency: result.currency,
-    merchantName: result.merchantName,
-    description: result.description,
+    merchantName: cut("merchantName"),
+    description: cut("description"),
     transactionTime: result.transactionTime,
     source: "screenshot",
-    paymentMethod: result.paymentMethod,
-    platformTransactionId: result.platformTransactionId,
+    paymentMethod: cut("paymentMethod"),
+    platformTransactionId: cut("platformTransactionId"),
     transactionStatus: result.status,
     suggestedCategory: result.suggestedCategory,
     categoryId: null,
