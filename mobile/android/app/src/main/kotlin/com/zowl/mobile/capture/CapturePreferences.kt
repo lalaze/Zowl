@@ -60,9 +60,6 @@ class CapturePreferences(context: Context) {
     fun isSourceEnabled(platform: String): Boolean =
         preferences.getBoolean(sourceKey(platform), platform == "alipay")
 
-    fun hasSourcePreference(platform: String): Boolean =
-        preferences.contains(sourceKey(platform))
-
     fun setSourceEnabled(
         platform: String,
         enabled: Boolean,

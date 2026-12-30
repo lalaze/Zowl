@@ -226,8 +226,6 @@ class MainActivity : FlutterActivity() {
             "lastCaptureAt" to preferences.lastCaptureAt.takeIf { it > 0 },
             "authPaused" to preferences.authPaused,
             "syncError" to preferences.lastError,
-            // Kept for older Flutter clients.
-            "lastError" to preferences.lastError,
             "diagnostics" to
                 CaptureDiagnosticsStore(applicationContext)
                     .snapshot()
