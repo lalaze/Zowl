@@ -22,6 +22,7 @@ import {
 } from "@/db/schema";
 import { minorToDecimal } from "@/lib/money";
 import { publicOrderDetails } from "@/lib/order-details";
+import { localTime, shiftDay } from "@/services/recurring-expense-service/calendar";
 import type { TransactionListQuery } from "@/services/transaction-service/schema";
 
 const transactionSelection = {
@@ -60,51 +61,6 @@ function toTransactionDto<T extends { amountMinor: number; currency: string }>(
   };
 }
 
-function nextCalendarDate(date: string) {
-  const value = new Date(`${date}T00:00:00.000Z`);
-  value.setUTCDate(value.getUTCDate() + 1);
-  return value.toISOString().slice(0, 10);
-}
-
-function timezoneOffsetMilliseconds(timezone: string, instant: Date) {
-  const parts = new Intl.DateTimeFormat("en-US", {
-    timeZone: timezone,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit",
-    hourCycle: "h23",
-  }).formatToParts(instant);
-  const values = Object.fromEntries(
-    parts.map((part) => [part.type, Number(part.value)]),
-  );
-
-  return (
-    Date.UTC(
-      values.year,
-      values.month - 1,
-      values.day,
-      values.hour,
-      values.minute,
-      values.second,
-    ) - instant.getTime()
-  );
-}
-
-function localDateStartUtc(date: string, timezone: string) {
-  const [year, month, day] = date.split("-").map(Number);
-  const localAsUtc = Date.UTC(year, month - 1, day);
-  const approximateLocalMidnight = new Date(
-    localAsUtc - timezoneOffsetMilliseconds(timezone, new Date(localAsUtc)),
-  );
-
-  return new Date(
-    localAsUtc - timezoneOffsetMilliseconds(timezone, approximateLocalMidnight),
-  ).toISOString();
-}
-
 function escapeLikePattern(value: string) {
   return value.replace(/[\\%_]/g, "\\$&");
 }
@@ -123,7 +79,7 @@ function buildListConditions(
     conditions.push(
       gte(
         transactions.transactionTime,
-        localDateStartUtc(query.dateFrom, timezone),
+        localTime(query.dateFrom, timezone),
       ),
     );
   }
@@ -131,7 +87,7 @@ function buildListConditions(
     conditions.push(
       lt(
         transactions.transactionTime,
-        localDateStartUtc(nextCalendarDate(query.dateTo), timezone),
+        localTime(shiftDay(query.dateTo, 1), timezone),
       ),
     );
   }
