@@ -18,8 +18,9 @@ import type { StatisticsOverview } from "@/services/statistics-service";
 import {
   AccessibleFlowTable,
   axisStyle,
-  moneyTick,
-  tooltipMoney,
+  flowTooltipProps,
+  gridProps,
+  moneyAxisProps,
 } from "./statistics-chart-shared";
 
 export function DailyTrendChart({
@@ -46,11 +47,7 @@ export function DailyTrendChart({
             data={data}
             margin={{ top: 12, right: 8, bottom: 0, left: -16 }}
           >
-            <CartesianGrid
-              stroke="var(--chart-grid)"
-              strokeDasharray="3 4"
-              vertical={false}
-            />
+            <CartesianGrid {...gridProps} />
             <XAxis
               axisLine={{ stroke: "var(--chart-grid)" }}
               dataKey="label"
@@ -58,30 +55,13 @@ export function DailyTrendChart({
               tick={axisStyle}
               tickLine={false}
             />
-            <YAxis
-              axisLine={false}
-              tick={axisStyle}
-              tickFormatter={(value: number) => moneyTick(value, locale)}
-              tickLine={false}
-              width={58}
-            />
+            <YAxis {...moneyAxisProps(locale)} />
             <Tooltip
-              contentStyle={{
-                background: "var(--chart-tooltip)",
-                border: "1px solid var(--chart-tooltip-border)",
-                borderRadius: 14,
-                color: "var(--app-foreground)",
-                boxShadow: "0 16px 32px -20px rgba(15, 23, 42, 0.35)",
-                fontSize: 12,
-              }}
+              {...flowTooltipProps(currency, t)}
               cursor={{
                 stroke: "var(--chart-cursor)",
                 strokeDasharray: "3 3",
               }}
-              formatter={(value, name) => [
-                tooltipMoney(value, currency),
-                name === "incomeMinor" ? t("Income", "收入") : t("Net spending", "净支出"),
-              ]}
               labelFormatter={(label) => `${label}`}
             />
             <Bar

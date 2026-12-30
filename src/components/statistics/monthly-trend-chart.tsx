@@ -19,8 +19,9 @@ import { monthLabel } from "./month-label";
 import {
   AccessibleFlowTable,
   axisStyle,
-  moneyTick,
-  tooltipMoney,
+  flowTooltipProps,
+  gridProps,
+  moneyAxisProps,
 } from "./statistics-chart-shared";
 
 export function MonthlyTrendChart({
@@ -50,11 +51,7 @@ export function MonthlyTrendChart({
             data={trend}
             margin={{ top: 8, right: 4, bottom: 0, left: -18 }}
           >
-            <CartesianGrid
-              stroke="var(--chart-grid)"
-              strokeDasharray="3 4"
-              vertical={false}
-            />
+            <CartesianGrid {...gridProps} />
             <XAxis
               axisLine={false}
               dataKey="month"
@@ -62,27 +59,10 @@ export function MonthlyTrendChart({
               tickFormatter={(value: string) => value.slice(5)}
               tickLine={false}
             />
-            <YAxis
-              axisLine={false}
-              tick={axisStyle}
-              tickFormatter={(value: number) => moneyTick(value, locale)}
-              tickLine={false}
-              width={58}
-            />
+            <YAxis {...moneyAxisProps(locale)} />
             <Tooltip
-              contentStyle={{
-                background: "var(--chart-tooltip)",
-                border: "1px solid var(--chart-tooltip-border)",
-                borderRadius: 14,
-                color: "var(--app-foreground)",
-                boxShadow: "0 16px 32px -20px rgba(15, 23, 42, 0.35)",
-                fontSize: 12,
-              }}
+              {...flowTooltipProps(currency, t)}
               cursor={{ fill: "var(--chart-cursor-fill)" }}
-              formatter={(value, name) => [
-                tooltipMoney(value, currency),
-                name === "incomeMinor" ? t("Income", "收入") : t("Net spending", "净支出"),
-              ]}
               labelFormatter={(_, payload) =>
                 payload[0]?.payload.label ?? ""
               }
