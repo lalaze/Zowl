@@ -277,6 +277,32 @@ describe("CSV rows", () => {
     ]);
   });
 
+  it("splits a bill at its commas when only the IDs end with a tab", () => {
+    const lines = fixture("wechat-utf8-bom.csv").toString("utf8").split("\n");
+    const header = lines.findIndex((line) => line.startsWith("交易时间,"));
+    const { rows } = readCsv(Buffer.from(lines.slice(header).join("\n")));
+
+    expect(rows[0]).toHaveLength(11);
+    expect(rows[1]?.slice(5, 10)).toEqual([
+      "¥6.20",
+      "零钱",
+      "支付成功",
+      "WX20260715001\t",
+      "M001\t",
+    ]);
+  });
+
+  it("splits a tab-separated file at its tabs, even with commas and empty last cells", () => {
+    expect(
+      readCsv(Buffer.from("date\tshop\tnote\n2026-07-01\tCafe, East\t\n2026-07-02\tBooks\t\n")).rows,
+    ).toEqual([
+      ["date", "shop", "note"],
+      ["2026-07-01", "Cafe, East", ""],
+      ["2026-07-02", "Books", ""],
+      [""],
+    ]);
+  });
+
   it("names the file row whose quoted field never closes", () => {
     const error = failure(() =>
       readCsv(Buffer.from('time,amount\n2026-07-15,"35.80\n2026-07-16,1.00')),

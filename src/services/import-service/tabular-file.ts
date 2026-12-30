@@ -39,14 +39,21 @@ function decodeCsv(bytes: Buffer) {
   );
 }
 
-function parseCsvRows(bytes: Buffer) {
-  const result = Papa.parse<string[]>(decodeCsv(bytes));
-  const fatalErrors = result.errors.filter(
-    (error) => error.code !== "UndetectableDelimiter",
-  );
+// Bills end long IDs with a tab so that spreadsheets keep them as text. Papa
+// can take those tabs for the delimiter, so they are left out of its guess.
+function guessDelimiter(text: string) {
+  return Papa.parse(text.replace(/\t(?=[,\r\n]|$)/g, ""), { preview: 1 }).meta
+    .delimiter;
+}
 
-  if (fatalErrors.length) {
-    const firstError = fatalErrors[0]!;
+function parseCsvRows(bytes: Buffer) {
+  const text = decodeCsv(bytes);
+  const result = Papa.parse<string[]>(text, {
+    delimiter: guessDelimiter(text),
+  });
+
+  const firstError = result.errors[0];
+  if (firstError) {
     throw new TabularFileError(
       "INVALID_CSV",
       `CSV Page ${(firstError.row ?? 0) + 1} row format is invalid`,
