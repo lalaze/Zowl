@@ -359,6 +359,19 @@ describe("Alipay bill enrichment", () => {
       expect(items[1]!.enrichmentData).toBeNull();
     });
 
+    it("still recognizes a transaction whose earlier statement had a shortened ID", async () => {
+      const { transactionId } = postedCaptureTransaction("enriched-shortened");
+      service.confirm(userId, (await stage([cafeRow("ALI-FIRST")])).batchId);
+      database.db
+        .update(transactionSupplementalEvidence)
+        .set({ platformTransactionId: "2.02607E+27" })
+        .run();
+      amend(transactionId, { merchantName: "My Cafe" });
+
+      const { items } = await stage([cafeRow("ALI-FIRST")]);
+      expect(items[0]!.enrichmentData).toMatchObject({ targetId: transactionId });
+    });
+
     it("posts a payment that a later statement lists next to an enriched one", async () => {
       const { transactionId } = postedCaptureTransaction("enriched-earlier");
       service.confirm(userId, (await stage([cafeRow("ALI-FIRST")])).batchId);

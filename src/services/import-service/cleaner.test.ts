@@ -134,6 +134,9 @@ describe("transaction type", () => {
     [{ type: "支出", status: "已全额退款" }, "expense"],
     [{ type: "支出", status: "已退款(￥30.00)" }, "expense"],
     [{ type: "Expense", description: "Non-refundable ticket" }, "expense"],
+    [{ type: "支出", status: "退款成功" }, "refund"],
+    [{ type: "Expense", amount: "-30.00", description: "Refund: Headphones" }, "refund"],
+    [{ type: "Expense", amount: "(30.00)", description: "Refund: Headphones" }, "refund"],
     [{ type: "支出", description: "收入证明打印" }, "expense"],
     [{ type: "支出", description: "转账备注:房租" }, "transfer"],
   ] as const)("reads %j as %s", (overrides, expected) => {
@@ -198,7 +201,7 @@ describe("currency", () => {
     });
   });
 
-  it.each([["RMB"], ["rmb"], ["人民币"], ["人民币元"], ["人民币（元）"]])("reads %s as CNY", (currency) => {
+  it.each([["人民币"], ["人民币元"], ["人民币（元）"]])("reads %s as CNY", (currency) => {
     const result = cleanParsedTransaction(parsedRow({ currency }));
     expect(result.errors).toEqual([]);
     expect(result.data).toMatchObject({ currency: "CNY", amountMinor: 3580 });

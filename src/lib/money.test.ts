@@ -14,6 +14,8 @@ describe("money", () => {
     ["35.8", 3580],
     ["35.80", 3580],
     ["1,234.56", 123456],
+    ["1,23,456.78", 12345678],
+    ["12,34,567", 123456700],
     ["３５．８０", 3580],
   ])("converts %s to integer minor units", (input, expected) => {
     expect(decimalToMinor(input)).toBe(expected);

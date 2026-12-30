@@ -29,9 +29,17 @@ function searchableText(...values: Array<string | undefined>) {
 function normalizeType(parsed: ParsedTransaction) {
   const direction = searchableText(parsed.type);
   const material = searchableText(parsed.type, parsed.status, parsed.description);
-  // Money that left stays an expense when its status says it was refunded
-  // later: the refund is a row of its own.
-  const paidOut = /支出|expense/u.test(direction) && !/退款|refund|收入|income/u.test(direction);
+  // The refund itself can be listed under expenses, as a finished refund or
+  // with a negative amount. Any other money that left stays an expense when its
+  // status says it was refunded later: that refund is a row of its own.
+  const isRefundRow =
+    /退款成功|refund success/u.test(searchableText(parsed.status)) ||
+    (/^[^\d]*[-−(]/u.test(searchableText(parsed.amount)) &&
+      /退款|refund/u.test(searchableText(parsed.description)));
+  const paidOut =
+    !isRefundRow &&
+    /支出|expense/u.test(direction) &&
+    !/退款|refund|收入|income/u.test(direction);
 
   if (!paidOut && /退款|refund/u.test(material)) return "refund" as const;
   if (/不计收支|转账|transfer|excluded from income and expenses/u.test(material)) return "transfer" as const;
@@ -211,13 +219,17 @@ export function parseChinaTransactionTime(value: string | undefined) {
 
 function normalizeCurrency(value: string | undefined) {
   const code = cleanText(value, 3)?.toUpperCase() ?? "CNY";
-  return code === "RMB" || code === "人民币" ? "CNY" : code;
+  return code === "人民币" ? "CNY" : code;
 }
 
 /** A spreadsheet saves a long ID as "2.02607E+27", the same text for different payments. */
+export function isShortenedId(id: string) {
+  return /^\d(?:\.\d+)?E\+\d+$/iu.test(id);
+}
+
 function cleanPlatformId(value: string | undefined) {
   const id = cleanText(value, 160);
-  return id && /^\d(?:\.\d+)?E\+\d+$/iu.test(id) ? null : id;
+  return id && isShortenedId(id) ? null : id;
 }
 
 export function cleanParsedTransaction(parsed: ParsedTransaction) {

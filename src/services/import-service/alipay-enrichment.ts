@@ -7,6 +7,7 @@ import {
   transactionSupplementalEvidence,
 } from "@/db/schema";
 import { createCategorizationService } from "@/services/categorization-service";
+import { isShortenedId } from "@/services/import-service/cleaner";
 import type {
   BillEnrichmentData,
   BillEnrichmentField,
@@ -87,19 +88,18 @@ export function createAlipayBillEnrichmentMatcher(database: Database) {
 
   /** An earlier statement already said which payment this transaction is. */
   function isLinkedToAnotherPayment(transactionId: string, platformTransactionId: string) {
-    return Boolean(
-      database
-        .select({ id: transactionSupplementalEvidence.id })
-        .from(transactionSupplementalEvidence)
-        .where(
-          and(
-            eq(transactionSupplementalEvidence.transactionId, transactionId),
-            eq(transactionSupplementalEvidence.source, "alipay"),
-            ne(transactionSupplementalEvidence.platformTransactionId, platformTransactionId),
-          ),
-        )
-        .get(),
-    );
+    return database
+      .select({ id: transactionSupplementalEvidence.platformTransactionId })
+      .from(transactionSupplementalEvidence)
+      .where(
+        and(
+          eq(transactionSupplementalEvidence.transactionId, transactionId),
+          eq(transactionSupplementalEvidence.source, "alipay"),
+          ne(transactionSupplementalEvidence.platformTransactionId, platformTransactionId),
+        ),
+      )
+      .all()
+      .some(({ id }) => id !== null && !isShortenedId(id));
   }
 
   function candidates(
