@@ -48,89 +48,45 @@ object CaptureNotificationPublisher {
         ownerUserId: String,
         version: Int = 1,
     ) {
-        if (!canNotify(context)) return
-        val strings = NativeLanguage.localized(context)
-        ensureChannel(context, strings)
-        val manager = context.getSystemService(NotificationManager::class.java)
-        val actionIntent = quickConfirmIntent(context, captureId, ownerUserId, version)
-        val sourceLabel = sourceLabel(strings, platform)
-        val addMerchant = strings.getString(R.string.capture_add_merchant_and_post)
-        val builder =
-            NotificationCompat
-                .Builder(context, CHANNEL_ID)
-                .setSmallIcon(R.mipmap.ic_launcher)
-                .setContentTitle(
-                    strings.getString(R.string.capture_review_title, sourceLabel, formatAmount(amountMinor)),
-                ).setContentText(merchantName ?: addMerchant)
-                .setGroup(CAPTURE_GROUP)
-                .setAutoCancel(true)
-                .setOnlyAlertOnce(true)
-                .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
-                .setPublicVersion(publicCaptureNotification(context, strings))
-                .setContentIntent(routeIntent(context, "/imports/notifications"))
-
-        if (merchantName == null) {
-            val remoteInput =
-                RemoteInput
-                    .Builder(REMOTE_INPUT_MERCHANT)
-                    .setLabel(addMerchant)
-                    .build()
-            builder.addAction(
-                NotificationCompat.Action
-                    .Builder(
-                        0,
-                        addMerchant,
-                        actionIntent,
-                    ).addRemoteInput(remoteInput)
-                    .setAllowGeneratedReplies(false)
-                    .build(),
+        postForCapture(context, captureId) { strings ->
+            val addMerchant = strings.getString(R.string.capture_add_merchant_and_post)
+            val actionIntent = quickConfirmIntent(context, captureId, ownerUserId, version)
+            setContentTitle(
+                strings.getString(R.string.capture_review_title, sourceLabel(strings, platform), formatAmount(amountMinor)),
             )
-        } else {
-            builder.addAction(0, strings.getString(R.string.capture_confirm_and_post), actionIntent)
+            setContentText(merchantName ?: addMerchant)
+            setGroup(CAPTURE_GROUP)
+            setAutoCancel(true)
+            setContentIntent(routeIntent(context, "/imports/notifications"))
+            if (merchantName == null) {
+                addAction(
+                    NotificationCompat.Action
+                        .Builder(0, addMerchant, actionIntent)
+                        .addRemoteInput(RemoteInput.Builder(REMOTE_INPUT_MERCHANT).setLabel(addMerchant).build())
+                        .setAllowGeneratedReplies(false)
+                        .build(),
+                )
+            } else {
+                addAction(0, strings.getString(R.string.capture_confirm_and_post), actionIntent)
+            }
         }
-        val notificationId = captureNotificationId(captureId)
-        rememberCaptureNotificationId(context, notificationId)
-        manager.notify(notificationId, builder.build())
-        manager.notify(
-            GROUP_NOTIFICATION_ID,
-            NotificationCompat
-                .Builder(context, CHANNEL_ID)
-                .setSmallIcon(R.mipmap.ic_launcher)
-                .setContentTitle(strings.getString(R.string.capture_group_title))
-                .setContentText(strings.getString(R.string.capture_group_text))
-                .setGroup(CAPTURE_GROUP)
-                .setGroupSummary(true)
-                .setOnlyAlertOnce(true)
-                .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
-                .setPublicVersion(publicCaptureNotification(context, strings))
-                .setContentIntent(routeIntent(context, "/imports/notifications"))
-                .build(),
-        )
+        post(context, GROUP_NOTIFICATION_ID) { strings ->
+            setContentTitle(strings.getString(R.string.capture_group_title))
+            setContentText(strings.getString(R.string.capture_group_text))
+            setGroup(CAPTURE_GROUP)
+            setGroupSummary(true)
+            setContentIntent(routeIntent(context, "/imports/notifications"))
+        }
     }
 
     fun showCompleted(
         context: Context,
         captureId: String,
-    ) {
-        if (!canNotify(context)) return
-        val strings = NativeLanguage.localized(context)
-        ensureChannel(context, strings)
-        val notificationId = captureNotificationId(captureId)
-        rememberCaptureNotificationId(context, notificationId)
-        context.getSystemService(NotificationManager::class.java).notify(
-            notificationId,
-            NotificationCompat
-                .Builder(context, CHANNEL_ID)
-                .setSmallIcon(R.mipmap.ic_launcher)
-                .setContentTitle(strings.getString(R.string.capture_completed_title))
-                .setContentText(strings.getString(R.string.capture_completed_text))
-                .setGroup(CAPTURE_GROUP)
-                .setOnlyAlertOnce(true)
-                .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
-                .setPublicVersion(publicCaptureNotification(context, strings))
-                .setTimeoutAfter(2_500)
-                .build(),
-        )
+    ) = postForCapture(context, captureId) { strings ->
+        setContentTitle(strings.getString(R.string.capture_completed_title))
+        setContentText(strings.getString(R.string.capture_completed_text))
+        setGroup(CAPTURE_GROUP)
+        setTimeoutAfter(2_500)
     }
 
     /**
@@ -145,79 +101,39 @@ object CaptureNotificationPublisher {
         amountMinor: Long,
         merchantName: String?,
         resultCode: String? = null,
-    ) {
-        if (!canNotify(context)) return
-        val strings = NativeLanguage.localized(context)
-        ensureChannel(context, strings)
-        val notificationId = captureNotificationId(captureId)
-        rememberCaptureNotificationId(context, notificationId)
-        context.getSystemService(NotificationManager::class.java).notify(
-            notificationId,
-            NotificationCompat
-                .Builder(context, CHANNEL_ID)
-                .setSmallIcon(R.mipmap.ic_launcher)
-                .setContentTitle(autoHandledTitle(strings, resultCode, formatAmount(amountMinor)))
-                .setContentText(
-                    "${merchantName ?: sourceLabel(strings, platform).trim()} · ${autoHandledDetail(strings, resultCode)}",
-                )
-                .setAutoCancel(true)
-                .setOnlyAlertOnce(true)
-                .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
-                .setPublicVersion(publicCaptureNotification(context, strings))
-                .setContentIntent(routeIntent(context, "/transactions"))
-                .setTimeoutAfter(30 * 60_000L)
-                .build(),
+    ) = postForCapture(context, captureId) { strings ->
+        setContentTitle(autoHandledTitle(strings, resultCode, formatAmount(amountMinor)))
+        setContentText(
+            "${merchantName ?: sourceLabel(strings, platform).trim()} · ${autoHandledDetail(strings, resultCode)}",
         )
+        setAutoCancel(true)
+        setContentIntent(routeIntent(context, "/transactions"))
+        setTimeoutAfter(30 * 60_000L)
     }
 
     fun showNeedsReview(
         context: Context,
         captureId: String,
         @StringRes message: Int = R.string.capture_needs_review_text,
-    ) {
-        if (!canNotify(context)) return
-        val strings = NativeLanguage.localized(context)
-        ensureChannel(context, strings)
-        val notificationId = captureNotificationId(captureId)
-        rememberCaptureNotificationId(context, notificationId)
-        context.getSystemService(NotificationManager::class.java).notify(
-            notificationId,
-            NotificationCompat
-                .Builder(context, CHANNEL_ID)
-                .setSmallIcon(R.mipmap.ic_launcher)
-                .setContentTitle(strings.getString(R.string.capture_needs_review_title))
-                .setContentText(strings.getString(message))
-                .setGroup(CAPTURE_GROUP)
-                .setAutoCancel(true)
-                .setOnlyAlertOnce(true)
-                .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
-                .setPublicVersion(publicCaptureNotification(context, strings))
-                .setContentIntent(routeIntent(context, "/imports/notifications"))
-                .build(),
-        )
+    ) = postForCapture(context, captureId) { strings ->
+        setContentTitle(strings.getString(R.string.capture_needs_review_title))
+        setContentText(strings.getString(message))
+        setGroup(CAPTURE_GROUP)
+        setAutoCancel(true)
+        setContentIntent(routeIntent(context, "/imports/notifications"))
     }
 
     fun showAuthenticationRequired(
         context: Context,
         queuedCount: Int,
     ) {
-        if (queuedCount <= 0 || !canNotify(context)) return
-        val strings = NativeLanguage.localized(context)
-        ensureChannel(context, strings)
-        context.getSystemService(NotificationManager::class.java).notify(
-            AUTH_NOTIFICATION_ID,
-            NotificationCompat
-                .Builder(context, CHANNEL_ID)
-                .setSmallIcon(R.mipmap.ic_launcher)
-                .setContentTitle(strings.getString(R.string.capture_auth_title))
-                .setContentText(strings.resources.getQuantityString(R.plurals.capture_auth_text, queuedCount, queuedCount))
-                .setAutoCancel(true)
-                .setOnlyAlertOnce(true)
-                .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
-                .setPublicVersion(publicCaptureNotification(context, strings))
-                .setContentIntent(routeIntent(context, "/settings"))
-                .build(),
-        )
+        if (queuedCount <= 0) return
+        post(context, AUTH_NOTIFICATION_ID) { strings ->
+            setContentTitle(strings.getString(R.string.capture_auth_title))
+            setContentText(strings.resources.getQuantityString(R.plurals.capture_auth_text, queuedCount, queuedCount))
+            setAutoCancel(true)
+            setContentIntent(routeIntent(context, "/settings"))
+        }
     }
 
     fun showPaymentCodeReminder(context: Context) =
@@ -230,25 +146,46 @@ object CaptureNotificationPublisher {
         context.getSystemService(NotificationManager::class.java).cancel(MISSING_PAYMENT_ID)
     }
 
-    private fun showReminder(context: Context, id: Int, @StringRes title: Int, @StringRes text: Int) {
+    private fun showReminder(context: Context, id: Int, @StringRes title: Int, @StringRes text: Int) =
+        post(context, id) { strings ->
+            setContentTitle(strings.getString(title))
+            setContentText(strings.getString(text))
+            setAutoCancel(true)
+            setTimeoutAfter(PAYMENT_CODE_REMINDER_TIMEOUT)
+            setContentIntent(routeIntent(context, "/transactions/new"))
+        }
+
+    /** A notification about one capture; its ID is remembered so [clearCaptureNotifications] finds it. */
+    private fun postForCapture(
+        context: Context,
+        captureId: String,
+        content: NotificationCompat.Builder.(strings: Context) -> Unit,
+    ) {
+        if (!canNotify(context)) return
+        val notificationId = captureNotificationId(captureId)
+        rememberCaptureNotificationId(context, notificationId)
+        post(context, notificationId, content)
+    }
+
+    /** What every notification here shares: amounts and merchants stay off a locked screen. */
+    private fun post(
+        context: Context,
+        id: Int,
+        content: NotificationCompat.Builder.(strings: Context) -> Unit,
+    ) {
         if (!canNotify(context)) return
         val strings = NativeLanguage.localized(context)
         ensureChannel(context, strings)
-        context.getSystemService(NotificationManager::class.java).notify(
-            id,
+        val notification =
             NotificationCompat
                 .Builder(context, CHANNEL_ID)
                 .setSmallIcon(R.mipmap.ic_launcher)
-                .setContentTitle(strings.getString(title))
-                .setContentText(strings.getString(text))
-                .setAutoCancel(true)
                 .setOnlyAlertOnce(true)
                 .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
                 .setPublicVersion(publicCaptureNotification(context, strings))
-                .setTimeoutAfter(PAYMENT_CODE_REMINDER_TIMEOUT)
-                .setContentIntent(routeIntent(context, "/transactions/new"))
-                .build(),
-        )
+                .apply { content(strings) }
+                .build()
+        context.getSystemService(NotificationManager::class.java).notify(id, notification)
     }
 
     fun clearCaptureNotifications(context: Context) {

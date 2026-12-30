@@ -1,15 +1,11 @@
 package com.zowl.mobile.capture
 
 import android.content.Context
-import android.util.AtomicFile
 import org.json.JSONArray
 import org.json.JSONObject
-import java.io.File
 
 class EncryptedQuickConfirmQueue(context: Context) {
-    private val file =
-        File(context.applicationContext.noBackupFilesDir, "payment-quick-confirm-queue.enc")
-    private val atomicFile = AtomicFile(file)
+    private val file = EncryptedEnvelopeFile(context, "payment-quick-confirm-queue.enc", QUEUE_VERSION)
 
     fun enqueue(action: QuickConfirmAction) =
         synchronized(lock) {
@@ -57,19 +53,11 @@ class EncryptedQuickConfirmQueue(context: Context) {
 
     fun clear() =
         synchronized(lock) {
-            atomicFile.delete()
+            file.delete()
         }
 
-    private fun read(): List<QuickConfirmAction> {
-        if (!file.exists()) return emptyList()
-        return runCatching {
-            val decrypted =
-                AndroidKeystoreCipher
-                    .decrypt(
-                        atomicFile.openRead().bufferedReader(Charsets.UTF_8).use { it.readText() },
-                    ).toString(Charsets.UTF_8)
-            val envelope = JSONObject(decrypted)
-            if (envelope.getInt("version") != QUEUE_VERSION) error("Unsupported queue version")
+    private fun read(): List<QuickConfirmAction> =
+        file.read { envelope ->
             val actions = envelope.getJSONArray("actions")
             List(actions.length()) { index ->
                 val action = actions.getJSONObject(index)
@@ -84,17 +72,10 @@ class EncryptedQuickConfirmQueue(context: Context) {
                     createdAtEpochMillis = action.getLong("createdAtEpochMillis"),
                 )
             }
-        }.getOrElse {
-            atomicFile.delete()
-            emptyList()
-        }
-    }
+        }.orEmpty()
 
     private fun write(actions: List<QuickConfirmAction>) {
-        if (actions.isEmpty()) {
-            atomicFile.delete()
-            return
-        }
+        if (actions.isEmpty()) return file.delete()
         val values = JSONArray()
         actions.forEach { action ->
             values.put(
@@ -106,17 +87,7 @@ class EncryptedQuickConfirmQueue(context: Context) {
                     .put("createdAtEpochMillis", action.createdAtEpochMillis),
             )
         }
-        val envelope = JSONObject().put("version", QUEUE_VERSION).put("actions", values)
-        val encrypted =
-            AndroidKeystoreCipher.encrypt(envelope.toString().toByteArray(Charsets.UTF_8))
-        val output = atomicFile.startWrite()
-        try {
-            output.write(encrypted.toByteArray(Charsets.UTF_8))
-            atomicFile.finishWrite(output)
-        } catch (error: Exception) {
-            atomicFile.failWrite(output)
-            throw error
-        }
+        file.write { put("actions", values) }
     }
 
     private fun isExpired(action: QuickConfirmAction): Boolean =

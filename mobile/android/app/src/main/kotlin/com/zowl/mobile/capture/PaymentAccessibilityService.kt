@@ -573,7 +573,6 @@ class PaymentAccessibilityService : AccessibilityService() {
         }
     }
 
-    /** While a payment code is being watched: is WeChat still in front, and is it time to ask? */
     private fun syncOrderContext(preferences: CapturePreferences): Long {
         val epoch = preferences.orderDetailsEpoch
         if (orderEpoch != epoch) {
@@ -596,6 +595,7 @@ class PaymentAccessibilityService : AccessibilityService() {
         }, MissingPaymentWatch.GRACE)
     }
 
+    /** While a payment code is being watched: is WeChat still in front, and is it time to ask? */
     private fun checkPaymentCode() {
         if (!paymentCode.pending()) return
         val front = try {
@@ -786,6 +786,17 @@ class PaymentAccessibilityService : AccessibilityService() {
     override fun onInterrupt() = Unit
     override fun onUnbind(intent: Intent?): Boolean {
         CaptureTrace.d { "service unbound" }
+        release()
+        return super.onUnbind(intent)
+    }
+    override fun onDestroy() {
+        CaptureTrace.d { "service destroyed" }
+        release()
+        handler.removeCallbacksAndMessages(null)
+        super.onDestroy()
+    }
+
+    private fun release() {
         connected = false
         PaymentPageOcr.cancel()
         orderContext.clear()
@@ -796,20 +807,6 @@ class PaymentAccessibilityService : AccessibilityService() {
         cmb.clear()
         pending?.let(handler::removeCallbacks)
         handler.removeCallbacks(paymentCodeCheck)
-        return super.onUnbind(intent)
-    }
-    override fun onDestroy() {
-        CaptureTrace.d { "service destroyed" }
-        connected = false
-        PaymentPageOcr.cancel()
-        orderContext.clear()
-        cashierCaller.clear()
-        wechatPayment.clear()
-        stopTransferObserver?.invoke()
-        stopTransferObserver = null
-        cmb.clear()
-        handler.removeCallbacksAndMessages(null)
-        super.onDestroy()
     }
 
     companion object {

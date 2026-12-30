@@ -1,10 +1,8 @@
 package com.zowl.mobile.capture
 
 import android.content.Context
-import android.util.AtomicFile
 import org.json.JSONArray
 import org.json.JSONObject
-import java.io.File
 import java.time.Instant
 
 data class CaptureQueueSnapshot(
@@ -21,8 +19,7 @@ data class CaptureQueueSnapshot(
 }
 
 class EncryptedCaptureQueue(context: Context) {
-    private val file = File(context.applicationContext.noBackupFilesDir, "payment-capture-queue.enc")
-    private val atomicFile = AtomicFile(file)
+    private val file = EncryptedEnvelopeFile(context, "payment-capture-queue.enc", QUEUE_VERSION)
 
     fun enqueue(
         event: CapturedPayment,
@@ -81,7 +78,7 @@ class EncryptedCaptureQueue(context: Context) {
 
     fun clearIfOwnedBy(ownerUserId: String) =
         synchronized(lock) {
-            if (readEnvelope()?.ownerUserId == ownerUserId) atomicFile.delete()
+            if (readEnvelope()?.ownerUserId == ownerUserId) file.delete()
         }
 
     fun count(): Int =
@@ -96,23 +93,12 @@ class EncryptedCaptureQueue(context: Context) {
 
     fun clear() =
         synchronized(lock) {
-            atomicFile.delete()
+            file.delete()
         }
 
-    private fun readEnvelope(): CaptureQueueSnapshot? {
-        if (!file.exists()) return null
-        return runCatching {
-            val decrypted =
-                AndroidKeystoreCipher
-                    .decrypt(
-                        atomicFile
-                            .openRead()
-                            .bufferedReader(Charsets.UTF_8)
-                            .use { it.readText() },
-                    )
-                    .toString(Charsets.UTF_8)
-            val json = JSONObject(decrypted)
-            if (json.getInt("version") != QUEUE_VERSION) error("Unsupported queue version")
+    // Legacy ownerless arrays and malformed payloads are untrusted, so the file is dropped.
+    private fun readEnvelope(): CaptureQueueSnapshot? =
+        file.read { json ->
             val ownerUserId = json.getString("ownerUserId")
             if (ownerUserId.isBlank()) error("Missing queue owner")
             val events = json.getJSONArray("events")
@@ -120,34 +106,13 @@ class EncryptedCaptureQueue(context: Context) {
                 ownerUserId,
                 List(events.length()) { index -> fromJson(events.getJSONObject(index)) },
             )
-        }.getOrElse {
-            // Legacy ownerless arrays and malformed payloads are untrusted.
-            atomicFile.delete()
-            null
         }
-    }
 
     private fun write(snapshot: CaptureQueueSnapshot) {
-        if (snapshot.events.isEmpty()) {
-            atomicFile.delete()
-            return
-        }
-        val events = JSONArray()
-        snapshot.events.forEach { events.put(toJson(it)) }
-        val envelope =
-            JSONObject()
-                .put("version", QUEUE_VERSION)
-                .put("ownerUserId", snapshot.ownerUserId)
-                .put("events", events)
-        val encrypted =
-            AndroidKeystoreCipher.encrypt(envelope.toString().toByteArray(Charsets.UTF_8))
-        val output = atomicFile.startWrite()
-        try {
-            output.write(encrypted.toByteArray(Charsets.UTF_8))
-            atomicFile.finishWrite(output)
-        } catch (error: Exception) {
-            atomicFile.failWrite(output)
-            throw error
+        if (snapshot.events.isEmpty()) return file.delete()
+        file.write {
+            put("ownerUserId", snapshot.ownerUserId)
+            put("events", JSONArray(snapshot.events.map(::toApiJson)))
         }
     }
 
@@ -196,8 +161,6 @@ class EncryptedCaptureQueue(context: Context) {
                         .put("amountMinor", event.amountMinor)
                         .put("merchantName", event.merchantName ?: JSONObject.NULL),
                 )
-
-        private fun toJson(event: CapturedPayment): JSONObject = toApiJson(event)
 
         private fun fromJson(json: JSONObject): CapturedPayment =
             CapturedPayment(

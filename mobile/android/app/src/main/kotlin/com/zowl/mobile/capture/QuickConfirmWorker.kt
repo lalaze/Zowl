@@ -1,22 +1,16 @@
 package com.zowl.mobile.capture
 
 import android.content.Context
-import androidx.work.BackoffPolicy
-import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingWorkPolicy
-import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
-import androidx.work.WorkManager
 import androidx.work.WorkerParameters
-import com.zowl.mobile.NativeLanguage
 import com.zowl.mobile.R
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
-import java.util.concurrent.TimeUnit
 
 class QuickConfirmWorker(
     appContext: Context,
@@ -112,15 +106,7 @@ class QuickConfirmWorker(
                 ).openConnection() as HttpURLConnection
             }.getOrElse { return QuickConfirmDisposition.RETRY }
         return try {
-            connection.requestMethod = "POST"
-            connection.connectTimeout = 15_000
-            connection.readTimeout = 45_000
-            connection.doOutput = true
-            connection.setRequestProperty("Accept", "application/json")
-            connection.setRequestProperty("Content-Type", "application/json; charset=utf-8")
-            connection.setRequestProperty("Authorization", "Bearer ${session.token}")
-            // The server writes the posted transaction's text and its errors in this language.
-            connection.setRequestProperty("Accept-Language", NativeLanguage.acceptLanguage(applicationContext))
+            CaptureWork.prepareJsonPost(connection, applicationContext, session, readTimeoutMillis = 45_000)
             val payload =
                 JSONObject()
                     .put("version", action.version)
@@ -144,26 +130,14 @@ class QuickConfirmWorker(
         // Kept from the zeMoney name so pending WorkManager quick-confirm jobs are not duplicated across upgrades.
         private const val UNIQUE_WORK = "zemoney-payment-quick-confirm"
 
-        fun enqueue(context: Context) {
-            val constraints =
-                Constraints
-                    .Builder()
-                    .setRequiredNetworkType(NetworkType.CONNECTED)
-                    .build()
-            val request =
-                OneTimeWorkRequestBuilder<QuickConfirmWorker>()
-                    .setConstraints(constraints)
-                    .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
-                    .build()
-            WorkManager
-                .getInstance(context.applicationContext)
-                .enqueueUniqueWork(UNIQUE_WORK, ExistingWorkPolicy.KEEP, request)
-        }
+        fun enqueue(context: Context) =
+            CaptureWork.enqueue(
+                context,
+                UNIQUE_WORK,
+                ExistingWorkPolicy.KEEP,
+                OneTimeWorkRequestBuilder<QuickConfirmWorker>(),
+            )
 
-        fun cancel(context: Context) {
-            WorkManager
-                .getInstance(context.applicationContext)
-                .cancelUniqueWork(UNIQUE_WORK)
-        }
+        fun cancel(context: Context) = CaptureWork.cancel(context, UNIQUE_WORK)
     }
 }
