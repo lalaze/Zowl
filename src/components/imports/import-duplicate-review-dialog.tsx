@@ -6,12 +6,9 @@ import {
   ExternalLink,
   LoaderCircle,
   Pencil,
-  SkipForward,
 } from "lucide-react";
 import Link from "next/link";
-import { useState } from "react";
 
-import { Owl } from "@/components/brand/owl";
 import { useLocale, useT } from "@/components/i18n/i18n-provider";
 import { Button } from "@/components/ui/button";
 import { formatMoney } from "@/lib/money";
@@ -24,13 +21,10 @@ import { cn } from "@/lib/utils";
 import type { NormalizedImportTransaction } from "@/services/import-service/types";
 import type { TransactionView } from "@/types/transaction";
 
+import type { CategoryOption, ReviewItem } from "./import-item-editor";
 import {
-  ImportItemEditor,
-  type CategoryOption,
-  type ReviewItem,
-} from "./import-item-editor";
-import { patchImportItem } from "./import-review-api";
-import {
+  ImportReviewActions,
+  ImportReviewComplete,
   ImportReviewDialogShell,
   useImportReviewDialog,
 } from "./import-review-dialog-shell";
@@ -169,46 +163,14 @@ export function ImportDuplicateReviewDialog({
   categories: CategoryOption[];
   remainingCount: number;
 }) {
-  const { close, router } = useImportReviewDialog(batchId, "reviewDuplicates");
   const t = useT();
-  const [editing, setEditing] = useState(false);
-  const [editorSession, setEditorSession] = useState(0);
-  const [pendingDecision, setPendingDecision] = useState<
-    "skip" | "import_anyway" | null
-  >(null);
-  const [error, setError] = useState<string | null>(null);
-
-  async function decide(decision: "skip" | "import_anyway") {
-    if (!item) return;
-    setPendingDecision(decision);
-    setError(null);
-    try {
-      const result = await patchImportItem(
-        batchId,
-        item.id,
-        { action: "decision", decision },
-        {
-          fallback: t("Processing failed. Try again later", "处理失败，请稍后重试"),
-          network: t(
-            "Network connection failed. Try again later",
-            "网络连接失败，请稍后重试",
-          ),
-        },
-      );
-      if (!result.ok) {
-        setError(result.error);
-        return;
-      }
-      router.refresh();
-    } finally {
-      setPendingDecision(null);
-    }
-  }
-
-  function startEditing() {
-    setEditorSession((session) => session + 1);
-    setEditing(true);
-  }
+  const review = useImportReviewDialog(
+    batchId,
+    "reviewDuplicates",
+    item,
+    t("Processing failed. Try again later", "处理失败，请稍后重试"),
+  );
+  const { close, decide, pendingDecision, startEditing } = review;
 
   const currentData = item?.normalizedData ?? null;
   const matchedData =
@@ -262,22 +224,11 @@ export function ImportDuplicateReviewDialog({
       onClose={close}
     >
       {!item ? (
-        <div className="grid min-h-72 place-items-center px-6 py-12 text-center">
-          <div>
-            <Owl className="mx-auto w-20" />
-            <p className="mt-4 font-black text-foreground">
-              {t("All possible duplicates reviewed", "疑似重复已逐笔核对完毕")}
-            </p>
-            <Button
-              type="button"
-              variant="default"
-              className="mt-5"
-              onClick={close}
-            >
-              {t("Back to transaction review", "返回交易核对")}
-            </Button>
-          </div>
-        </div>
+        <ImportReviewComplete
+          className="min-h-72"
+          message={t("All possible duplicates reviewed", "疑似重复已逐笔核对完毕")}
+          onClose={close}
+        />
       ) : (
         <div className="p-5 sm:p-6">
           <div className="rounded-2xl border-2 border-divider bg-tint-amber p-4">
@@ -317,91 +268,38 @@ export function ImportDuplicateReviewDialog({
             />
           </div>
 
-          <div
-            aria-hidden={!editing}
-            inert={!editing}
-            className={cn(
-              "grid transition-[grid-template-rows,opacity] duration-[360ms] ease-in-out motion-reduce:transition-none",
-              editing
-                ? "grid-rows-[1fr] opacity-100"
-                : "pointer-events-none grid-rows-[0fr] opacity-0",
-            )}
+          <ImportReviewActions
+            review={review}
+            item={item}
+            categories={categories}
+            errorClassName="text-rose-600"
           >
-            <div
-              className={cn(
-                "min-h-0 overflow-hidden transition-transform duration-[360ms] ease-in-out motion-reduce:transition-none",
-                editing ? "translate-y-0" : "translate-y-3",
-              )}
+            <Button
+              type="button"
+              variant="outline"
+              disabled={pendingDecision !== null}
+              onClick={startEditing}
             >
-              <ImportItemEditor
-                key={`${item.id}-${editorSession}`}
-                batchId={batchId}
-                item={item}
-                categories={categories}
-                onClose={() => setEditing(false)}
-              />
-            </div>
-          </div>
-
-          {error ? (
-            <p className="mt-4 text-sm text-rose-600">{error}</p>
-          ) : null}
-
-          <div
-            aria-hidden={editing}
-            inert={editing}
-            className={cn(
-              "grid transition-[grid-template-rows,opacity] duration-[240ms] ease-in-out motion-reduce:transition-none",
-              editing
-                ? "pointer-events-none grid-rows-[0fr] opacity-0"
-                : "grid-rows-[1fr] opacity-100",
-            )}
-          >
-            <div className="min-h-0 overflow-hidden">
-              <div className="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-                <Button
-                  type="button"
-                  variant="secondary"
-                  disabled={pendingDecision !== null}
-                  onClick={() => decide("skip")}
-                >
-                  {pendingDecision === "skip" ? (
-                    <LoaderCircle className="size-4 animate-spin" />
-                  ) : (
-                    <SkipForward className="size-4" />
-                  )}
-                  {pendingDecision === "skip"
-                    ? t("Skipping…", "正在跳过…")
-                    : t("Skip this item", "跳过此笔")}
-                </Button>
-                <Button
-                  type="button"
-                  variant="outline"
-                  disabled={pendingDecision !== null}
-                  onClick={startEditing}
-                >
-                  <Pencil className="size-4" />
-                  {t("Edit manually", "手动修改")}
-                </Button>
-                <Button
-                  type="button"
-                  variant="primary"
-                  className="bg-amber-500 hover:bg-amber-600 active:bg-amber-700"
-                  disabled={pendingDecision !== null}
-                  onClick={() => decide("import_anyway")}
-                >
-                  {pendingDecision === "import_anyway" ? (
-                    <LoaderCircle className="size-4 animate-spin" />
-                  ) : (
-                    <CircleHelp className="size-4" />
-                  )}
-                  {pendingDecision === "import_anyway"
-                    ? t("Confirming…", "正在确认…")
-                    : t("Import anyway", "仍然导入")}
-                </Button>
-              </div>
-            </div>
-          </div>
+              <Pencil className="size-4" />
+              {t("Edit manually", "手动修改")}
+            </Button>
+            <Button
+              type="button"
+              variant="primary"
+              className="bg-amber-500 hover:bg-amber-600 active:bg-amber-700"
+              disabled={pendingDecision !== null}
+              onClick={() => decide("import_anyway")}
+            >
+              {pendingDecision === "import_anyway" ? (
+                <LoaderCircle className="size-4 animate-spin" />
+              ) : (
+                <CircleHelp className="size-4" />
+              )}
+              {pendingDecision === "import_anyway"
+                ? t("Confirming…", "正在确认…")
+                : t("Import anyway", "仍然导入")}
+            </Button>
+          </ImportReviewActions>
         </div>
       )}
     </ImportReviewDialogShell>

@@ -20,10 +20,15 @@ import { ApiRequestError, requestApi } from "@/lib/client-api";
 import type { Translate } from "@/lib/i18n/locale";
 import { cn } from "@/lib/utils";
 
+import {
+  MAX_SCREENSHOT_FILE_BYTES,
+  SCREENSHOT_ACCEPT,
+  SCREENSHOT_TYPES,
+  useFileDrop,
+} from "./screenshot-files";
+
 const MAX_FILES = 10;
-const MAX_FILE_BYTES = 8 * 1024 * 1024;
 const MAX_TOTAL_BYTES = 40 * 1024 * 1024;
-const ALLOWED_TYPES = new Set(["image/png", "image/jpeg", "image/webp"]);
 const ALLOWED_EXTENSIONS = new Set(["png", "jpg", "jpeg", "webp"]);
 let imageSequence = 0;
 
@@ -50,13 +55,13 @@ function formatFileSize(size: number) {
 
 function validateFile(file: File, t: Translate) {
   const extension = file.name.split(".").pop()?.toLowerCase();
-  if (!ALLOWED_TYPES.has(file.type) || !extension || !ALLOWED_EXTENSIONS.has(extension)) {
+  if (!SCREENSHOT_TYPES.has(file.type) || !extension || !ALLOWED_EXTENSIONS.has(extension)) {
     return t(
       `${file.name} is not a PNG, JPEG or WebP image`,
       `${file.name} 不是 PNG、JPEG 或 WebP 图片`,
     );
   }
-  if (!file.size || file.size > MAX_FILE_BYTES) {
+  if (!file.size || file.size > MAX_SCREENSHOT_FILE_BYTES) {
     return t(`${file.name} must be smaller than 8 MiB`, `${file.name} 必须小于 8 MiB`);
   }
   return null;
@@ -78,7 +83,6 @@ export function ScreenshotUploadForm({
   const inputRef = useRef<HTMLInputElement>(null);
   const selectedRef = useRef<SelectedImage[]>([]);
   const [images, setImages] = useState<SelectedImage[]>([]);
-  const [dragging, setDragging] = useState(false);
   const [consented, setConsented] = useState(providerMode !== "third-party");
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -139,6 +143,8 @@ export function ScreenshotUploadForm({
 
     if (inputRef.current) inputRef.current.value = "";
   }
+
+  const { dragging, dropHandlers } = useFileDrop(choose);
 
   function remove(id: string) {
     setImages((current) => {
@@ -205,27 +211,13 @@ export function ScreenshotUploadForm({
             ? "bg-tint-amber"
             : "bg-surface hover:bg-surface-muted",
         )}
-        onDragEnter={(event) => {
-          event.preventDefault();
-          setDragging(true);
-        }}
-        onDragOver={(event) => event.preventDefault()}
-        onDragLeave={(event) => {
-          if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
-            setDragging(false);
-          }
-        }}
-        onDrop={(event) => {
-          event.preventDefault();
-          setDragging(false);
-          choose(event.dataTransfer.files);
-        }}
+        {...dropHandlers}
       >
         <input
           ref={inputRef}
           type="file"
           multiple
-          accept=".png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp"
+          accept={SCREENSHOT_ACCEPT}
           className="sr-only"
           onChange={(event) => {
             if (event.target.files) choose(event.target.files);

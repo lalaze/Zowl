@@ -160,4 +160,53 @@ describe("QuickScreenshotEntry", () => {
     const body = fetchMock.mock.calls[0]?.[1]?.body as FormData;
     expect(body.get("consentToThirdParty")).toBe("true");
   });
+
+  it("uploads the first supported image from a drop", async () => {
+    const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(
+      jsonResponse({ status: "needs_review", jobId: "job-1", reason: "missing_fields" }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    render(<QuickScreenshotEntry provider={localProvider} onCompleted={vi.fn()} />);
+    const area = screen.getByText("Click, drag, or paste a payment screenshot");
+
+    fireEvent.drop(area, {
+      dataTransfer: { files: [new File(["pdf"], "bill.pdf", { type: "application/pdf" })] },
+    });
+    expect(screen.getByRole("alert")).toHaveTextContent("Add PNG, JPEG or WebP screenshots");
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    fireEvent.drop(area, {
+      dataTransfer: {
+        files: [
+          new File(["pdf"], "bill.pdf", { type: "application/pdf" }),
+          screenshot("dropped.png"),
+        ],
+      },
+    });
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    const body = fetchMock.mock.calls[0]?.[1]?.body as FormData;
+    expect((body.get("images") as File).name).toBe("dropped.png");
+    expect(
+      await screen.findByText("Recognition is missing required fields such as amount or time"),
+    ).toBeVisible();
+  });
+
+  it("rejects unsupported and oversized selections with its own messages", () => {
+    render(<QuickScreenshotEntry provider={localProvider} onCompleted={vi.fn()} />);
+    const input = screen.getByLabelText("Select a quick-entry screenshot");
+
+    fireEvent.change(input, {
+      target: { files: [new File(["pdf"], "bill.pdf", { type: "application/pdf" })] },
+    });
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "only supports PNG, JPEG or WebP screenshots",
+    );
+
+    const oversized = screenshot();
+    Object.defineProperty(oversized, "size", { value: 8 * 1024 * 1024 + 1 });
+    fireEvent.change(input, { target: { files: [oversized] } });
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Each screenshot must be smaller than 8 MiB",
+    );
+  });
 });

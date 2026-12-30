@@ -20,6 +20,42 @@ import { formatMoney } from "@/lib/money";
 
 export const axisStyle = { fill: "var(--chart-axis)", fontSize: 11 };
 
+const tooltipStyle = {
+  background: "var(--chart-tooltip)",
+  border: "1px solid var(--chart-tooltip-border)",
+  borderRadius: 14,
+  color: "var(--app-foreground)",
+  boxShadow: "0 16px 32px -20px rgba(15, 23, 42, 0.35)",
+  fontSize: 12,
+};
+
+// Recharts finds some children by component type, so the trend charts share props, not wrappers.
+export const gridProps = {
+  stroke: "var(--chart-grid)",
+  strokeDasharray: "3 4",
+  vertical: false,
+};
+
+export function moneyAxisProps(locale: Locale) {
+  return {
+    axisLine: false,
+    tick: axisStyle,
+    tickFormatter: (value: number) => moneyTick(value, locale),
+    tickLine: false,
+    width: 58,
+  };
+}
+
+export function flowTooltipProps(currency: string, t: Translate) {
+  return {
+    contentStyle: tooltipStyle,
+    formatter: (value: unknown, name: unknown): [string, string] => [
+      tooltipMoney(value, currency),
+      name === "incomeMinor" ? t("Income", "收入") : t("Net spending", "净支出"),
+    ],
+  };
+}
+
 export type DonutDatum = {
   key: string;
   name: string;
@@ -140,14 +176,7 @@ export function DistributionDonut({
               ))}
             </Pie>
             <Tooltip
-              contentStyle={{
-                background: "var(--chart-tooltip)",
-                border: "1px solid var(--chart-tooltip-border)",
-                borderRadius: 14,
-                color: "var(--app-foreground)",
-                boxShadow: "0 16px 32px -20px rgba(15, 23, 42, 0.35)",
-                fontSize: 12,
-              }}
+              contentStyle={tooltipStyle}
               formatter={(value, name, item) => [
                 `${tooltipMoney(value, currency)} · ${item.payload.sharePercent}%`,
                 `${name}`,

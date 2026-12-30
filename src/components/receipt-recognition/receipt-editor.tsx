@@ -23,6 +23,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
+import { categoryKindSupportsTransaction } from "@/lib/category-kind";
 import { requestApi } from "@/lib/client-api";
 import { transactionTypeLabel } from "@/lib/transaction-display";
 import { cn } from "@/lib/utils";
@@ -141,106 +142,87 @@ export function ReceiptEditor({
     dispatch({ type: "change", key, value });
   }
 
-  function patch(body: Record<string, unknown>, fallback: string) {
-    return requestApi<ReceiptRecognitionItem>(
-      `/api/imports/screenshots/${jobId}/items/${item.id}`,
-      {
-        method: "PATCH",
-        json: body,
-        fallbackError: fallback,
-      },
-    );
+  async function send(
+    request: "save" | "decision",
+    body: Record<string, unknown>,
+    fallbackError: string,
+    onSuccess: (responseItem: ReceiptRecognitionItem | null) => void,
+  ) {
+    dispatch({ type: "request_start", request });
+    try {
+      onSuccess(
+        await requestApi<ReceiptRecognitionItem>(
+          `/api/imports/screenshots/${jobId}/items/${item.id}`,
+          { method: "PATCH", json: body, fallbackError },
+        ),
+      );
+    } catch (caught) {
+      dispatch({
+        type: "request_error",
+        message:
+          caught instanceof Error
+            ? caught.message
+            : t("Network connection failed. Try again later", "网络连接失败，请稍后重试"),
+      });
+    } finally {
+      dispatch({ type: "request_end", request });
+    }
   }
 
-  async function save() {
+  function save() {
     const result = buildReceiptUpdate(values, locale);
     if (!result.success) {
       dispatch({ type: "request_error", message: result.error });
       return;
     }
-
-    dispatch({ type: "request_start", request: "save" });
-    try {
-      const responseItem = await patch(
-        result.update,
-        t("Failed to save. Check your entries", "保存失败，请检查填写的内容"),
-      );
-      onUpdated(item.id, responseItem ?? result.update);
-      dispatch({ type: "save_success" });
-      onDirtyChange(item.id, false);
-    } catch (caught) {
-      dispatch({
-        type: "request_error",
-        message:
-          caught instanceof Error
-            ? caught.message
-            : t("Network connection failed. Try again later", "网络连接失败，请稍后重试"),
-      });
-    } finally {
-      dispatch({ type: "request_end", request: "save" });
-    }
-  }
-
-  async function decide(decision: ReceiptDecision) {
-    if (decisionPending) return;
-    dispatch({ type: "request_start", request: "decision" });
-    try {
-      const responseItem = await patch(
-        { decision },
-        t("Selection was not saved. Try again", "选择未保存，请重试"),
-      );
-      onUpdated(item.id, responseItem ?? { decision });
-      if (decision === "skip" && dirty) {
-        dispatch({ type: "skip_success", item });
+    void send(
+      "save",
+      result.update,
+      t("Failed to save. Check your entries", "保存失败，请检查填写的内容"),
+      (responseItem) => {
+        onUpdated(item.id, responseItem ?? result.update);
+        dispatch({ type: "save_success" });
         onDirtyChange(item.id, false);
-      }
-    } catch (caught) {
-      dispatch({
-        type: "request_error",
-        message:
-          caught instanceof Error
-            ? caught.message
-            : t("Network connection failed. Try again later", "网络连接失败，请稍后重试"),
-      });
-    } finally {
-      dispatch({ type: "request_end", request: "decision" });
-    }
+      },
+    );
   }
 
-  async function adoptAiSuggestion() {
-    dispatch({ type: "request_start", request: "save" });
-    try {
-      const responseItem = await patch(
-        { action: "adopt_ai" },
-        t("AI Failed to adopt category suggestion. Try again", "AI 分类建议采用失败，请重试"),
-      );
-      if (responseItem) {
+  function decide(decision: ReceiptDecision) {
+    if (decisionPending) return;
+    void send(
+      "decision",
+      { decision },
+      t("Selection was not saved. Try again", "选择未保存，请重试"),
+      (responseItem) => {
+        onUpdated(item.id, responseItem ?? { decision });
+        if (decision === "skip" && dirty) {
+          dispatch({ type: "skip_success", item });
+          onDirtyChange(item.id, false);
+        }
+      },
+    );
+  }
+
+  function adoptAiSuggestion() {
+    void send(
+      "save",
+      { action: "adopt_ai" },
+      t("AI Failed to adopt category suggestion. Try again", "AI 分类建议采用失败，请重试"),
+      (responseItem) => {
+        if (!responseItem) return;
         onUpdated(item.id, responseItem);
         dispatch({ type: "adopt_success", item: responseItem });
-      }
-    } catch (caught) {
-      dispatch({
-        type: "request_error",
-        message:
-          caught instanceof Error
-            ? caught.message
-            : t("Network connection failed. Try again later", "网络连接失败，请稍后重试"),
-      });
-    } finally {
-      dispatch({ type: "request_end", request: "save" });
-    }
+      },
+    );
   }
 
   const missing = missingEditorFields(values);
   const decision = normalizedDecision(item);
   const duplicate = isDuplicateKind(item.duplicateKind);
   const possibleDuplicate = isPossibleDuplicate(item.duplicateKind);
-  const filteredCategories = categories.filter(
-    (category) =>
-      category.kind === "both" ||
-      (values.type === "income" || values.type === "refund"
-        ? category.kind === "income"
-        : category.kind === "expense"),
+  // Until a type is chosen, offer the expense categories.
+  const filteredCategories = categories.filter((category) =>
+    categoryKindSupportsTransaction(category.kind, values.type || "expense"),
   );
 
   return (

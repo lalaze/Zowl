@@ -17,6 +17,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, type SelectOption } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
+import { categoryKindSupportsTransaction } from "@/lib/category-kind";
 import { toDatetimeLocal } from "@/lib/date-time";
 import type { Translate } from "@/lib/i18n/locale";
 import type {
@@ -41,6 +42,8 @@ export type ReviewItem = {
   decision: ImportDecision;
   enrichmentData: BillEnrichmentData | null;
 };
+
+type TransactionType = NonNullable<NormalizedImportTransaction["type"]>;
 
 export type CategoryOption = {
   id: string;
@@ -106,7 +109,7 @@ export function ImportItemEditor({
   const t = useT();
   const data = item.normalizedData;
   const [values, setValues] = useState({
-    type: data?.type ?? "",
+    type: (data?.type ?? "") as TransactionType | "",
     amount: data?.amount ?? "",
     currency: data?.currency ?? "CNY",
     merchantName: data?.merchantName ?? "",
@@ -185,13 +188,9 @@ export function ImportItemEditor({
     }
   }
 
-  const selectedType = values.type;
-  const categoryOptions = categories.filter(
-    (category) =>
-      category.kind === "both" ||
-      (selectedType === "income" || selectedType === "refund"
-        ? category.kind === "income"
-        : category.kind === "expense"),
+  // Until a type is chosen, offer the expense categories.
+  const categoryOptions = categories.filter((category) =>
+    categoryKindSupportsTransaction(category.kind, values.type || "expense"),
   );
   const categorySelectOptions: SelectOption[] = [
     {
@@ -220,7 +219,11 @@ export function ImportItemEditor({
             value={values.type}
             options={transactionTypeOptions(t)}
             onValueChange={(type) =>
-              setValues((current) => ({ ...current, type, categoryId: "" }))
+              setValues((current) => ({
+                ...current,
+                type: type as TransactionType,
+                categoryId: "",
+              }))
             }
           />
         </div>

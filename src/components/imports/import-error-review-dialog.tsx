@@ -3,27 +3,20 @@
 import {
   AlertCircle,
   ChevronDown,
-  LoaderCircle,
   Pencil,
-  SkipForward,
 } from "lucide-react";
-import { useRef, useState } from "react";
+import { useRef } from "react";
 
-import { Owl } from "@/components/brand/owl";
 import { useLocale, useT } from "@/components/i18n/i18n-provider";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { formatMoney } from "@/lib/money";
 import { formatTransactionDate } from "@/lib/transaction-display";
-import { cn } from "@/lib/utils";
 
+import type { CategoryOption, ReviewItem } from "./import-item-editor";
 import {
-  ImportItemEditor,
-  type CategoryOption,
-  type ReviewItem,
-} from "./import-item-editor";
-import { patchImportItem } from "./import-review-api";
-import {
+  ImportReviewActions,
+  ImportReviewComplete,
   ImportReviewDialogShell,
   useImportReviewDialog,
 } from "./import-review-dialog-shell";
@@ -39,45 +32,19 @@ export function ImportErrorReviewDialog({
   categories: CategoryOption[];
   remainingCount: number;
 }) {
-  const { close, router } = useImportReviewDialog(batchId, "reviewErrors");
   const t = useT();
+  const review = useImportReviewDialog(
+    batchId,
+    "reviewErrors",
+    item,
+    t("Failed to skip. Try again later", "跳过失败，请稍后重试"),
+  );
+  const { close } = review;
   const locale = useLocale();
-  const [editing, setEditing] = useState(false);
-  const [editorSession, setEditorSession] = useState(0);
-  const [pending, setPending] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const editorRegionRef = useRef<HTMLDivElement>(null);
 
-  async function skip() {
-    if (!item) return;
-    setPending(true);
-    setError(null);
-    try {
-      const result = await patchImportItem(
-        batchId,
-        item.id,
-        { action: "decision", decision: "skip" },
-        {
-          fallback: t("Failed to skip. Try again later", "跳过失败，请稍后重试"),
-          network: t(
-            "Network connection failed. Try again later",
-            "网络连接失败，请稍后重试",
-          ),
-        },
-      );
-      if (!result.ok) {
-        setError(result.error);
-        return;
-      }
-      router.refresh();
-    } finally {
-      setPending(false);
-    }
-  }
-
   function startEditing() {
-    setEditorSession((session) => session + 1);
-    setEditing(true);
+    review.startEditing();
     window.requestAnimationFrame(() => {
       window.requestAnimationFrame(() => {
         editorRegionRef.current?.scrollIntoView({
@@ -130,17 +97,11 @@ export function ImportErrorReviewDialog({
       onClose={close}
     >
       {!item ? (
-        <div className="grid min-h-full place-items-center px-6 py-12 text-center">
-          <div>
-            <Owl className="mx-auto w-20" />
-            <p className="mt-4 font-black text-foreground">
-              {t("All error records reviewed", "错误记录已逐笔处理完毕")}
-            </p>
-            <Button type="button" className="mt-5" onClick={close}>
-              {t("Back to transaction review", "返回交易核对")}
-            </Button>
-          </div>
-        </div>
+        <ImportReviewComplete
+          className="min-h-full"
+          message={t("All error records reviewed", "错误记录已逐笔处理完毕")}
+          onClose={close}
+        />
       ) : (
         <div className="flex min-h-full flex-col p-5 sm:p-6">
           <div className="rounded-2xl border-2 border-divider bg-tint-sky p-4">
@@ -210,71 +171,19 @@ export function ImportErrorReviewDialog({
             </dl>
           </details>
 
-          <div
-            ref={editorRegionRef}
-            aria-hidden={!editing}
-            inert={!editing}
-            className={cn(
-              "grid transition-[grid-template-rows,opacity] duration-[360ms] ease-in-out motion-reduce:transition-none",
-              editing
-                ? "grid-rows-[1fr] opacity-100"
-                : "pointer-events-none grid-rows-[0fr] opacity-0",
-            )}
+          <ImportReviewActions
+            review={review}
+            item={item}
+            categories={categories}
+            editorRef={editorRegionRef}
+            errorClassName="rounded-2xl border-2 border-divider bg-tint-berry px-3 py-2 font-semibold text-danger"
+            className="mt-auto"
           >
-            <div
-              className={cn(
-                "min-h-0 overflow-hidden transition-transform duration-[360ms] ease-in-out motion-reduce:transition-none",
-                editing ? "translate-y-0" : "translate-y-3",
-              )}
-            >
-              <ImportItemEditor
-                key={`${item.id}-${editorSession}`}
-                batchId={batchId}
-                item={item}
-                categories={categories}
-                onClose={() => setEditing(false)}
-              />
-            </div>
-          </div>
-
-          {error ? (
-            <p className="mt-4 rounded-2xl border-2 border-divider bg-tint-berry px-3 py-2 text-sm font-semibold text-danger">
-              {error}
-            </p>
-          ) : null}
-
-          <div
-            aria-hidden={editing}
-            inert={editing}
-            className={cn(
-              "mt-auto grid transition-[grid-template-rows,opacity] duration-[240ms] ease-in-out motion-reduce:transition-none",
-              editing
-                ? "pointer-events-none grid-rows-[0fr] opacity-0"
-                : "grid-rows-[1fr] opacity-100",
-            )}
-          >
-            <div className="min-h-0 overflow-hidden">
-              <div className="flex flex-col-reverse gap-2 pt-6 sm:flex-row sm:justify-end">
-                <Button
-                  type="button"
-                  variant="secondary"
-                  disabled={pending}
-                  onClick={skip}
-                >
-                  {pending ? (
-                    <LoaderCircle className="size-4 animate-spin" />
-                  ) : (
-                    <SkipForward className="size-4" />
-                  )}
-                  {pending ? t("Skipping…", "正在跳过…") : t("Skip this item", "跳过此笔")}
-                </Button>
-                <Button type="button" onClick={startEditing}>
-                  <Pencil className="size-4" />
-                  {t("Edit manually", "手动修改")}
-                </Button>
-              </div>
-            </div>
-          </div>
+            <Button type="button" onClick={startEditing}>
+              <Pencil className="size-4" />
+              {t("Edit manually", "手动修改")}
+            </Button>
+          </ImportReviewActions>
         </div>
       )}
     </ImportReviewDialogShell>
