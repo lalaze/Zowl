@@ -31,6 +31,7 @@ import type {
   BillEnrichmentField,
   BillEnrichmentResolution,
 } from "@/services/import-service/types";
+import { withVoidedNotes } from "@/services/import-service/voided-payments";
 
 function identity(data: NormalizedImportTransaction) {
   return data.type && data.amountMinor && data.transactionTime
@@ -168,7 +169,8 @@ export function createImportReviewCommands(database: Database) {
       );
       refreshImportBatchCounts(tx, userId, batchId);
     });
-    return requireImportItem(database, userId, batchId, itemId);
+    const updated = requireImportItem(database, userId, batchId, itemId);
+    return withVoidedNotes(database, userId, batchId, [updated])[0]!;
   }
 
   function setItemDecision(

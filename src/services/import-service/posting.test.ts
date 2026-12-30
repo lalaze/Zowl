@@ -78,6 +78,73 @@ describe("import posting confirmation", () => {
     return refusal(() => service.confirm(owner, batchId));
   }
 
+  describe("a payment that was voided before", () => {
+    const paidRow = validRow("ALI-VOIDED-1", "2026-07-16 09:00:00", "Cedar Coffee", "18.00");
+    const otherRow = validRow("ALI-OTHER-1", "2026-07-16 10:00:00", "Maple Bookshop", "25.50");
+
+    function voidImported(platformTransactionId: string, operationId: string) {
+      const current = importedTransactions().find(
+        (row) => row.platformTransactionId === platformTransactionId && !row.voidedAt,
+      )!;
+      createLedgerTransactionService(database.db).voidTransaction(userId, {
+        operationId,
+        targets: [{ transactionId: current.id, expectedRevisionId: current.currentRevisionId! }],
+      });
+      return current.id;
+    }
+
+    it("posts again with the rest of the file and says it was voided", async () => {
+      service.confirm(userId, (await stage([paidRow])).batchId);
+      const voidedId = voidImported("ALI-VOIDED-1", "void-import-1");
+
+      const { batchId, items } = await stage([paidRow, otherRow]);
+
+      expect(items.map(({ duplicateStatus, decision }) => ({ duplicateStatus, decision }))).toEqual([
+        { duplicateStatus: "unique", decision: "import" },
+        { duplicateStatus: "unique", decision: "import" },
+      ]);
+      expect(items[0]!.warnings.map((warning) => localizeServerMessage(warning.message, "zh"))).toEqual([
+        "这笔交易之前记过账，后来作废了。导入会重新记账",
+      ]);
+      expect(items[1]!.warnings).toEqual([]);
+      expect(service.confirm(userId, batchId).batch).toMatchObject({ status: "completed", createdCount: 2 });
+      const copies = importedTransactions().filter((row) => row.platformTransactionId === "ALI-VOIDED-1");
+      expect(copies).toHaveLength(2);
+      expect(copies.find((row) => row.id === voidedId)!.voidedAt).not.toBeNull();
+      expect(copies.find((row) => row.id !== voidedId)!.voidedAt).toBeNull();
+    });
+
+    it("still counts a repeated ID as a duplicate once the payment is posted again", async () => {
+      service.confirm(userId, (await stage([paidRow])).batchId);
+      voidImported("ALI-VOIDED-1", "void-import-1");
+      service.confirm(userId, (await stage([paidRow])).batchId);
+
+      const { items } = await stage([paidRow]);
+      expect(items[0]).toMatchObject({ duplicateStatus: "duplicate", decision: "skip" });
+      expect(items[0]!.warnings.map((warning) => warning.code)).toEqual(["DUPLICATE_MATCH"]);
+      const active = importedTransactions().find((row) => !row.voidedAt)!;
+      expect(() =>
+        database.db.insert(transactions).values({ ...active, id: "second-active" }).run(),
+      ).toThrow(/UNIQUE constraint failed/);
+
+      voidImported("ALI-VOIDED-1", "void-import-2");
+      expect(service.confirm(userId, (await stage([paidRow])).batchId).batch.createdCount).toBe(1);
+      expect(importedTransactions().filter((row) => row.voidedAt)).toHaveLength(2);
+    });
+
+    it("does not post a row the user skips after reading that it was voided", async () => {
+      service.confirm(userId, (await stage([paidRow])).batchId);
+      voidImported("ALI-VOIDED-1", "void-import-1");
+      const { batchId, items } = await stage([paidRow, otherRow]);
+      service.setItemDecision(userId, batchId, items[0]!.id, "skip");
+
+      service.confirm(userId, batchId);
+      expect(importedTransactions().filter((row) => !row.voidedAt)).toMatchObject([
+        { platformTransactionId: "ALI-OTHER-1" },
+      ]);
+    });
+  });
+
   describe("posting", () => {
     it("posts approved rows with file provenance and completes the batch", async () => {
       const { batchId, items } = await stage([

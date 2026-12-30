@@ -13,6 +13,7 @@ import {
   ownedImportItems,
 } from "@/services/import-service/state";
 import type { NormalizedImportTransaction } from "@/services/import-service/types";
+import { withVoidedNotes } from "@/services/import-service/voided-payments";
 
 export type ImportReviewFilter = "all" | "pending" | "errors";
 
@@ -91,7 +92,7 @@ export function createImportReviewQueries(
       .all();
     const configurationFingerprint = runtimeFor(userId).configurationFingerprint;
     const otherCategory = getDefaultCategory(database, userId, "other");
-    const items = rawItems.map((item) => {
+    const items = withVoidedNotes(database, userId, batchId, rawItems).map((item) => {
       const normalizedData =
         item.normalizedData as NormalizedImportTransaction | null;
       const staleSuggestion =
@@ -195,7 +196,7 @@ export function createImportReviewQueries(
       )
       .orderBy(asc(importItems.rowNumber))
       .get();
-    return item ? withTypedData(item) : null;
+    return item ? withTypedData(withVoidedNotes(database, userId, batchId, [item])[0]!) : null;
   }
 
   function getNextUnresolvedDuplicate(userId: string, batchId: string) {
@@ -237,7 +238,7 @@ export function createImportReviewQueries(
         .get();
 
     return {
-      item: withTypedData(item),
+      item: withTypedData(withVoidedNotes(database, userId, batchId, [item])[0]!),
       matchedItem: matchedItem ? withTypedData(matchedItem) : null,
     };
   }

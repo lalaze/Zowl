@@ -129,6 +129,13 @@ describe.each<{
     await waitFor(() => expect(button("Skip this item")).toBeEnabled());
   });
 
+  it("says that the payment was voided before", () => {
+    const message = "Posted before and then voided. Importing posts it again";
+    render(dialog({ ...item, warnings: [{ code: "VOIDED_BEFORE", message }] }));
+
+    expect(screen.getByText(message)).toBeVisible();
+  });
+
   it("shows its own message when skipping fails", async () => {
     stubFetch(500);
     render(dialog(item));

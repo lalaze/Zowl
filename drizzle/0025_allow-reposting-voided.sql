@@ -1,0 +1,2 @@
+DROP INDEX `transactions_user_source_platform_id_unique`;--> statement-breakpoint
+CREATE UNIQUE INDEX `transactions_user_source_platform_id_unique` ON `transactions` (`user_id`,`source`,`platform_transaction_id`) WHERE "transactions"."platform_transaction_id" is not null and "transactions"."voided_at" is null;

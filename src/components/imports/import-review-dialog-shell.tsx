@@ -1,6 +1,6 @@
 "use client";
 
-import { LoaderCircle, SkipForward, X } from "lucide-react";
+import { AlertTriangle, LoaderCircle, SkipForward, X } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
   useCallback,
@@ -145,11 +145,19 @@ export function ImportReviewActions({
   const t = useT();
   const { editing, error, pendingDecision } = review;
   const skipping = pendingDecision === "skip";
+  const voidedBefore = item.warnings.find((warning) => warning.code === "VOIDED_BEFORE");
   const shown = "grid-rows-[1fr] opacity-100";
   const hidden = "pointer-events-none grid-rows-[0fr] opacity-0";
 
   return (
     <>
+      {voidedBefore ? (
+        <p className="mt-4 flex items-start gap-1.5 text-sm font-semibold text-amber-700 dark:text-amber-300">
+          <AlertTriangle className="mt-0.5 size-4 shrink-0" />
+          {voidedBefore.message}
+        </p>
+      ) : null}
+
       <div
         ref={editorRef}
         aria-hidden={!editing}

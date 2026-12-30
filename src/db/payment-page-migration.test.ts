@@ -91,7 +91,7 @@ it("drops only the per-platform notification switches", () => {
     const before = everythingElse();
     expect(before.captures).toHaveLength(2);
 
-    migrate(database.db, { migrationsFolder: migrations });
+    migrateThrough(database, "0024_drop_notification_auto_post");
 
     expect(database.sqlite.prepare("SELECT * FROM notification_capture_settings").all()).toEqual([{
       user_id: "upgrade-user", auto_post_payment_pages: 1, auto_post_max_amount_minor: 12345,
@@ -103,5 +103,89 @@ it("drops only the per-platform notification switches", () => {
     expect(database.sqlite.pragma("integrity_check", { simple: true })).toBe("ok");
   } finally {
     database.sqlite.close();
+  }
+});
+
+it("lets a voided platform ID be posted again and changes nothing but that index", () => {
+  const database = createDatabase(":memory:");
+  const { sqlite } = database;
+  const indexName = "transactions_user_source_platform_id_unique";
+  const oldIndex = `CREATE UNIQUE INDEX \`${indexName}\` ON \`transactions\` (\`user_id\`,\`source\`,\`platform_transaction_id\`) WHERE "transactions"."platform_transaction_id" is not null`;
+  try {
+    migrateThrough(database, "0024_drop_notification_auto_post");
+    const now = "2026-12-30T00:00:00.000Z";
+    database.db.insert(users).values({
+      id: "upgrade-user", email: "upgrade@example.com", passwordHash: "test",
+      displayName: "Upgrade", createdAt: now, updatedAt: now,
+    }).run();
+    const insertTransaction = sqlite.prepare(`INSERT INTO transactions
+      (id, user_id, type, amount_minor, merchant_name, transaction_time, created_at, updated_at, source,
+       platform_transaction_id, fingerprint, current_revision_id, revision_number, voided_at)
+      VALUES (?, 'upgrade-user', 'expense', 5000, 'Cedar Coffee', ?, ?, ?, 'alipay', ?, ?, ?, ?, ?)`);
+    const insertRevision = sqlite.prepare(`INSERT INTO transaction_revisions
+      (id, transaction_id, user_id, revision_number, kind, facts_snapshot, provenance_snapshot, command_digest, created_at)
+      VALUES (?, ?, 'upgrade-user', ?, ?, '{}', '{"kind":"manual"}', 'digest', ?)`);
+    for (const [id, platformId, kinds] of [
+      ["posted", "ALI-1", ["posting"]],
+      ["voided", "ALI-2", ["posting", "voiding"]],
+      ["amended", "ALI-3", ["posting", "amendment"]],
+      ["amended-voided", "ALI-4", ["posting", "amendment", "voiding"]],
+      ["manual", null, ["posting"]],
+      ["manual-voided", null, ["posting", "voiding"]],
+    ] as const) {
+      const voidedAt = kinds.some((kind) => kind === "voiding") ? now : null;
+      insertTransaction.run(id, now, now, now, platformId, id, `${id}-${kinds.length}`, kinds.length, voidedAt);
+      kinds.forEach((kind, index) => insertRevision.run(`${id}-${index + 1}`, id, index + 1, kind, now));
+    }
+    const everythingElse = () => ({
+      schema: sqlite
+        .prepare("SELECT type, name, tbl_name, sql FROM sqlite_master WHERE name <> ? AND name NOT LIKE '\\_\\_drizzle%' ESCAPE '\\' ORDER BY type, name")
+        .all(indexName),
+      transactions: sqlite.prepare("SELECT * FROM transactions ORDER BY id").all(),
+      revisions: sqlite.prepare("SELECT * FROM transaction_revisions ORDER BY id").all(),
+      users: sqlite.prepare("SELECT * FROM users").all(),
+    });
+    const indexSql = () =>
+      (sqlite.prepare("SELECT sql FROM sqlite_master WHERE name = ?").get(indexName) as { sql: string }).sql;
+    const post = (id: string, platformId: string) =>
+      insertTransaction.run(id, now, now, now, platformId, id, null, 1, null);
+    const before = everythingElse();
+    expect(before.transactions).toHaveLength(6);
+    expect(before.revisions).toHaveLength(11);
+    expect(indexSql()).toBe(oldIndex);
+    expect(() => post("again", "ALI-2")).toThrow(/UNIQUE constraint failed/);
+
+    migrate(database.db, { migrationsFolder: migrations });
+
+    expect(everythingElse()).toEqual(before);
+    expect(indexSql()).toBe(`${oldIndex} and "transactions"."voided_at" is null`);
+    expect(sqlite.pragma("foreign_key_check")).toEqual([]);
+    expect(sqlite.pragma("integrity_check", { simple: true })).toBe("ok");
+
+    const goBack = sqlite.transaction(() => sqlite.exec(`DROP INDEX \`${indexName}\`; ${oldIndex};`));
+    const goForward = sqlite.transaction(() =>
+      sqlite.exec(`DROP INDEX \`${indexName}\`; ${oldIndex} and "transactions"."voided_at" is null;`));
+    goBack();
+    expect(indexSql()).toBe(oldIndex);
+    goForward();
+
+    expect(() => post("twice", "ALI-1")).toThrow(/UNIQUE constraint failed/);
+    expect(() => post("twice", "ALI-3")).toThrow(/UNIQUE constraint failed/);
+    post("again", "ALI-2");
+    expect(() => post("twice", "ALI-2")).toThrow(/UNIQUE constraint failed/);
+
+    // Once a voided payment is posted again, the old index cannot hold both rows.
+    expect(goBack).toThrow(/UNIQUE constraint failed/);
+    expect(indexSql()).toContain("voided_at");
+    sqlite.exec(`UPDATE transactions SET platform_transaction_id = NULL
+      WHERE voided_at IS NOT NULL AND platform_transaction_id IS NOT NULL AND EXISTS (
+        SELECT 1 FROM transactions AS other WHERE other.id <> transactions.id
+          AND other.user_id = transactions.user_id AND other.source = transactions.source
+          AND other.platform_transaction_id = transactions.platform_transaction_id)`);
+    goBack();
+    expect(sqlite.prepare("SELECT id FROM transactions WHERE platform_transaction_id IS NULL ORDER BY id").all())
+      .toEqual([{ id: "manual" }, { id: "manual-voided" }, { id: "voided" }]);
+  } finally {
+    sqlite.close();
   }
 });
