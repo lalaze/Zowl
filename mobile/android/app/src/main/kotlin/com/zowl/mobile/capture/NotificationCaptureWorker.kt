@@ -1,23 +1,17 @@
 package com.zowl.mobile.capture
 
 import android.content.Context
-import androidx.work.BackoffPolicy
-import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingWorkPolicy
-import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.OutOfQuotaPolicy
-import androidx.work.WorkManager
 import androidx.work.WorkerParameters
-import com.zowl.mobile.NativeLanguage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
-import java.util.concurrent.TimeUnit
 
 class NotificationCaptureWorker(
     appContext: Context,
@@ -56,16 +50,8 @@ class NotificationCaptureWorker(
                     return@withContext Result.retry()
                 }
             try {
-                connection.requestMethod = "POST"
-                connection.connectTimeout = 15_000
                 // The server may read the order with a model before it answers.
-                connection.readTimeout = 95_000
-                connection.doOutput = true
-                connection.setRequestProperty("Accept", "application/json")
-                connection.setRequestProperty("Content-Type", "application/json; charset=utf-8")
-                connection.setRequestProperty("Authorization", "Bearer ${session.token}")
-                // The server writes captured transactions' text and its errors in this language.
-                connection.setRequestProperty("Accept-Language", NativeLanguage.acceptLanguage(applicationContext))
+                CaptureWork.prepareJsonPost(connection, applicationContext, session, readTimeoutMillis = 95_000)
                 val events = JSONArray()
                 val includeDetails = preferences.orderDetailsEnabled && epoch == preferences.orderDetailsEpoch
                 val upload = if (includeDetails) pending else pending.withoutOrderContext()
@@ -202,26 +188,12 @@ class NotificationCaptureWorker(
             context: Context,
             policy: ExistingWorkPolicy = ExistingWorkPolicy.KEEP,
         ) {
-            val constraints =
-                Constraints
-                    .Builder()
-                    .setRequiredNetworkType(NetworkType.CONNECTED)
-                    .build()
             val request =
                 OneTimeWorkRequestBuilder<NotificationCaptureWorker>()
-                    .setConstraints(constraints)
-                    .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
                     .setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
-                    .build()
-            WorkManager
-                .getInstance(context.applicationContext)
-                .enqueueUniqueWork(UNIQUE_WORK, policy, request)
+            CaptureWork.enqueue(context, UNIQUE_WORK, policy, request)
         }
 
-        fun cancel(context: Context) {
-            WorkManager
-                .getInstance(context.applicationContext)
-                .cancelUniqueWork(UNIQUE_WORK)
-        }
+        fun cancel(context: Context) = CaptureWork.cancel(context, UNIQUE_WORK)
     }
 }
