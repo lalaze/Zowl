@@ -14,13 +14,17 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { useT } from "@/components/i18n/i18n-provider";
+import {
+  MAX_SCREENSHOT_FILE_BYTES,
+  SCREENSHOT_ACCEPT,
+  SCREENSHOT_TYPES,
+  useFileDrop,
+} from "@/components/receipt-recognition/screenshot-files";
 import { Button } from "@/components/ui/button";
 import { ApiRequestError, requestApi } from "@/lib/client-api";
 import type { Translate } from "@/lib/i18n/locale";
 import { cn } from "@/lib/utils";
 
-const MAX_FILE_BYTES = 8 * 1024 * 1024;
-const ALLOWED_TYPES = new Set(["image/png", "image/jpeg", "image/webp"]);
 
 export type QuickScreenshotProviderInfo = {
   id: string;
@@ -66,10 +70,10 @@ const reviewReasonLabels: Record<
 };
 
 function validateFile(file: File, t: Translate) {
-  if (!ALLOWED_TYPES.has(file.type)) {
+  if (!SCREENSHOT_TYPES.has(file.type)) {
     return t("only supports PNG, JPEG or WebP screenshots", "只支持 PNG、JPEG 或 WebP 截图");
   }
-  if (!file.size || file.size > MAX_FILE_BYTES) {
+  if (!file.size || file.size > MAX_SCREENSHOT_FILE_BYTES) {
     return t("Each screenshot must be smaller than 8 MiB", "单张截图必须小于 8 MiB");
   }
   return null;
@@ -91,7 +95,6 @@ export function QuickScreenshotEntry({
   const previewUrlRef = useRef<string | null>(null);
   const submissionRef = useRef<{ file: File; id: string } | null>(null);
   const selectedFileRef = useRef<File | null>(null);
-  const [dragging, setDragging] = useState(false);
   const [pending, setPending] = useState(false);
   const [consented, setConsented] = useState(
     !provider.sendsImagesToThirdParty,
@@ -183,7 +186,7 @@ export function QuickScreenshotEntry({
     function handlePaste(event: ClipboardEvent) {
       if (pending || !active) return;
       const image = Array.from(event.clipboardData?.files ?? []).find((file) =>
-        ALLOWED_TYPES.has(file.type),
+        SCREENSHOT_TYPES.has(file.type),
       );
       if (!image) return;
       event.preventDefault();
@@ -193,6 +196,14 @@ export function QuickScreenshotEntry({
     window.addEventListener("paste", handlePaste);
     return () => window.removeEventListener("paste", handlePaste);
   }, [active, pending, submitFile]);
+
+  const { dragging, dropHandlers } = useFileDrop((files) => {
+    const file = Array.from(files).find((candidate) =>
+      SCREENSHOT_TYPES.has(candidate.type),
+    );
+    if (file) void submitFile(file);
+    else setError(t("Add PNG, JPEG or WebP screenshots", "请放入 PNG、JPEG 或 WebP 截图"));
+  });
 
   const providerUnavailable = provider.id === "unavailable";
   const mockProvider = provider.id === "mock";
@@ -213,7 +224,7 @@ export function QuickScreenshotEntry({
       <input
         ref={inputRef}
         type="file"
-        accept=".png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp"
+        accept={SCREENSHOT_ACCEPT}
         className="sr-only"
         aria-label={t("Select a quick-entry screenshot", "选择快捷记账截图")}
         onChange={(event) => {
@@ -229,25 +240,7 @@ export function QuickScreenshotEntry({
             ? "border-primary bg-tint-amber"
             : "border-divider bg-surface-muted hover:bg-surface-muted",
         )}
-        onDragEnter={(event) => {
-          event.preventDefault();
-          setDragging(true);
-        }}
-        onDragOver={(event) => event.preventDefault()}
-        onDragLeave={(event) => {
-          if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
-            setDragging(false);
-          }
-        }}
-        onDrop={(event) => {
-          event.preventDefault();
-          setDragging(false);
-          const file = Array.from(event.dataTransfer.files).find((candidate) =>
-            ALLOWED_TYPES.has(candidate.type),
-          );
-          if (file) void submitFile(file);
-          else setError(t("Add PNG, JPEG or WebP screenshots", "请放入 PNG、JPEG 或 WebP 截图"));
-        }}
+        {...dropHandlers}
       >
         {preview ? (
           <div className="grid gap-4 p-4 sm:grid-cols-[7rem_minmax(0,1fr)] sm:items-center">
