@@ -24,12 +24,6 @@ const sourcePackages: Record<Platform, string> = {
   xianyu: "com.taobao.idlefish",
 };
 
-const notificationParsers: Partial<Record<Platform, string>> = {
-  alipay: "alipay-payment-success",
-  wechat: "wechat-payment-success",
-  cmb: "cmb_debit_v1",
-};
-
 describe("automatic posting on receipt", () => {
   let database: ReturnType<typeof createDatabase>;
   let service: Service;
@@ -43,7 +37,6 @@ describe("automatic posting on receipt", () => {
   function event(
     options: {
       platform?: Platform;
-      page?: boolean;
       amountMinor?: number;
       merchantName?: string | null;
       postedAt?: string;
@@ -59,10 +52,7 @@ describe("automatic posting on receipt", () => {
       postedAt:
         options.postedAt ??
         new Date(Date.UTC(2026, 6, 1) + sequence * 3_600_000).toISOString(),
-      parserId:
-        options.page || !notificationParsers[platform]
-          ? `${platform}_payment_page_v1`
-          : notificationParsers[platform],
+      parserId: `${platform}_payment_page_v1`,
       parserVersion: 1,
       evidenceDigest: "e".repeat(64),
       confidenceBasisPoints: 9_000,
@@ -135,7 +125,7 @@ describe("automatic posting on receipt", () => {
 
   describe("amount limit", () => {
     it("posts a unique candidate at the limit and holds one a cent over it", async () => {
-      service.updateSettings("user-a", { autoPostAlipay: true, autoPostMaxAmountMinor: 2_000 });
+      service.updateSettings("user-a", { autoPostPaymentPages: true, autoPostMaxAmountMinor: 2_000 });
       expect(await receive({ amountMinor: 2_000 })).toMatchObject({
         reviewStatus: "completed",
         resultCode: "AUTO_POSTED",
@@ -148,7 +138,7 @@ describe("automatic posting on receipt", () => {
     });
 
     it("answers a later confirmation of an automatic posting with that posting", async () => {
-      service.updateSettings("user-a", { autoPostAlipay: true });
+      service.updateSettings("user-a", { autoPostPaymentPages: true });
       const posted = await receive();
       const transactionId = database.db.select().from(transactions).get()!.id;
       expect(service.get("user-a", posted.captureId)).toMatchObject({
@@ -164,13 +154,13 @@ describe("automatic posting on receipt", () => {
     });
 
     it("uses ¥500 as the default limit", async () => {
-      service.updateSettings("user-a", { autoPostAlipay: true });
+      service.updateSettings("user-a", { autoPostPaymentPages: true });
       expect((await receive({ amountMinor: 50_000 })).resultCode).toBe("AUTO_POSTED");
       expect((await receive({ amountMinor: 50_001 })).resultCode).toBeNull();
     });
 
     it("posts nothing automatically under a zero limit", async () => {
-      service.updateSettings("user-a", { autoPostAlipay: true, autoPostMaxAmountMinor: 0 });
+      service.updateSettings("user-a", { autoPostPaymentPages: true, autoPostMaxAmountMinor: 0 });
       expect(await receive({ amountMinor: 1 })).toMatchObject({ reviewStatus: "reviewing" });
       expect(postedCount()).toBe(0);
     });
@@ -183,7 +173,7 @@ describe("automatic posting on receipt", () => {
           [field]: 100_000_000,
         });
       }
-      expect(() => service.updateSettings("user-a", { autoPostAlipay: "yes" })).toThrow();
+      expect(() => service.updateSettings("user-a", { autoPostPaymentPages: "yes" })).toThrow();
       expect(() => service.updateSettings("user-a", { autoPostEverything: true })).toThrow();
 
       let refused: unknown;
@@ -199,66 +189,46 @@ describe("automatic posting on receipt", () => {
     });
 
     it("changes only the settings a request names", () => {
-      service.updateSettings("user-a", { autoPostCmb: true, autoPostTrustedMaxAmountMinor: 80_000 });
-      service.updateSettings("user-a", { autoPostWechat: true });
+      service.updateSettings("user-a", { autoPostTrustedMaxAmountMinor: 80_000 });
+      service.updateSettings("user-a", { autoPostMaxAmountMinor: 20_000 });
       expect(service.updateSettings("user-a", { autoPostPaymentPages: true })).toEqual({
-        autoPostAlipay: false,
-        autoPostWechat: true,
-        autoPostCmb: true,
         autoPostPaymentPages: true,
-        autoPostMaxAmountMinor: 50_000,
+        autoPostMaxAmountMinor: 20_000,
         autoPostTrustedMaxAmountMinor: 80_000,
       });
-      expect(service.updateSettings("user-a", { autoPostCmb: false }).autoPostCmb).toBe(false);
-      expect(service.getSettings("user-a").autoPostCmb).toBe(false);
+      expect(service.updateSettings("user-a", { autoPostPaymentPages: false }).autoPostPaymentPages).toBe(false);
+      expect(service.getSettings("user-a").autoPostPaymentPages).toBe(false);
     });
   });
 
-  describe("platform authorization", () => {
-    it.each(["alipay", "wechat", "cmb"] as const)(
-      "posts %s notifications only under that platform's own switch",
-      async (platform) => {
-        const others = (["alipay", "wechat", "cmb"] as const).filter((other) => other !== platform);
-        const field = { alipay: "autoPostAlipay", wechat: "autoPostWechat", cmb: "autoPostCmb" };
-        service.updateSettings("user-a", {
-          ...Object.fromEntries(others.map((other) => [field[other], true])),
-          autoPostPaymentPages: true,
-        });
-        expect((await receive({ platform, merchantName: null })).resultCode).toBeNull();
-
-        service.updateSettings("user-a", { [field[platform]]: true });
-        expect((await receive({ platform, merchantName: null })).resultCode).toBe("AUTO_POSTED");
-      },
-    );
-
-    it.each(["alipay", "wechat", "taobao", "pinduoduo", "jd", "pupu", "xianyu"] as const)(
+  describe("authorization", () => {
+    it.each(["alipay", "wechat", "cmb", "taobao", "pinduoduo", "jd", "pupu", "xianyu"] as const)(
       "posts %s payment pages only under the page switch",
       async (platform) => {
-        service.updateSettings("user-a", { autoPostAlipay: true, autoPostWechat: true, autoPostCmb: true });
-        expect((await receive({ platform, page: true, merchantName: null })).resultCode).toBeNull();
+        expect((await receive({ platform, merchantName: null })).resultCode).toBeNull();
 
         service.updateSettings("user-a", { autoPostPaymentPages: true });
-        expect((await receive({ platform, page: true, merchantName: null })).resultCode).toBe("AUTO_POSTED");
+        expect((await receive({ platform, merchantName: null })).resultCode).toBe("AUTO_POSTED");
       },
     );
 
     it("never lets the page switch post notifications", async () => {
       service.updateSettings("user-a", { autoPostPaymentPages: true });
-      for (const platform of ["alipay", "wechat", "cmb"] as const) {
-        expect((await receive({ platform })).resultCode).toBeNull();
-      }
-      expect(postedCount()).toBe(0);
+      const notification = { ...event(), parserId: "alipay-payment-success" };
+      expect((await service.ingest("user-a", { events: [notification] })).items[0]).toMatchObject({
+        reviewStatus: "reviewing",
+      });
     });
 
     it("applies one user's authorization to that user alone", async () => {
-      service.updateSettings("user-a", { autoPostAlipay: true });
+      service.updateSettings("user-a", { autoPostPaymentPages: true });
       expect((await receive({}, "user-b")).resultCode).toBeNull();
       expect(postedCount("user-b")).toBe(0);
     });
   });
 
   it("leaves a capture whose posting fails reviewable and still posts the rest of the upload", async () => {
-    service.updateSettings("user-a", { autoPostAlipay: true });
+    service.updateSettings("user-a", { autoPostPaymentPages: true });
     database.sqlite.exec(
       "CREATE TRIGGER refuse_amount BEFORE INSERT ON transactions WHEN NEW.amount_minor = 1300 BEGIN SELECT RAISE(ABORT, 'refused'); END",
     );
@@ -283,7 +253,7 @@ describe("automatic posting on receipt", () => {
   });
 
   it("leaves a possible duplicate untouched for the user to review", async () => {
-    service.updateSettings("user-a", { autoPostAlipay: true });
+    service.updateSettings("user-a", { autoPostPaymentPages: true });
     await receive({ postedAt: "2026-07-01T09:00:00.000Z" });
     const held = await receive({ postedAt: "2026-07-01T09:02:00.000Z" });
     expect(held).toMatchObject({ reviewStatus: "reviewing", resultCode: null });
@@ -296,7 +266,7 @@ describe("automatic posting on receipt", () => {
   });
 
   it("records a possible duplicate that an earlier capture of the same upload created", async () => {
-    service.updateSettings("user-a", { autoPostAlipay: true });
+    service.updateSettings("user-a", { autoPostPaymentPages: true });
     const { items } = await service.ingest("user-a", {
       events: [
         event({ postedAt: "2026-07-01T09:00:00.000Z" }),
@@ -365,7 +335,7 @@ describe("automatic posting on receipt", () => {
           paymentMethod: pending.paymentMethod,
         });
       });
-      service.updateSettings("user-a", { autoPostAlipay: true, autoPostMaxAmountMinor: 2_000 });
+      service.updateSettings("user-a", { autoPostPaymentPages: true, autoPostMaxAmountMinor: 2_000 });
 
       const held = await receive({ amountMinor: 1_500 });
 
@@ -380,7 +350,7 @@ describe("automatic posting on receipt", () => {
     });
 
     it("leaves a candidate the user already confirmed or skipped untouched when the model returns", async () => {
-      service.updateSettings("user-a", { autoPostAlipay: true, autoPostMaxAmountMinor: 2_000 });
+      service.updateSettings("user-a", { autoPostPaymentPages: true, autoPostMaxAmountMinor: 2_000 });
       const sibling = await receive({
         amountMinor: 3_000,
         postedAt: "2026-07-01T09:00:00.000Z",
@@ -433,7 +403,7 @@ describe("automatic posting on receipt", () => {
           targets: [{ transactionId: posted.id, expectedRevisionId: posted.currentRevisionId! }],
         });
       });
-      service.updateSettings("user-a", { autoPostAlipay: true, autoPostMaxAmountMinor: 2_000 });
+      service.updateSettings("user-a", { autoPostPaymentPages: true, autoPostMaxAmountMinor: 2_000 });
 
       const result = await service.ingest("user-a", {
         events: [{ ...original, idempotencyKey: nextKey() }, event({ amountMinor: 500, merchantName: "Quiet Corner" })],
@@ -447,13 +417,13 @@ describe("automatic posting on receipt", () => {
   });
 
   describe("exact duplicates", () => {
-    it("links an exact duplicate on an authorized platform, even above the amount limit", async () => {
+    it("links an exact duplicate when authorized, even above the amount limit", async () => {
       const first = event({ amountMinor: 9_000 });
       const original = (await service.ingest("user-a", { events: [first] })).items[0] as { captureId: string };
       service.confirm("user-a", original.captureId, { decision: "post" });
       const transactionId = database.db.select().from(transactions).get()!.id;
 
-      service.updateSettings("user-a", { autoPostAlipay: true, autoPostMaxAmountMinor: 1_000 });
+      service.updateSettings("user-a", { autoPostPaymentPages: true, autoPostMaxAmountMinor: 1_000 });
       const again = (await service.ingest("user-a", { events: [{ ...first, idempotencyKey: nextKey() }] }))
         .items[0] as { captureId: string; resultCode: string; reviewStatus: string };
       expect(again).toMatchObject({ reviewStatus: "completed", resultCode: "AUTO_SKIPPED_DUPLICATE" });
@@ -469,9 +439,9 @@ describe("automatic posting on receipt", () => {
       });
     });
 
-    it("links a repeated payment page under the page switch", async () => {
+    it("links a repeated merchantless page", async () => {
       service.updateSettings("user-a", { autoPostPaymentPages: true });
-      const page = event({ platform: "jd", page: true, merchantName: null });
+      const page = event({ platform: "jd", merchantName: null });
       expect((await service.ingest("user-a", { events: [page] })).items[0]).toMatchObject({
         resultCode: "AUTO_POSTED",
       });
@@ -486,7 +456,7 @@ describe("automatic posting on receipt", () => {
   describe("trusted merchants", () => {
     beforeEach(() => {
       service.updateSettings("user-a", {
-        autoPostAlipay: true,
+        autoPostPaymentPages: true,
         autoPostMaxAmountMinor: 1_000,
         autoPostTrustedMaxAmountMinor: 8_000,
       });
@@ -527,7 +497,7 @@ describe("automatic posting on receipt", () => {
         const held = await receive({ amountMinor: 2_000 });
         service.confirm("user-a", held.captureId, { decision: "post" });
       }
-      service.updateSettings("user-b", { autoPostAlipay: true, autoPostMaxAmountMinor: 1_000 });
+      service.updateSettings("user-b", { autoPostPaymentPages: true, autoPostMaxAmountMinor: 1_000 });
       await autoPostTimes(5, { amountMinor: 500 }, "user-b");
 
       expect((await receive({ amountMinor: 8_000 })).resultCode).toBeNull();

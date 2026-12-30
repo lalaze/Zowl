@@ -941,16 +941,7 @@ export const notificationCaptureSettings = sqliteTable(
     userId: text("user_id")
       .primaryKey()
       .references(() => users.id, { onDelete: "cascade" }),
-    autoPostAlipay: integer("auto_post_alipay", { mode: "boolean" })
-      .notNull()
-      .default(false),
-    autoPostWechat: integer("auto_post_wechat", { mode: "boolean" })
-      .notNull()
-      .default(false),
     autoPostPaymentPages: integer("auto_post_payment_pages", { mode: "boolean" })
-      .notNull()
-      .default(false),
-    autoPostCmb: integer("auto_post_cmb", { mode: "boolean" })
       .notNull()
       .default(false),
     autoPostMaxAmountMinor: integer("auto_post_max_amount_minor")

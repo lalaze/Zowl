@@ -22,16 +22,6 @@ export const packageForPlatform = {
   xianyu: "com.taobao.idlefish",
 } as const satisfies Record<CapturePlatform, string>;
 
-// Only platforms that ever had a notification parser. The shopping apps are
-// read from payment pages alone, which autoPostPaymentPages authorizes.
-export const autoPostFieldForPlatform: Partial<
-  Record<CapturePlatform, "autoPostAlipay" | "autoPostWechat" | "autoPostCmb">
-> = {
-  alipay: "autoPostAlipay",
-  wechat: "autoPostWechat",
-  cmb: "autoPostCmb",
-};
-
 // Written into the candidate's description and payment method in the language
 // of the capture request. They are system defaults (field origin
 // "system_default"), so a matching statement may replace them; nothing

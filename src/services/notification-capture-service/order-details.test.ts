@@ -421,12 +421,12 @@ describe("order details on shopping-app payment candidates", () => {
       database.db,
       runtime({ extractOrderDetails: async () => pens }),
     );
-    service.updateSettings("user-a", { autoPostAlipay: true, autoPostPaymentPages: true });
+    service.updateSettings("user-a", { autoPostPaymentPages: true });
     const statement = await ingestOne(service, {
       ...shoppingEvent({ idempotencyKey: "c".repeat(64), orderContext: undefined }),
       platform: "alipay",
       sourcePackage: "com.eg.android.AlipayGphone",
-      parserId: "alipay-payment-success",
+      parserId: "alipay_payment_page_v1",
       postedAt: "2026-11-20T02:30:00.000Z",
       facts: { amountMinor: 3_760, merchantName: "晨光文具旗舰店" },
     });
