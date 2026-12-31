@@ -118,6 +118,16 @@ describe("statistics service", () => {
     expect(result.dailyTrend[30].grossExpenseMinor).toBe(300);
   });
 
+  it("counts both occurrences of midnight in the new month when clocks go back", () => {
+    // Gaza observed 00:30 twice on October 1, first at UTC+3 and then at UTC+2.
+    addTransaction({ amountMinor: 100, transactionTime: "2004-09-30T21:30:00.000Z" });
+    addTransaction({ amountMinor: 200, transactionTime: "2004-09-30T22:30:00.000Z" });
+    const result = service.overview({ userId: "user-a", month: "2004-10", timeZone: "Asia/Gaza" });
+    expect(result.summary.grossExpenseMinor).toBe(300);
+    expect(result.dailyTrend[0].grossExpenseMinor).toBe(300);
+    expect(result.previousSummary.grossExpenseMinor).toBe(0);
+  });
+
   it("handles a daylight-saving timezone when calculating month boundaries", () => {
     expect(getMonthRange("2026-03", "America/New_York")).toMatchObject({
       start: "2026-03-01T05:00:00.000Z",

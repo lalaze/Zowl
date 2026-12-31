@@ -62,8 +62,9 @@ export function zonedDateTimeToUtc(
     hourCycle: "h23",
   });
 
-  let candidate = desired;
-  let previous = desired;
+  // Start with the earlier offset so a repeated midnight begins at its first occurrence.
+  let candidate = desired - 86_400_000;
+  let previous = candidate;
   for (let iteration = 0; iteration < 4; iteration += 1) {
     const parts = Object.fromEntries(
       formatter
