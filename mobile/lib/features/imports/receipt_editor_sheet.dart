@@ -42,6 +42,7 @@ class _ReceiptEditorSheetState extends ConsumerState<_ReceiptEditorSheet> {
   late String? _categoryId;
   late DateTime _time;
   String? _error;
+  bool _saving = false;
 
   @override
   void initState() {
@@ -76,6 +77,7 @@ class _ReceiptEditorSheetState extends ConsumerState<_ReceiptEditorSheet> {
   }
 
   Future<void> _save() async {
+    if (_saving) return;
     final amountMinor = parseMinorUnits(_amount.text);
     if (amountMinor == null ||
         !RegExp(r'^[A-Za-z]{3}$').hasMatch(_currency.text)) {
@@ -87,6 +89,7 @@ class _ReceiptEditorSheetState extends ConsumerState<_ReceiptEditorSheet> {
       );
       return;
     }
+    setState(() => _saving = true);
     try {
       final item = widget.item;
       await ref
@@ -105,7 +108,12 @@ class _ReceiptEditorSheetState extends ConsumerState<_ReceiptEditorSheet> {
           });
       if (mounted) Navigator.pop(context);
     } on ApiException catch (error) {
-      if (mounted) setState(() => _error = error.message);
+      if (mounted) {
+        setState(() {
+          _saving = false;
+          _error = error.message;
+        });
+      }
     }
   }
 
@@ -127,7 +135,10 @@ class _ReceiptEditorSheetState extends ConsumerState<_ReceiptEditorSheet> {
       .toList();
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) =>
+      PopScope(canPop: !_saving, child: _editor(context));
+
+  Widget _editor(BuildContext context) {
     final item = widget.item;
     final t = context.ze;
     final categories = _matchingCategories;
@@ -230,7 +241,11 @@ class _ReceiptEditorSheetState extends ConsumerState<_ReceiptEditorSheet> {
                         selected: _categoryId == category.id,
                         onSelected: (_) =>
                             setState(() => _categoryId = category.id),
-                        avatar: Icon(visual.icon, size: 16, color: visual.color),
+                        avatar: Icon(
+                          visual.icon,
+                          size: 16,
+                          color: visual.color,
+                        ),
                         label: Text(category.name),
                       );
                     },
@@ -277,7 +292,7 @@ class _ReceiptEditorSheetState extends ConsumerState<_ReceiptEditorSheet> {
               ),
             const SizedBox(height: 18),
             FilledButton(
-              onPressed: _save,
+              onPressed: _saving ? null : _save,
               child: Text(tr('Save and recheck', '保存并重新检查')),
             ),
           ],

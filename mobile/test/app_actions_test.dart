@@ -145,4 +145,21 @@ void main() {
     expect(repo.notificationCaptureInputs.last['amountMinor'], 4125);
     expect(find.text('Edit payment candidate'), findsNothing);
   });
+
+  testWidgets('receipt field save sends one request and keeps failed input', (
+    tester,
+  ) async {
+    final repo = await _open(tester, '/imports/screenshots/job-1');
+    final pending = Completer<RecognitionItem>();
+    repo.updateRecognitionHandler = (_, _, _) => pending.future;
+    await _tap(tester, 'Edit fields');
+    await tester.enterText(find.widgetWithText(TextField, 'Amount'), '13.02');
+    await _tap(tester, 'Save and recheck');
+    await tester.tap(find.text('Save and recheck'));
+    pending.completeError(_offline);
+    await tester.pumpAndSettle();
+    expect(repo.recognitionInputs, hasLength(1));
+    expect(find.text('13.02'), findsOneWidget);
+    expect(find.text('Offline'), findsOneWidget);
+  });
 }
