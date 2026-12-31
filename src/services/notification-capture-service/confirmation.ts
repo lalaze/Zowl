@@ -48,16 +48,14 @@ export function createNotificationCaptureConfirmation(
       const legacyLink = parsed.version === undefined && parsed.decision === "post" &&
         current.duplicateStatus === "duplicate" ? current.duplicateTransactionId : null;
       const linkTransactionId = parsed.linkTransactionId ?? legacyLink;
-      if (linkTransactionId) {
-        const match = deduplicate(userId, current.platform, facts, source);
-        if (match.status !== "duplicate" || match.transactionId !== linkTransactionId) {
-          captureChanged();
-        }
+      const match = deduplicate(userId, current.platform, facts, source);
+      if (linkTransactionId && (match.status !== "duplicate" || match.transactionId !== linkTransactionId)) {
+        captureChanged();
       }
       const decision =
         parsed.decision === "skip"
           ? ("skip" as const)
-          : current.duplicateStatus === "possible_duplicate"
+          : match.status === "possible_duplicate"
             ? ("import_anyway" as const)
             : ("import" as const);
       source
@@ -106,12 +104,7 @@ export function createNotificationCaptureConfirmation(
         source
           .update(notificationCaptures)
           .set({
-            duplicateStatus: review.assessment?.status ?? current.duplicateStatus,
-            duplicateTransactionId:
-              review.assessment?.matchedTransactionId ??
-              current.duplicateTransactionId,
-            duplicateAssessmentDigest:
-              review.assessmentDigest ?? current.duplicateAssessmentDigest,
+            ...duplicateColumns(match),
             decision: "pending",
             confirmationVersion: current.confirmationVersion + 1,
             updatedAt: new Date().toISOString(),
@@ -144,14 +137,7 @@ export function createNotificationCaptureConfirmation(
         .set({
           status: "completed",
           decision: outcome.outcome === "duplicate" ? "skip" : decision,
-          duplicateStatus:
-            outcome.outcome === "duplicate"
-              ? "duplicate"
-              : current.duplicateStatus,
-          duplicateTransactionId:
-            outcome.outcome === "duplicate"
-              ? outcome.transactionId
-              : current.duplicateTransactionId,
+          ...duplicateColumns(match),
           resultTransactionId:
             outcome.outcome === "posted" ? outcome.transactionId : null,
           resultCode,

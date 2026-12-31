@@ -706,6 +706,30 @@ describe("reviewing notification capture candidates", () => {
       expect(postedCount()).toBe(1);
     });
 
+    it("records the possible duplicate override reviewed after another device posted", async () => {
+      const first = await capture();
+      const second = await capture({ idempotencyKey: key("c"), postedAt: "2026-07-27T04:33:00.000Z" });
+      expect(service.get("user-a", second).duplicateStatus).toBe("unique");
+      service.confirm("user-a", first, { decision: "post" });
+      const reviewed = service.list("user-a", {}).items[0]!;
+      expect(reviewed.duplicateStatus).toBe("possible_duplicate");
+
+      service.confirm("user-a", second, {
+        decision: "post",
+        version: reviewed.confirmationVersion,
+        assessmentDigest: reviewed.duplicateAssessmentDigest,
+      });
+      expect(service.get("user-a", second)).toMatchObject({
+        resultCode: "IMPORTED",
+        decision: "import_anyway",
+        duplicateStatus: "possible_duplicate",
+        duplicateTransactionId: reviewed.duplicateTransactionId,
+        duplicateAssessmentDigest: reviewed.duplicateAssessmentDigest,
+        warnings: reviewed.warnings,
+      });
+      expect(postedCount()).toBe(2);
+    });
+
     it("binds posting a possible duplicate to the assessment the user saw", async () => {
       const first = await capture();
       service.confirm("user-a", first, { decision: "post" });
