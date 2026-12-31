@@ -168,6 +168,20 @@ it("links a payment of the entered amount and offers it again after an undo", ()
   expect(list().pending[0].matches.map((match) => match.id)).toEqual(["actual"]);
 });
 
+it.each(["skip", "link"])("forgets the old entered amount across a rule edit and undo of %s", (action) => {
+  const created = service.create("a", rule, now, zone);
+  payment("old", { amountMinor: 2000 });
+  const { id } = list().pending[0];
+  expect(() => resolve(id, { ...post, amount: "20" })).toThrow(expect.objectContaining({ code: "EXPENSE_CHANGED" }));
+  resolve(id, { action, version: 1, transactionId: "old" });
+  service.update("a", created.id, { version: 1, amountMinor: 2700 }, now, zone);
+  resolve(id, { action: "reopen", version: 2 });
+
+  expect(list().pending[0]).toMatchObject({ amountMinor: 2700, matches: [] });
+  expect(() => resolve(id, { action: "link", version: 3, transactionId: "old" }))
+    .toThrow(expect.objectContaining({ code: "EXPENSE_CHANGED" }));
+});
+
 it("asks again for each new amount and never links an entered amount by itself", () => {
   const { id: ruleId } = service.create("a", rule, now, zone);
   payment("first", { amountMinor: 2000 });

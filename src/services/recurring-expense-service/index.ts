@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { and, desc, eq, getTableColumns, gte, isNull, lt, lte, ne, or, sql } from "drizzle-orm";
+import { and, desc, eq, getTableColumns, gte, isNotNull, isNull, lt, lte, ne, or, sql } from "drizzle-orm";
 
 import { db, type Database } from "@/db/client";
 import { recurringExpenses as rules, recurringExpenseOccurrences as occurrences, transactionRevisions, transactions } from "@/db/schema";
@@ -101,7 +101,11 @@ export function createRecurringExpenseService(database: Database = db) {
       }
       const updatedAt = now.toISOString();
       if (Object.keys(patch).length) {
-        tx.update(occurrences).set({ version: sql`${occurrences.version} + 1`, enteredAmountMinor: null, updatedAt })
+        // Linked and skipped dates can return to review after the edit.
+        tx.update(occurrences).set({ enteredAmountMinor: null })
+          .where(and(eq(occurrences.recurringExpenseId, id), ne(occurrences.status, "posted"),
+            isNotNull(occurrences.enteredAmountMinor))).run();
+        tx.update(occurrences).set({ version: sql`${occurrences.version} + 1`, updatedAt })
           .where(and(pending(userId), eq(occurrences.recurringExpenseId, id))).run();
       }
       return tx.update(rules).set({
