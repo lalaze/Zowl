@@ -8,6 +8,8 @@ import { requireCurrentUserForRender } from "@/lib/auth/session";
 import { getTForRender } from "@/lib/i18n/server";
 import { transactionService } from "@/services/transaction-service";
 
+import { listSearch, type TransactionsSearchParams } from "../../list-search";
+
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getTForRender();
   return { title: t("Edit transaction", "编辑交易") };
@@ -15,11 +17,14 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function EditTransactionPage({
   params,
+  searchParams,
 }: {
+  searchParams: Promise<TransactionsSearchParams>;
   params: Promise<{ id: string }>;
 }) {
   const user = await requireCurrentUserForRender();
   const { id } = await params;
+  const search = listSearch(await searchParams);
   const item = transactionService.get(user.id, id);
   if (!item) notFound();
   const categories = transactionService.listCategories(user.id);
@@ -38,6 +43,7 @@ export default async function EditTransactionPage({
         <CardContent className="p-5 sm:p-7">
           <TransactionForm
             mode="edit"
+            detailHref={`/transactions/${item.id}${search}`}
             transactionId={item.id}
             categories={categories}
             initialValue={item}

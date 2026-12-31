@@ -16,15 +16,12 @@ import {
   type TransactionListQuery,
 } from "@/services/transaction-service/schema";
 
+import { listSearch, type TransactionsSearchParams } from "./list-search";
+
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getTForRender();
   return { title: t("Transactions", "交易") };
 }
-
-type TransactionsSearchParams = Record<
-  string,
-  string | string[] | undefined
->;
 
 function firstValue(value: string | string[] | undefined) {
   return Array.isArray(value) ? value[0] : value;
@@ -98,6 +95,7 @@ export default async function TransactionsPage({
       />
       <TransactionFilters categories={categories} query={query} />
       <TransactionList
+        search={listSearch(rawQuery)}
         filtered={hasFilters}
         items={result.items}
         key={result.items.map((item) => item.id).join(":")}

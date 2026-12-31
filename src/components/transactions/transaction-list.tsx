@@ -52,10 +52,12 @@ function badgeBackground(type: TransactionView["type"]) {
 export function TransactionList({
   items,
   totalCount,
+  search,
   filtered = false,
 }: {
   items: TransactionView[];
   totalCount: number;
+  search: string;
   filtered?: boolean;
 }) {
   const router = useRouter();
@@ -279,6 +281,7 @@ export function TransactionList({
             </div>
             {group.items.map((item, index) => (
               <div
+                id={`row-${item.id}`}
                 key={item.id}
                 className={cn(
                   "group grid grid-cols-[auto_1fr_auto] items-center gap-3 px-3 py-3.5 transition hover:bg-surface-muted sm:px-5",
@@ -295,7 +298,7 @@ export function TransactionList({
                   checked={selected.has(item.id)}
                   onChange={() => toggle(item.id)}
                 />
-                <Link href={`/transactions/${item.id}`} className="flex min-w-0 items-center gap-3">
+                <Link href={`/transactions/${item.id}${search}`} className="flex min-w-0 items-center gap-3">
                   <span
                     className={cn(
                       "grid size-11 shrink-0 place-items-center rounded-2xl border-2 border-divider text-foreground",
@@ -320,7 +323,7 @@ export function TransactionList({
                   </span>
                 </Link>
                 <Link
-                  href={`/transactions/${item.id}`}
+                  href={`/transactions/${item.id}${search}`}
                   className={cn(
                     "text-right text-sm font-black tabular-nums sm:text-base",
                     isIncoming(item.type)

@@ -11,9 +11,11 @@ import { Button } from "@/components/ui/button";
 
 export function DeleteTransactionButton({
   id,
+  listHref,
   expectedRevisionId,
 }: {
   id: string;
+  listHref: string;
   expectedRevisionId: string | null;
 }) {
   const router = useRouter();
@@ -58,7 +60,7 @@ export function DeleteTransactionButton({
       } | null;
 
       if (response.ok && payload?.data?.id === id) {
-        router.replace("/transactions");
+        router.replace(listHref);
         router.refresh();
         return;
       }

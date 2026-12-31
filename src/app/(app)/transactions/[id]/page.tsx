@@ -21,6 +21,8 @@ import {
 } from "@/lib/transaction-display";
 import { transactionService } from "@/services/transaction-service";
 
+import { listSearch, type TransactionsSearchParams } from "../list-search";
+
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getTForRender();
   return { title: t("Transaction details", "交易详情") };
@@ -28,11 +30,14 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function TransactionDetailPage({
   params,
+  searchParams,
 }: {
+  searchParams: Promise<TransactionsSearchParams>;
   params: Promise<{ id: string }>;
 }) {
   const user = await requireCurrentUserForRender();
   const { id } = await params;
+  const search = listSearch(await searchParams);
   const item = transactionService.get(user.id, id);
   if (!item) notFound();
   const locale = await getLocaleForRender();
@@ -52,13 +57,13 @@ export default async function TransactionDetailPage({
   return (
     <div className="mx-auto max-w-3xl space-y-6">
       <Button asChild variant="ghost" size="sm" className="-ml-2">
-        <Link href="/transactions"><ArrowLeft className="size-4" />{t("Back to transactions", "返回交易")}</Link>
+        <Link href={`/transactions${search}#row-${item.id}`}><ArrowLeft className="size-4" />{t("Back to transactions", "返回交易")}</Link>
       </Button>
       <PageHeader
         title={t("Transaction details", "交易详情")}
         action={
           <Button asChild variant="outline">
-            <Link href={`/transactions/${item.id}/edit`}><Pencil className="size-4" />{t("Edit", "编辑")}</Link>
+            <Link href={`/transactions/${item.id}/edit${search}`}><Pencil className="size-4" />{t("Edit", "编辑")}</Link>
           </Button>
         }
       />
@@ -139,6 +144,7 @@ export default async function TransactionDetailPage({
 
       <div className="flex justify-end border-t-2 border-divider pt-6">
         <DeleteTransactionButton
+          listHref={`/transactions${search}`}
           id={item.id}
           expectedRevisionId={item.currentRevisionId}
         />

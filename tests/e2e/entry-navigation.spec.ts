@@ -95,3 +95,18 @@ test.describe("Shanghai ledger in a Los Angeles browser", () => {
     await expect(group.getByRole("link", { name: new RegExp(merchant) })).toContainText("Jan 1, 00:05");
   });
 });
+
+test("returns to the filtered page and edited row after saving", async ({ page }) => {
+  await login(page);
+  await page.goto("/transactions?type=expense&limit=1");
+  await page.getByRole("link", { name: "Next", exact: true }).click();
+  await expect(page).toHaveURL(/page=2/u);
+  const list = page.url();
+  await page.locator("section a[href^='/transactions/']").first().click();
+  await page.getByRole("link", { name: "Edit", exact: true }).click();
+  await page.getByLabel("Transaction description").fill("Filtered row edit");
+  await page.getByRole("button", { name: "Save changes" }).click();
+  await page.getByRole("link", { name: "Back to transactions" }).click();
+  await expect(page).toHaveURL((url) => url.href.split("#")[0] === list);
+  await expect(page.getByText(/Filtered row edit/u)).toBeInViewport();
+});

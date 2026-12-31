@@ -36,6 +36,7 @@ export type {
 export function TransactionForm({
   mode,
   transactionId,
+  detailHref,
   categories,
   initialValue,
   layout = "full",
@@ -48,6 +49,7 @@ export function TransactionForm({
 }: {
   mode: "create" | "edit";
   transactionId?: string;
+  detailHref?: string;
   categories: TransactionCategoryOption[];
   initialValue?: TransactionFormInitialValue;
   layout?: "full" | "quick";
@@ -263,7 +265,7 @@ export function TransactionForm({
       return;
     }
 
-    router.push(`/transactions/${payload.data.id}`);
+    router.push(detailHref ?? `/transactions/${payload.data.id}`);
     router.refresh();
   }
 
@@ -342,7 +344,7 @@ export function TransactionForm({
         mode={mode}
         onCancel={onCancel ?? (() => {
           if (isDirty && !window.confirm(t("Discard unfinished changes?", "放弃未完成的修改？"))) return;
-          router.push(transactionId ? `/transactions/${transactionId}` : "/transactions");
+          router.push(detailHref ?? "/transactions");
         })}
         expanded={expanded}
         onMore={() => setExpanded((value) => !value)}
