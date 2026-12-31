@@ -258,7 +258,7 @@ export function TransactionForm({
       reset({ ...defaults, currency: values.currency, categoryId: values.categoryId, type: values.type });
       startNewConfirmation();
       router.refresh();
-      document.getElementById("amount")?.focus();
+      requestAnimationFrame(() => document.getElementById("amount")?.focus());
       return;
     }
     if (mode === "create" && onCreated) {
@@ -280,77 +280,81 @@ export function TransactionForm({
 
   return (
     <form
-      className={layout === "quick" ? "space-y-5" : "space-y-6"}
       onSubmit={(event) =>
         void handleSubmit((values) => submit(values), onInvalid)(event)
       }
       noValidate
     >
-      {mode === "create" && recentTransactions.some((item) => item.merchantName) ? <div className="flex gap-2 overflow-x-auto pb-1 [&>button]:shrink-0" aria-label={t("Recent merchant templates", "最近商户模板")} role="group">
-        {recentTransactions.filter((item, index, all) => item.merchantName && all.findIndex((other) => other.merchantName === item.merchantName) === index).slice(0, 4).map((item) => <button key={item.id} type="button" className="rounded-full border-2 border-divider bg-tint-sky px-3 py-1.5 text-xs font-extrabold text-foreground transition hover:bg-surface-muted" onClick={() => {
-          setValue("type", item.type, { shouldDirty: true });
-          setValue("merchantName", item.merchantName ?? "", { shouldDirty: true });
-          setValue("categoryId", item.categoryId ?? "", { shouldDirty: true });
-          setValue("currency", item.currency, { shouldDirty: true });
-          setValue("paymentMethod", item.paymentMethod ?? "", { shouldDirty: true });
-          setExpanded(true);
-        }}>{item.merchantName}</button>)}
-      </div> : null}
-      {postedId ? <p role="status">{t("Transaction posted. ", "交易已入账。")}<a href={`/transactions/${postedId}`} target="_blank" rel="noopener noreferrer" className="underline">{t("View details", "查看详情")}</a></p> : null}
-      <TransactionFormFields
-        categories={filteredCategories}
-        control={control}
-        errors={errors}
-        layout={expanded ? "full" : layout}
-        mode={mode}
-        register={register}
-        selectedCurrency={selectedCurrency}
-        setValue={setValue}
-      />
-
-      {pendingReview ? (
-        <TransactionFormReview
-          key={pendingReview.assessmentDigest}
-          assessmentDigest={pendingReview.assessmentDigest}
-          disabled={isSubmitting}
-          message={pendingReview.message}
-          matchedTransactionId={pendingReview.matchedTransactionId}
+      <fieldset
+        className={layout === "quick" ? "min-w-0 space-y-5" : "min-w-0 space-y-6"}
+        disabled={isSubmitting}
+      >
+        {mode === "create" && recentTransactions.some((item) => item.merchantName) ? <div className="flex gap-2 overflow-x-auto pb-1 [&>button]:shrink-0" aria-label={t("Recent merchant templates", "最近商户模板")} role="group">
+          {recentTransactions.filter((item, index, all) => item.merchantName && all.findIndex((other) => other.merchantName === item.merchantName) === index).slice(0, 4).map((item) => <button key={item.id} type="button" className="rounded-full border-2 border-divider bg-tint-sky px-3 py-1.5 text-xs font-extrabold text-foreground transition hover:bg-surface-muted" onClick={() => {
+            setValue("type", item.type, { shouldDirty: true });
+            setValue("merchantName", item.merchantName ?? "", { shouldDirty: true });
+            setValue("categoryId", item.categoryId ?? "", { shouldDirty: true });
+            setValue("currency", item.currency, { shouldDirty: true });
+            setValue("paymentMethod", item.paymentMethod ?? "", { shouldDirty: true });
+            setExpanded(true);
+          }}>{item.merchantName}</button>)}
+        </div> : null}
+        {postedId ? <p role="status">{t("Transaction posted. ", "交易已入账。")}<a href={`/transactions/${postedId}`} target="_blank" rel="noopener noreferrer" className="underline">{t("View details", "查看详情")}</a></p> : null}
+        <TransactionFormFields
+          categories={filteredCategories}
+          control={control}
+          errors={errors}
+          layout={expanded ? "full" : layout}
           mode={mode}
-          onConfirm={(assessmentDigest) =>
-            void handleSubmit(
-              (values) => submit(values, assessmentDigest),
-              onInvalid,
-            )()
-          }
+          register={register}
+          selectedCurrency={selectedCurrency}
+          setValue={setValue}
         />
-      ) : null}
 
-      {serverError ? (
-        <div
-          role="alert"
-          className="rounded-2xl border-2 border-divider bg-tint-berry px-4 py-2.5 text-sm font-semibold text-danger"
-        >
-          {serverError}
+        {pendingReview ? (
+          <TransactionFormReview
+            key={pendingReview.assessmentDigest}
+            assessmentDigest={pendingReview.assessmentDigest}
+            disabled={isSubmitting}
+            message={pendingReview.message}
+            matchedTransactionId={pendingReview.matchedTransactionId}
+            mode={mode}
+            onConfirm={(assessmentDigest) =>
+              void handleSubmit(
+                (values) => submit(values, assessmentDigest),
+                onInvalid,
+              )()
+            }
+          />
+        ) : null}
+
+        {serverError ? (
+          <div
+            role="alert"
+            className="rounded-2xl border-2 border-divider bg-tint-berry px-4 py-2.5 text-sm font-semibold text-danger"
+          >
+            {serverError}
+          </div>
+        ) : null}
+
+        <div className={stickyActions ? "sticky bottom-0 z-20 space-y-3 border-t border-divider bg-surface py-3" : "space-y-4"}>
+        {mode === "create" ? <label className="flex items-center gap-2 text-sm">
+          <input type="checkbox" checked={postAnother} onChange={(event) => setPostAnother(event.target.checked)} />
+          {t("Keep open to post another", "入账后继续记下一笔")}
+        </label> : null}
+        <TransactionFormActions
+          isSubmitting={isSubmitting}
+          layout={layout}
+          mode={mode}
+          onCancel={onCancel ?? (() => {
+            if (isDirty && !window.confirm(t("Discard unfinished changes?", "放弃未完成的修改？"))) return;
+            router.push(detailHref ?? "/transactions");
+          })}
+          expanded={expanded}
+          onMore={() => setExpanded((value) => !value)}
+        />
         </div>
-      ) : null}
-
-      <div className={stickyActions ? "sticky bottom-0 z-20 space-y-3 border-t border-divider bg-surface py-3" : "space-y-4"}>
-      {mode === "create" ? <label className="flex items-center gap-2 text-sm">
-        <input type="checkbox" checked={postAnother} onChange={(event) => setPostAnother(event.target.checked)} />
-        {t("Keep open to post another", "入账后继续记下一笔")}
-      </label> : null}
-      <TransactionFormActions
-        isSubmitting={isSubmitting}
-        layout={layout}
-        mode={mode}
-        onCancel={onCancel ?? (() => {
-          if (isDirty && !window.confirm(t("Discard unfinished changes?", "放弃未完成的修改？"))) return;
-          router.push(detailHref ?? "/transactions");
-        })}
-        expanded={expanded}
-        onMore={() => setExpanded((value) => !value)}
-      />
-      </div>
+      </fieldset>
     </form>
   );
 }

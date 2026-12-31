@@ -128,3 +128,25 @@ test("keeps quick entry usable after an unexpected posting response", async ({ p
   }
   expect(errors).toEqual([]);
 });
+
+test("locks the submitted draft until a slow post settles", async ({ page }) => {
+  await login(page);
+  await page.goto("/transactions/new");
+  const amount = page.getByLabel("Amount");
+  await amount.fill("42.30");
+  const { promise, resolve } = Promise.withResolvers<void>();
+  await page.route("/api/transactions", async (route) => {
+    await promise;
+    await route.abort();
+  });
+  await page.getByRole("button", { name: "Confirm and post" }).click();
+  try {
+    await expect(page.getByRole("button", { name: "Posting…" })).toBeDisabled();
+    expect(await amount.isEditable()).toBe(false);
+    await expect(page.getByLabel("Keep open to post another")).toBeDisabled();
+  } finally {
+    resolve();
+  }
+  await expect(amount).toBeEditable();
+  await expect(amount).toHaveValue("42.30");
+});
