@@ -1,4 +1,5 @@
 import 'package:intl/intl.dart';
+import 'package:timezone/timezone.dart' as tz;
 
 import 'l10n.dart';
 
@@ -83,10 +84,12 @@ String formatDateTime(String iso) {
 String monthKey([DateTime? value]) =>
     _monthKeyFormat.format(value ?? DateTime.now());
 
-String formatTime(String iso) {
-  final value = DateTime.tryParse(iso)?.toLocal();
+String formatTime(String iso, {tz.Location? zone}) {
+  final value = DateTime.tryParse(iso);
   if (value == null) return iso;
-  return _timeFormat.format(value);
+  return _timeFormat.format(
+    zone == null ? value.toLocal() : tz.TZDateTime.from(value, zone),
+  );
 }
 
 /// A moment the way chat apps say it: "09:12" today, then "昨天 07:30",

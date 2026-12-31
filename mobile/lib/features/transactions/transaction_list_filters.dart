@@ -10,7 +10,7 @@ extension _TransactionListFilters on _TransactionListScreenState {
     var uncategorized = _uncategorized;
     var currency = _currency;
     var dates = _dates;
-    final now = DateTime.now();
+    final now = _ledgerNow;
     final today = DateTime(now.year, now.month, now.day);
     final thisMonth = DateTimeRange(
       start: DateTime(now.year, now.month, 1),

@@ -8,6 +8,7 @@ import 'package:intl/date_symbol_data_local.dart';
 import 'package:zowl_mobile/core/api.dart';
 import 'package:zowl_mobile/core/l10n.dart';
 import 'package:zowl_mobile/core/models.dart';
+import 'package:zowl_mobile/core/providers.dart';
 import 'package:zowl_mobile/features/shell/app_shell.dart';
 import 'package:zowl_mobile/features/transactions/transaction_list_screen.dart';
 
@@ -29,6 +30,46 @@ TransactionItem _transaction(int index, {String? merchant}) => TransactionItem(
 );
 
 void main() {
+  testWidgets('daily totals split at ledger midnight even away from home', (
+    tester,
+  ) async {
+    final harness = await MobileTestHarness.create();
+    final june = DateTime.utc(2026, 6, 30, 16);
+    final shanghai = june.toLocal().hour != 0;
+    final midnight = shanghai ? june : DateTime.utc(2026, 7, 1);
+    harness.repository.user = SessionUser.fromJson({
+      ...testUserJson,
+      'timezone': shanghai ? 'Asia/Shanghai' : 'UTC',
+    });
+    harness.repository.transactionPage = TransactionPage(
+      items: [
+        for (final minutes in [1, -1])
+          TransactionItem.fromJson({
+            ...testTransactionJson,
+            'id': 'payment-$minutes',
+            'transactionTime': midnight
+                .add(Duration(minutes: minutes))
+                .toIso8601String(),
+          }),
+      ],
+      pagination: const Pagination(page: 1, limit: 20, total: 2, totalPages: 1),
+    );
+    await tester.pumpWidget(
+      harness.screen(
+        Consumer(
+          builder: (_, ref, _) => ref.watch(authControllerProvider).hasValue
+              ? const TransactionListScreen()
+              : const SizedBox.shrink(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('-¥71.60'), findsNothing);
+    expect(find.text('-¥35.80'), findsNWidgets(4));
+    expect(find.textContaining('23:59'), findsOneWidget);
+    expect(find.textContaining('00:01'), findsOneWidget);
+  });
+
   testWidgets(
     'transaction list renders ledger facts grouped by transaction day',
     (tester) async {

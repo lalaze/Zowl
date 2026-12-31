@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
+import 'package:timezone/timezone.dart' as tz;
 
 import '../../core/day_time.dart';
 import '../../core/formatters.dart';
@@ -23,7 +24,9 @@ class HomeScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final month = monthKey();
+    final zone = ref.watch(ledgerZoneProvider);
+    final now = tz.TZDateTime.now(zone);
+    final month = monthKey(now);
     final overview = ref.watch(statisticsProvider('$month|CNY'));
     final jobs = ref.watch(recognitionJobsProvider).value;
     final screenshots = jobs == null ? 0 : pendingScreenshotReviews(jobs);
@@ -142,12 +145,12 @@ class HomeScreen extends ConsumerWidget {
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         _DailySpending(
+                          now: now,
                           data: data,
                           onOpenTrends: () {
                             final monthDate = DateTime.tryParse(
                               '${data.month}-01',
                             );
-                            final now = DateTime.now();
                             ref
                                 .read(insightsSectionRequestProvider.notifier)
                                 .open(
@@ -166,10 +169,10 @@ class HomeScreen extends ConsumerWidget {
                           },
                         ),
                         const SizedBox(height: 22),
-                        _Recent(items: data.recentTransactions),
+                        _Recent(items: data.recentTransactions, now: now),
                         if (data.summary.incomeMinor > 0) ...[
                           const SizedBox(height: 26),
-                          _Savings(data: data),
+                          _Savings(data: data, now: now),
                         ],
                       ],
                     ),
@@ -186,8 +189,8 @@ class HomeScreen extends ConsumerWidget {
 }
 
 /// One line about today, heading the daily columns.
-String _todayLine(StatisticsOverview data) {
-  final today = DateFormat('yyyy-MM-dd').format(DateTime.now());
+String _todayLine(StatisticsOverview data, DateTime now) {
+  final today = DateFormat('yyyy-MM-dd').format(now);
   final spent =
       data.dailyTrend
           .where((point) => point.date == today)
@@ -369,14 +372,19 @@ class _Balance extends StatelessWidget {
 }
 
 class _DailySpending extends StatelessWidget {
-  const _DailySpending({required this.data, this.onOpenTrends});
+  const _DailySpending({
+    required this.data,
+    required this.now,
+    this.onOpenTrends,
+  });
+
+  final DateTime now;
 
   final StatisticsOverview data;
   final VoidCallback? onOpenTrends;
 
   @override
   Widget build(BuildContext context) {
-    final now = DateTime.now();
     final monthDate = DateTime.tryParse('${data.month}-01') ?? now;
     final isCurrentMonth =
         monthDate.year == now.year && monthDate.month == now.month;
@@ -404,7 +412,7 @@ class _DailySpending extends StatelessWidget {
           children: [
             Flexible(
               flex: 2,
-              child: Text(_todayLine(data), style: theme.titleLarge),
+              child: Text(_todayLine(data, now), style: theme.titleLarge),
             ),
             if (charted)
               Flexible(
@@ -443,7 +451,9 @@ class _DailySpending extends StatelessWidget {
 }
 
 class _Recent extends StatelessWidget {
-  const _Recent({required this.items});
+  const _Recent({required this.items, required this.now});
+
+  final tz.TZDateTime now;
 
   final List<TransactionItem> items;
 
@@ -466,8 +476,13 @@ class _Recent extends StatelessWidget {
     }
     final groups = <String, List<TransactionItem>>{};
     for (final item in items.take(5)) {
-      final time = DateTime.tryParse(item.transactionTime)?.toLocal();
-      final label = time == null ? '' : formatDayLabel(time).split(' · ').first;
+      final time = DateTime.tryParse(item.transactionTime);
+      final label = time == null
+          ? ''
+          : formatDayLabel(
+              tz.TZDateTime.from(time, now.location),
+              now: now,
+            ).split(' · ').first;
       groups.putIfAbsent(label, () => []).add(item);
     }
     return Column(
@@ -490,6 +505,7 @@ class _Recent extends StatelessWidget {
             if (index > 0) const Divider(),
             TransactionRow(
               item: item,
+              zone: now.location,
               onTap: () =>
                   context.push('/transactions/${item.id}', extra: item),
             ),
@@ -501,7 +517,9 @@ class _Recent extends StatelessWidget {
 }
 
 class _Savings extends StatelessWidget {
-  const _Savings({required this.data});
+  const _Savings({required this.data, required this.now});
+
+  final DateTime now;
 
   final StatisticsOverview data;
 
@@ -512,7 +530,6 @@ class _Savings extends StatelessWidget {
       for (final point in data.dailyTrend)
         point.incomeMinor != 0 || point.netExpenseMinor != 0,
     ];
-    final now = DateTime.now();
     if (monthKey(now) != data.month || active.isEmpty) return 0;
     var index = (now.day - 1).clamp(0, active.length - 1);
     if (!active[index]) index--;

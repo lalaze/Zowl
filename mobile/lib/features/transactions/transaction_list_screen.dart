@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
+import 'package:timezone/timezone.dart' as tz;
 
 import '../../core/api.dart';
 import '../../core/formatters.dart';
@@ -113,15 +114,17 @@ class _TransactionListScreenState extends ConsumerState<TransactionListScreen> {
     await _refresh();
   }
 
-  // Grouping runs only when the loaded items change, not on every rebuild.
+  DateTime get _ledgerNow => tz.TZDateTime.now(ref.read(ledgerZoneProvider));
+
   void _regroup() {
+    final zone = ref.read(ledgerZoneProvider);
     final groups = <String, List<TransactionItem>>{};
     final dayFormat = DateFormat('yyyy-MM-dd');
     for (final item in _items) {
-      final parsed = DateTime.tryParse(item.transactionTime)?.toLocal();
+      final parsed = DateTime.tryParse(item.transactionTime);
       final key = parsed == null
           ? item.transactionTime
-          : dayFormat.format(parsed);
+          : dayFormat.format(tz.TZDateTime.from(parsed, zone));
       groups.putIfAbsent(key, () => []).add(item);
     }
     final dayCurrency = _currency ?? 'CNY';
@@ -183,7 +186,7 @@ class _TransactionListScreenState extends ConsumerState<TransactionListScreen> {
         _total = result.pagination.total;
         _totals = result.totals;
       });
-      ref.invalidate(statisticsProvider('${monthKey()}|CNY'));
+      ref.invalidate(statisticsProvider('${monthKey(_ledgerNow)}|CNY'));
     } on ApiException catch (error) {
       if (!mounted || generation != _generation) return;
       if (_items.isEmpty) {
@@ -233,6 +236,7 @@ class _TransactionListScreenState extends ConsumerState<TransactionListScreen> {
   Widget build(BuildContext context) {
     // Captures post in the background; reload when the app comes back to the foreground.
     ref.listen(foregroundRefreshProvider, (_, _) => _refresh());
+    ref.listen(ledgerZoneProvider, (_, _) => setState(_regroup));
     ref.listen(activityFilterRequestProvider, (_, next) {
       if (next != null) _applyFilterRequest(next);
     });
@@ -252,9 +256,9 @@ class _DayGroup {
   final String key;
 
   // Worked out on every build so the header follows the UI language.
-  String get label {
+  String label(DateTime now) {
     final day = DateTime.tryParse(key);
-    return day == null ? key : formatDayLabel(day);
+    return day == null ? key : formatDayLabel(day, now: now);
   }
 
   final List<TransactionItem> items;

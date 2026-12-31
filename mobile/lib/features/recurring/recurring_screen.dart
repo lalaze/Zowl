@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
-import 'package:timezone/data/latest_all.dart' as zones;
 import 'package:timezone/timezone.dart' as tz;
 
 import '../../core/api.dart';
@@ -23,11 +22,7 @@ import '../common/ze_surfaces.dart';
 part 'expense_editor.dart';
 part 'pending_card.dart';
 
-final _ledgerZone = Provider((ref) {
-  if (tz.timeZoneDatabase.locations.isEmpty) zones.initializeTimeZones();
-  final name = ref.watch(authControllerProvider).value?.timezone;
-  return tz.timeZoneDatabase.locations[name] ?? tz.UTC;
-});
+final _ledgerZone = ledgerZoneProvider;
 
 typedef _Mutation = Future<void> Function(ZowlRepository);
 

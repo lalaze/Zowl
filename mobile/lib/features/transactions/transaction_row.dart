@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:timezone/timezone.dart' as tz;
 
 import '../../core/formatters.dart';
 import '../../core/l10n.dart';
@@ -14,12 +15,14 @@ class TransactionRow extends ConsumerWidget {
     super.key,
     required this.item,
     this.onTap,
+    this.zone,
     this.showDate = false,
     this.padding = const EdgeInsets.symmetric(vertical: 11),
   });
 
   final TransactionItem item;
   final VoidCallback? onTap;
+  final tz.Location? zone;
 
   /// Lists grouped by day only need the time; flat lists need the date.
   final bool showDate;
@@ -39,7 +42,7 @@ class TransactionRow extends ConsumerWidget {
       item.categoryName ?? tr('Uncategorized', '未分类'),
       showDate
           ? formatDateTime(item.transactionTime)
-          : formatTime(item.transactionTime),
+          : formatTime(item.transactionTime, zone: zone),
       if (shopName != null && shopName.isNotEmpty)
         shopName
       else if (item.paymentMethod?.trim().isNotEmpty == true)

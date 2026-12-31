@@ -56,6 +56,43 @@ Future<void> _visitAddSheet(WidgetTester tester, Finder expected) async {
 }
 
 void main() {
+  testWidgets("today's spending follows the account date across midnight", (
+    tester,
+  ) async {
+    final harness = await MobileTestHarness.create();
+    final now = DateTime.now();
+    final east = now.toUtc().add(const Duration(hours: 14));
+    final useEast = east.day != now.day;
+    final today = useEast
+        ? east
+        : now.toUtc().subtract(const Duration(hours: 11));
+    harness.repository.user = SessionUser.fromJson({
+      ...testUserJson,
+      'timezone': useEast ? 'Pacific/Kiritimati' : 'Pacific/Pago_Pago',
+    });
+    harness.repository.statisticsHandler = (month, currency) async =>
+        StatisticsOverview(
+          month: month,
+          currency: currency,
+          summary: testStatistics.summary,
+          recentTransactions: const [],
+          dailyTrend: [
+            if (month == monthKey(today))
+              TrendPoint(
+                label: 'Today',
+                date: today.toIso8601String().substring(0, 10),
+                netExpenseMinor: 1234,
+                incomeMinor: 0,
+              ),
+          ],
+        );
+    await _pumpApp(tester, harness);
+    expect(
+      find.text('Spent ¥12.34 today', skipOffstage: false),
+      findsOneWidget,
+    );
+  });
+
   testWidgets('home exposes loading, monthly facts, and recent transactions', (
     tester,
   ) async {

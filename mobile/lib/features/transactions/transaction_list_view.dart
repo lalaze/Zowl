@@ -33,7 +33,9 @@ extension _TransactionListView on _TransactionListScreenState {
         _dates != null;
     final hasAnyFilter =
         hasAdvancedFilters || _type != null || _search.text.trim().isNotEmpty;
-    final monthOverview = ref.watch(statisticsProvider('${monthKey()}|CNY'));
+    final monthOverview = ref.watch(
+      statisticsProvider('${monthKey(_ledgerNow)}|CNY'),
+    );
     final categoryName = _categoryId == null
         ? null
         : ref
@@ -496,15 +498,16 @@ class _FilterChip extends StatelessWidget {
   );
 }
 
-class _Day extends StatelessWidget {
+class _Day extends ConsumerWidget {
   const _Day({required this.group, required this.onOpen});
 
   final _DayGroup group;
   final ValueChanged<TransactionItem> onOpen;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final t = context.ze;
+    final zone = ref.watch(ledgerZoneProvider);
     final net = group.netMinor;
     return Padding(
       padding: const EdgeInsets.only(top: 10, bottom: 10),
@@ -518,7 +521,7 @@ class _Day extends StatelessWidget {
             children: [
               Expanded(
                 child: Text(
-                  group.label,
+                  group.label(tz.TZDateTime.now(zone)),
                   style: Theme.of(
                     context,
                   ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w800),
@@ -538,7 +541,7 @@ class _Day extends StatelessWidget {
           ),
           for (final (index, item) in group.items.indexed) ...[
             if (index > 0) const Divider(),
-            TransactionRow(item: item, onTap: () => onOpen(item)),
+            TransactionRow(item: item, zone: zone, onTap: () => onOpen(item)),
           ],
         ],
       ),

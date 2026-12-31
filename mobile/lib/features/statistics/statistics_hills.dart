@@ -2,7 +2,7 @@ part of 'statistics_screen.dart';
 
 /// The month so far as a hill: each day's spending piled on the last, with
 /// last month as the ridge behind it and the owl standing on today.
-class _MonthHills extends StatefulWidget {
+class _MonthHills extends ConsumerStatefulWidget {
   const _MonthHills({
     required this.data,
     required this.previous,
@@ -21,11 +21,11 @@ class _MonthHills extends StatefulWidget {
 
   /// Where the owl stands along the day axis, from 0 on day 1 to 1 on the
   /// last day: on today's total, or resting on the field before any spending.
-  static double owlShare(StatisticsOverview data) {
+  static double owlShare(StatisticsOverview data, DateTime now) {
     final days = data.dailyTrend.length;
     final climb = _MonthHillsState._climb(
       data,
-      _MonthHillsState._daysSoFar(data),
+      _MonthHillsState._daysSoFar(data, now),
     );
     if (climb.isEmpty || climb.last <= 0) return _restingShare;
     return days < 2 ? 0 : (climb.length - 1) / (days - 1);
@@ -34,10 +34,10 @@ class _MonthHills extends StatefulWidget {
   static const _restingShare = .85;
 
   @override
-  State<_MonthHills> createState() => _MonthHillsState();
+  ConsumerState<_MonthHills> createState() => _MonthHillsState();
 }
 
-class _MonthHillsState extends State<_MonthHills> {
+class _MonthHillsState extends ConsumerState<_MonthHills> {
   int? _selectedDay;
 
   @override
@@ -59,8 +59,7 @@ class _MonthHillsState extends State<_MonthHills> {
   }
 
   /// Days of [data]'s month that have happened.
-  static int _daysSoFar(StatisticsOverview data) {
-    final now = DateTime.now();
+  static int _daysSoFar(StatisticsOverview data, DateTime now) {
     return monthKey(now) == data.month
         ? math.min(now.day, data.dailyTrend.length)
         : data.dailyTrend.length;
@@ -76,7 +75,10 @@ class _MonthHillsState extends State<_MonthHills> {
   Widget build(BuildContext context) {
     final palette = SkyPalette.of(context);
     final paper = context.ze.canvas;
-    final climb = _climb(widget.data, _daysSoFar(widget.data));
+    final climb = _climb(
+      widget.data,
+      _daysSoFar(widget.data, tz.TZDateTime.now(ref.watch(ledgerZoneProvider))),
+    );
     final behind = widget.previous == null
         ? const <int>[]
         : _climb(widget.previous!, widget.previous!.dailyTrend.length);

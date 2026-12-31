@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:timezone/data/latest_all.dart' as zones;
+import 'package:timezone/timezone.dart' as tz;
 
 import 'api.dart';
 import 'config.dart';
@@ -140,6 +142,12 @@ class AuthController extends AsyncNotifier<SessionUser?> {
 
 final authControllerProvider =
     AsyncNotifierProvider<AuthController, SessionUser?>(AuthController.new);
+
+final ledgerZoneProvider = Provider((ref) {
+  if (tz.timeZoneDatabase.locations.isEmpty) zones.initializeTimeZones();
+  final name = ref.watch(authControllerProvider).value?.timezone;
+  return tz.timeZoneDatabase.locations[name] ?? tz.UTC;
+});
 
 class AppearanceController extends Notifier<AppAppearance> {
   SharedPreferences get _preferences => ref.read(preferencesProvider);
