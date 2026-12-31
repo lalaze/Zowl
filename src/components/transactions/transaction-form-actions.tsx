@@ -78,15 +78,13 @@ export function TransactionFormActions({
   onCancel,
   onMore,
   expanded = false,
-  transactionId,
 }: {
   isSubmitting: boolean;
   layout: "full" | "quick";
   mode: "create" | "edit";
-  onCancel?: () => void;
+  onCancel: () => void;
   onMore: () => void;
   expanded?: boolean;
-  transactionId?: string;
 }) {
   const t = useT();
   if (layout === "quick") {
@@ -125,17 +123,9 @@ export function TransactionFormActions({
 
   return (
     <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
-      <Button type="button" variant="ghost" asChild>
-        <Link
-          href={
-            transactionId
-              ? `/transactions/${transactionId}`
-              : "/transactions"
-          }
-        >
-          <ArrowLeft className="size-4" />
-          {t("Cancel", "取消")}
-        </Link>
+      <Button type="button" variant="ghost" onClick={onCancel} disabled={isSubmitting}>
+        <ArrowLeft className="size-4" />
+        {t("Cancel", "取消")}
       </Button>
       <Button type="submit" disabled={isSubmitting}>
         {isSubmitting ? (

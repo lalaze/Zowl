@@ -41,3 +41,24 @@ for (const [label, destination] of [
     expect(prompts).toBe(1);
   });
 }
+
+test("asks before discarding edits and keeps the draft when declined", async ({ page }) => {
+  await login(page);
+  await page.goto("/transactions");
+  await page.locator("section a[href^='/transactions/']").first().click();
+  await page.getByRole("link", { name: "Edit", exact: true }).click();
+  const description = page.getByLabel("Transaction description");
+  await description.fill("Keep this draft");
+  const cancel = page.getByText("Cancel", { exact: true });
+  const prompts: string[] = [];
+  page.once("dialog", (dialog) => {
+    prompts.push(dialog.message());
+    return dialog.dismiss();
+  });
+  await cancel.click();
+  expect(prompts).toEqual(["Discard unfinished changes?"]);
+  await expect(description).toHaveValue("Keep this draft");
+  page.once("dialog", (dialog) => dialog.accept());
+  await cancel.click();
+  await expect(page.getByRole("heading", { name: "Transaction details" })).toBeVisible();
+});

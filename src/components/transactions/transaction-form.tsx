@@ -338,11 +338,11 @@ export function TransactionForm({
         layout={layout}
         mode={mode}
         onCancel={onCancel ?? (() => {
-          if (!isDirty || window.confirm(t("Discard unfinished changes?", "放弃未完成的修改？"))) router.push("/transactions");
+          if (isDirty && !window.confirm(t("Discard unfinished changes?", "放弃未完成的修改？"))) return;
+          router.push(transactionId ? `/transactions/${transactionId}` : "/transactions");
         })}
         expanded={expanded}
         onMore={() => setExpanded((value) => !value)}
-        transactionId={transactionId}
       />
       </div>
     </form>
