@@ -272,6 +272,12 @@ export function AppShell({
 
       <div className="lg:pl-[240px]">
         <main
+          onKeyDown={(event) => {
+            if (event.key === "Enter" && event.nativeEvent.isComposing &&
+                event.target instanceof HTMLInputElement && event.target.form) {
+              event.preventDefault();
+            }
+          }}
           className={cn(
             "mx-auto w-full pb-28 sm:pb-28 lg:pb-10",
             homePage

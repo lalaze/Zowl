@@ -162,3 +162,27 @@ test("can retry login with the same credentials after losing the connection", as
   await submit.click();
   await expect(page).toHaveURL(/\/$/u);
 });
+
+test("Enter during Chinese composition does not submit the transaction", async ({ page }) => {
+  await login(page);
+  await page.goto("/transactions/new");
+  await page.getByLabel("Amount").fill("11.45");
+  await page.getByRole("button", { name: "Add more details" }).click();
+  const merchant = page.getByLabel("Merchant name");
+  await merchant.focus();
+  const session = await page.context().newCDPSession(page);
+  await session.send("Input.imeSetComposition", { text: "咖啡", selectionStart: 2, selectionEnd: 2 });
+  await page.evaluate(() => {
+    document.addEventListener("submit", (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      document.body.dataset.submitted = "yes";
+    }, true);
+  });
+  await page.keyboard.press("Enter");
+  expect(await page.locator("body").getAttribute("data-submitted")).toBeNull();
+  await session.send("Input.insertText", { text: "咖啡" });
+  await expect(merchant).toHaveValue("咖啡");
+  await page.keyboard.press("Enter");
+  await expect(page.locator("body")).toHaveAttribute("data-submitted", "yes");
+});
