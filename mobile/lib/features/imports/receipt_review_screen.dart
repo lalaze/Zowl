@@ -38,6 +38,7 @@ class ReceiptReviewScreen extends ConsumerStatefulWidget {
 class _ReceiptReviewScreenState extends ConsumerState<ReceiptReviewScreen> {
   late Future<RecognitionReview> _review;
   bool _confirming = false;
+  bool _deciding = false;
 
   @override
   void initState() {
@@ -46,12 +47,15 @@ class _ReceiptReviewScreenState extends ConsumerState<ReceiptReviewScreen> {
   }
 
   void _reload() {
+    if (!mounted) return;
     setState(() {
       _review = ref.read(repositoryProvider).recognitionReview(widget.jobId);
     });
   }
 
   Future<void> _decision(RecognitionItem item, String decision) async {
+    if (_deciding || _confirming) return;
+    setState(() => _deciding = true);
     try {
       await ref.read(repositoryProvider).updateRecognitionItem(
         widget.jobId,
@@ -61,10 +65,13 @@ class _ReceiptReviewScreenState extends ConsumerState<ReceiptReviewScreen> {
       _reload();
     } on ApiException catch (error) {
       if (mounted) context.showMessage(error.message);
+    } finally {
+      if (mounted) setState(() => _deciding = false);
     }
   }
 
   Future<void> _confirm() async {
+    if (_deciding || _confirming) return;
     setState(() => _confirming = true);
     try {
       final result = await ref
@@ -250,6 +257,10 @@ class _ReceiptReviewScreenState extends ConsumerState<ReceiptReviewScreen> {
                                       : _ReceiptCard(
                                           jobId: widget.jobId,
                                           item: review.items[index - 1],
+                                          busy:
+                                              waiting ||
+                                              _deciding ||
+                                              _confirming,
                                           onChanged: _reload,
                                           onDecision: _decision,
                                         ),
@@ -274,7 +285,9 @@ class _ReceiptReviewScreenState extends ConsumerState<ReceiptReviewScreen> {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     ZePrimaryButton(
-                      onPressed: _confirming ? null : _confirm,
+                      onPressed: waiting || _deciding || _confirming
+                          ? null
+                          : _confirm,
                       loading: _confirming,
                       icon: Icons.check_rounded,
                       label: tr('Post selected transactions', '确认选中交易入账'),

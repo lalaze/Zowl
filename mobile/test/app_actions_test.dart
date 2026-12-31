@@ -162,4 +162,20 @@ void main() {
     expect(find.text('13.02'), findsOneWidget);
     expect(find.text('Offline'), findsOneWidget);
   });
+
+  testWidgets('receipt decisions cannot race or reload a closed review', (
+    tester,
+  ) async {
+    final repo = await _open(tester, '/imports/screenshots/job-1');
+    final pending = Completer<RecognitionItem>();
+    repo.updateRecognitionHandler = (_, _, _) => pending.future;
+    await _tap(tester, 'Skip');
+    await tester.tap(find.text('Skip'));
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    pending.complete(testRecognitionItem);
+    await tester.pumpAndSettle();
+    expect(repo.recognitionInputs, hasLength(1));
+    expect(find.text('Balance this month'), findsOneWidget);
+  });
 }

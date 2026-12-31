@@ -4,11 +4,13 @@ class _ReceiptCard extends ConsumerWidget {
   const _ReceiptCard({
     required this.jobId,
     required this.item,
+    required this.busy,
     required this.onChanged,
     required this.onDecision,
   });
   final String jobId;
   final RecognitionItem item;
+  final bool busy;
   final VoidCallback onChanged;
   final Future<void> Function(RecognitionItem, String) onDecision;
 
@@ -270,10 +272,12 @@ class _ReceiptCard extends ConsumerWidget {
                         style: OutlinedButton.styleFrom(
                           minimumSize: const Size(0, 46),
                         ),
-                        onPressed: () async {
-                          await _editReceipt(context, ref, jobId, item);
-                          onChanged();
-                        },
+                        onPressed: busy
+                            ? null
+                            : () async {
+                                await _editReceipt(context, ref, jobId, item);
+                                onChanged();
+                              },
                         icon: const Icon(Icons.edit_rounded, size: 18),
                         label: Text(tr('Edit fields', '编辑字段')),
                       ),
@@ -283,7 +287,7 @@ class _ReceiptCard extends ConsumerWidget {
                       style: OutlinedButton.styleFrom(
                         minimumSize: const Size(72, 46),
                       ),
-                      onPressed: () => onDecision(item, 'skip'),
+                      onPressed: busy ? null : () => onDecision(item, 'skip'),
                       child: Text(tr('Skip', '跳过')),
                     ),
                   ],
@@ -299,7 +303,7 @@ class _ReceiptCard extends ConsumerWidget {
                           ? BorderSide(color: t.primary, width: 2)
                           : null,
                     ),
-                    onPressed: () => onDecision(item, posting),
+                    onPressed: busy ? null : () => onDecision(item, posting),
                     icon: Icon(
                       chosen
                           ? Icons.check_circle_rounded
