@@ -194,7 +194,7 @@ class _PaymentCaptureSettingsScreenState
       context: context,
       builder: (_) => _AutoPostCapDialog(
         title: title,
-        initialYuan: (currentMinor / 100).toStringAsFixed(0),
+        initialYuan: (currentMinor / 100).toStringAsFixed(2),
       ),
     );
     if (input == null) return;

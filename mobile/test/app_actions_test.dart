@@ -382,4 +382,28 @@ void main() {
       expect(find.text('35.80'), findsOneWidget);
     },
   );
+  testWidgets('opening an auto-post limit preserves fractional yuan', (
+    tester,
+  ) async {
+    final repo = await _open(tester, '/settings/payment-capture');
+    repo.notificationCaptureSettingsValue = const NotificationCaptureSettings(
+      autoPostMaxAmountMinor: 12345,
+      autoPostTrustedMaxAmountMinor: 45678,
+    );
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.text('Auto-post limit per transaction'),
+      380,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await _tap(tester, 'Auto-post limit per transaction');
+    expect(find.text('123.45'), findsOneWidget);
+    await _tap(tester, 'Save');
+    expect(
+      repo.notificationCaptureSettingsInputs.single['autoPostMaxAmountMinor'],
+      12345,
+    );
+  });
 }
