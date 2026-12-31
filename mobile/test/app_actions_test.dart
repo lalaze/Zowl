@@ -208,4 +208,32 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Filter transactions'), findsOneWidget);
   });
+  testWidgets(
+    'language and sign out remain reachable after rotating settings',
+    (tester) async {
+      await _open(tester, '/settings');
+      for (final (sheet, action) in [
+        ('Language', 'English'),
+        ('Account and session', 'Sign out'),
+      ]) {
+        await _tap(tester, sheet);
+        tester.platformDispatcher.textScaleFactorTestValue = 2;
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+        await tester.binding.setSurfaceSize(const Size(740, 320));
+        await tester.pumpAndSettle();
+        await tester.ensureVisible(find.text(action).last);
+        await tester.pumpAndSettle();
+        expect(find.text(action).last.hitTestable(), findsOneWidget);
+        await tester.tap(find.text(action).last);
+        await tester.pumpAndSettle();
+        if (sheet == 'Language') {
+          await tester.binding.handlePopRoute();
+          tester.platformDispatcher.clearTextScaleFactorTestValue();
+          await tester.binding.setSurfaceSize(const Size(390, 844));
+          await tester.pumpAndSettle();
+        }
+      }
+      expect(find.text('Welcome back'), findsOneWidget);
+    },
+  );
 }
