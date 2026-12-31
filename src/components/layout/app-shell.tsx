@@ -27,6 +27,7 @@ import { LedgerTimeZone } from "@/components/layout/ledger-time-zone";
 import { UserAvatar } from "@/components/layout/user-avatar";
 import { Button } from "@/components/ui/button";
 import type { SessionUser } from "@/lib/auth/session";
+import { calendarDate, localTime, shiftDay } from "@/services/recurring-expense-service/calendar";
 import { cn } from "@/lib/utils";
 
 const desktopNavigation = [
@@ -193,6 +194,32 @@ export function AppShell({
   const t = useT();
   const pathname = usePathname();
   const homePage = pathname === "/";
+  const router = useRouter();
+
+  useEffect(() => {
+    const timezone = user.timezone;
+    let day = calendarDate(new Date(), timezone);
+    let timer: number;
+
+    function schedule() {
+      window.clearTimeout(timer);
+      const now = new Date();
+      const today = calendarDate(now, timezone);
+      if (today !== day) {
+        day = today;
+        router.refresh();
+      }
+      const midnight = localTime(shiftDay(today, 1), timezone);
+      timer = window.setTimeout(schedule, Date.parse(midnight) - now.getTime());
+    }
+
+    schedule();
+    document.addEventListener("visibilitychange", schedule);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener("visibilitychange", schedule);
+    };
+  }, [router, user.timezone]);
 
   return (
     <div className="min-h-dvh bg-app">
