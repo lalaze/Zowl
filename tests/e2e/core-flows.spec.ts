@@ -38,7 +38,7 @@ async function authenticatedHeaders(page: Page) {
 
 async function voidTransactions(page: Page, transactionIds: string[]) {
   const headers = await authenticatedHeaders(page);
-  for (const [index, transactionId] of transactionIds.entries()) {
+  for (const transactionId of transactionIds) {
     const detailResponse = await page.request.get(
       `/api/transactions/${transactionId}`,
       { headers },
@@ -51,7 +51,7 @@ async function voidTransactions(page: Page, transactionIds: string[]) {
       headers,
       data: {
         expectedRevisionId: detail.data.currentRevisionId,
-        operationId: `e2e-quick-entry-cleanup-${index}`,
+        operationId: `e2e-cleanup-${transactionId}`,
       },
     });
   }
@@ -721,4 +721,31 @@ test.describe.serial("core money flows", () => {
     // dev 模式下Delete接口首次编译较慢，放宽等待时间
     await expect(category).toHaveCount(0, { timeout: 15_000 });
   });
+});
+
+test("shows the whole filtered day's subtotal on both sides of a page break", async ({ page }) => {
+  await login(page);
+  const merchant = `PageBreak${Date.now()}`;
+  const ids: string[] = [];
+  try {
+    for (const [index, amount] of ["12.34", "9.87"].entries()) {
+      const response = await page.request.post("/api/transactions", {
+        data: {
+          type: "expense", amount, currency: "CNY", merchantName: merchant,
+          description: null, categoryId: null, paymentMethod: null,
+          transactionTime: `2025-11-02T0${index}:30:00.000Z`,
+          confirmation: { id: `${merchant}-${index}`, version: 1 },
+        },
+      });
+      expect(response.status()).toBe(201);
+      ids.push((await response.json()).data.id);
+    }
+    await page.goto(`/transactions?limit=1&keyword=${merchant}`);
+    await expect(page.getByText("Out ¥22.21")).toBeVisible();
+    await page.getByRole("link", { name: "Next", exact: true }).click();
+    await expect(page).toHaveURL(/page=2/u);
+    await expect(page.getByText("Out ¥22.21")).toBeVisible();
+  } finally {
+    await voidTransactions(page, ids);
+  }
 });

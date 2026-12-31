@@ -9,6 +9,7 @@ import { requireCurrentUserForRender } from "@/lib/auth/session";
 import { translator } from "@/lib/i18n/locale";
 import { getLocaleForRender, getTForRender } from "@/lib/i18n/server";
 import { localizeServerData } from "@/lib/i18n/server-messages";
+import { calendarDate } from "@/services/recurring-expense-service/calendar";
 import { screenshotRecognitionService } from "@/services/screenshot-recognition-service";
 import { transactionService } from "@/services/transaction-service";
 import {
@@ -64,6 +65,22 @@ export default async function TransactionsPage({
     ? parsedQuery.data
     : transactionListQuerySchema.parse({});
   const result = transactionService.listPage(user.id, query);
+  // Only the first and last days can extend beyond this page.
+  const { page, totalPages } = result.pagination;
+  const boundaryTotals: Record<string, typeof result.totals> = {};
+  for (const item of [
+    page > 1 && result.items.at(0),
+    page < totalPages && result.items.at(-1),
+  ]) {
+    if (!item) continue;
+    const day = calendarDate(new Date(item.transactionTime), user.timezone);
+    if (boundaryTotals[day]) continue;
+    boundaryTotals[day] = query.dateFrom === day && query.dateTo === day
+      ? result.totals
+      : transactionService.listPage(user.id, {
+          ...query, dateFrom: day, dateTo: day, page: 1, limit: 1,
+        }).totals;
+  }
   const categories = transactionService.listCategories(user.id);
   const recognitionProvider = localizeServerData(
     screenshotRecognitionService.providerInfo(),
@@ -95,6 +112,7 @@ export default async function TransactionsPage({
       />
       <TransactionFilters categories={categories} query={query} />
       <TransactionList
+        boundaryTotals={boundaryTotals}
         search={listSearch(rawQuery)}
         filtered={hasFilters}
         items={result.items}

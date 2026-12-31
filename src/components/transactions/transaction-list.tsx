@@ -23,6 +23,7 @@ import {
 } from "@/lib/transaction-display";
 import { calendarDate, shiftDay } from "@/services/recurring-expense-service/calendar";
 import { cn } from "@/lib/utils";
+import type { transactionService } from "@/services/transaction-service";
 import type { TransactionView } from "@/types/transaction";
 
 /** Daily group date format: transactions are descending by time, with consecutive entries on the same day grouped together */
@@ -52,11 +53,13 @@ function badgeBackground(type: TransactionView["type"]) {
 export function TransactionList({
   items,
   totalCount,
+  boundaryTotals,
   search,
   filtered = false,
 }: {
   items: TransactionView[];
   totalCount: number;
+  boundaryTotals: Record<string, ReturnType<typeof transactionService.listPage>["totals"]>;
   search: string;
   filtered?: boolean;
 }) {
@@ -97,17 +100,20 @@ export function TransactionList({
             : key === yesterdayKey
               ? t("Yesterday · ", "昨天 · ")
               : "";
+        const totals = boundaryTotals[key];
+        const cny = totals?.find((entry) => entry.currency === "CNY");
         group = {
           key,
           label: `${prefix}${baseLabel}`,
           items: [],
-          expenseMinor: 0,
-          incomeMinor: 0,
-          hasForeignCurrency: false,
+          expenseMinor: cny?.expenseMinor ?? 0,
+          incomeMinor: (cny?.incomeMinor ?? 0) + (cny?.refundMinor ?? 0),
+          hasForeignCurrency: totals?.some((entry) => entry.currency !== "CNY") ?? false,
         };
         groups.push(group);
       }
       group.items.push(item);
+      if (boundaryTotals[key]) continue;
       // 小计只汇总 CNY，避免多币种直接相加产生误导（与统计口径一致）
       if (item.currency === "CNY") {
         if (isIncoming(item.type)) group.incomeMinor += item.amountMinor;
@@ -117,7 +123,7 @@ export function TransactionList({
       }
     }
     return groups;
-  }, [items, locale, t, timeZone]);
+  }, [boundaryTotals, items, locale, t, timeZone]);
 
   function toggle(id: string) {
     setSelected((current) => {
