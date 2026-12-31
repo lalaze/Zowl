@@ -62,6 +62,8 @@ Future<void> _returnAfterChange(
   await _scroll(tester);
   await tester.tap(find.text('Shop 14'));
   await tester.pumpAndSettle();
+  tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+  tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
   tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
   harness.repository.transactionValue = TransactionItem.fromJson({
     ...testTransactionJson,
@@ -70,6 +72,8 @@ Future<void> _returnAfterChange(
     'transactionTime': '2026-07-18T04:36:00.000Z',
     ...changes,
   });
+  tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+  tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
   tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
   await tester.pumpAndSettle();
   await tester.pageBack();
@@ -77,6 +81,37 @@ Future<void> _returnAfterChange(
 }
 
 void main() {
+  for (final filter in ['type', 'category', 'search']) {
+    testWidgets('a changed payment leaves the active $filter filter', (
+      tester,
+    ) async {
+      final harness = await _activity(tester);
+      switch (filter) {
+        case 'type':
+          await _tap(tester, 'Expense');
+        case 'category':
+          await tester.tap(find.byTooltip('More filters'));
+          await tester.pumpAndSettle();
+          await _tap(tester, 'Food');
+          await _tap(tester, 'Apply');
+        case 'search':
+          await tester.tap(find.byTooltip('Search'));
+          await tester.pumpAndSettle();
+          await tester.enterText(find.byType(SearchBar), 'shop');
+          await tester.testTextInput.receiveAction(TextInputAction.search);
+          await tester.pumpAndSettle();
+      }
+      await _returnAfterChange(tester, harness, {
+        if (filter == 'type') 'type': 'income',
+        if (filter == 'category') 'categoryId': null,
+        if (filter == 'search') 'merchantName': 'Cafe',
+      });
+      expect(find.text('Shop 13'), findsOneWidget);
+      expect(find.text('Shop 14'), findsNothing);
+      expect(find.text('Cafe'), findsNothing);
+    });
+  }
+
   testWidgets(
     'a changed time moves the open payment between its new neighbors',
     (tester) async {

@@ -258,6 +258,27 @@ class _TransactionListScreenState extends ConsumerState<TransactionListScreen> {
     _openedId = null;
   }
 
+  bool _matchesFilters(TransactionItem item) {
+    if (_type != null && item.type != _type) return false;
+    if (_source != null && item.source != _source) return false;
+    if (_currency != null && item.currency != _currency) return false;
+    if (_uncategorized && item.categoryId != null) return false;
+    if (_categoryId != null && item.categoryId != _categoryId) return false;
+    final dates = _dates;
+    if (dates != null) {
+      final local = tz.TZDateTime.from(
+        DateTime.parse(item.transactionTime),
+        ref.read(ledgerZoneProvider),
+      );
+      final day = DateTime(local.year, local.month, local.day);
+      if (day.isBefore(dates.start) || day.isAfter(dates.end)) return false;
+    }
+    final keyword = _search.text.trim().toLowerCase();
+    return keyword.isEmpty ||
+        (item.merchantName ?? '').toLowerCase().contains(keyword) ||
+        (item.description ?? '').toLowerCase().contains(keyword);
+  }
+
   Future<void> _refreshItem(String id) async {
     final revision = ref.read(ledgerRefreshProvider);
     TransactionItem? updated;
@@ -273,7 +294,7 @@ class _TransactionListScreenState extends ConsumerState<TransactionListScreen> {
     final index = _items.indexWhere((item) => item.id == id);
     if (index < 0) return;
     final previous = _items.removeAt(index);
-    if (updated != null) {
+    if (updated != null && _matchesFilters(updated)) {
       var position = index;
       if (updated.transactionTime != previous.transactionTime) {
         final time = DateTime.parse(updated.transactionTime);
