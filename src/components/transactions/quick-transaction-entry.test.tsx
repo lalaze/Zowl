@@ -11,6 +11,8 @@ import "@testing-library/jest-dom/vitest";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { I18nProvider } from "@/components/i18n/i18n-provider";
+import { LedgerTimeZone } from "@/components/layout/ledger-time-zone";
+import { TransactionForm } from "@/components/transactions/transaction-form";
 import { QuickTransactionEntry } from "@/components/transactions/quick-transaction-entry";
 
 const routerState = vi.hoisted(() => ({
@@ -338,4 +340,29 @@ describe("QuickTransactionEntry", () => {
     expect(await screen.findByText("请输入金额")).toBeVisible();
     expect(screen.getByRole("alert")).toHaveTextContent("请先检查标出的字段再入账");
   });
+});
+
+it("updates the blank form at ledger midnight and preserves a chosen date", () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  try {
+    const form = () => (
+      <LedgerTimeZone value="Asia/Shanghai">
+        <TransactionForm mode="create" layout="quick" categories={categories} />
+      </LedgerTimeZone>
+    );
+    vi.setSystemTime(new Date("2026-12-31T15:59:00Z"));
+    const { rerender } = render(form());
+    vi.setSystemTime(new Date("2026-12-31T16:00:00Z"));
+    rerender(form());
+    fireEvent.click(screen.getByRole("button", { name: "Add more details" }));
+    const time = screen.getByLabelText("Transaction time");
+    expect(time).toHaveValue("2027-01-01T00:00");
+
+    fireEvent.change(time, { target: { value: "2026-12-30T18:00" } });
+    vi.setSystemTime(new Date("2027-01-01T16:00:00Z"));
+    rerender(form());
+    expect(time).toHaveValue("2026-12-30T18:00");
+  } finally {
+    vi.useRealTimers();
+  }
 });

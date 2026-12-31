@@ -82,8 +82,11 @@ export function TransactionForm({
   } | null>(null);
   const amendmentOperationRef = useRef<string | null>(null);
   const amendmentOverrideRef = useRef<string | null>(null);
+  const defaultValues = transactionFormDefaultValues(initialValue, timeZone);
   const {
     register,
+    getValues,
+    resetField,
     handleSubmit,
     control,
     setValue,
@@ -91,8 +94,16 @@ export function TransactionForm({
     formState: { errors, isSubmitting, isDirty },
   } = useForm<TransactionFormValues>({
     resolver: zodResolver(schema),
-    defaultValues: transactionFormDefaultValues(initialValue, timeZone),
+    defaultValues,
   });
+  const defaultTime = defaultValues.transactionTime;
+  useEffect(() => {
+    if (mode !== "create" || isDirty) return;
+    if (getValues("transactionTime").slice(0, 10) !== defaultTime.slice(0, 10)) {
+      resetField("transactionTime", { defaultValue: defaultTime });
+    }
+  }, [defaultTime, getValues, isDirty, mode, resetField]);
+
   const selectedType = useWatch({ control, name: "type" });
   const selectedCurrency = useWatch({ control, name: "currency" });
   const filteredCategories = categories.filter(
