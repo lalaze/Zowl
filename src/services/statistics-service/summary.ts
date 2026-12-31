@@ -90,7 +90,7 @@ export function calculateMonthChange(
     previousMinor,
     deltaMinor,
     ratePercent:
-      Math.round((deltaMinor / Math.abs(previousMinor)) * 10_000) / 100,
+      Math.round((deltaMinor * 10_000) / Math.abs(previousMinor)) / 100,
     status: deltaMinor === 0 ? "unchanged" : deltaMinor > 0 ? "up" : "down",
   };
 }

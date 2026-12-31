@@ -136,7 +136,7 @@ export function createStatisticsResponses(database: Database) {
         summary.grossExpenseMinor === 0
           ? 0
           : Math.round(
-              (Number(row.amountMinor) / summary.grossExpenseMinor) * 10_000,
+              (Number(row.amountMinor) * 10_000) / summary.grossExpenseMinor,
             ) / 100,
     }));
 
@@ -154,7 +154,7 @@ export function createStatisticsResponses(database: Database) {
         summary.grossExpenseMinor === 0
           ? 0
           : Math.round(
-              (Number(row.amountMinor) / summary.grossExpenseMinor) * 10_000,
+              (Number(row.amountMinor) * 10_000) / summary.grossExpenseMinor,
             ) / 100,
     }));
 

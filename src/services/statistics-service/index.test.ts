@@ -297,6 +297,19 @@ describe("statistics service", () => {
     );
   });
 
+  it("rounds category, source and month changes at exact half basis points", () => {
+    addTransaction({ amountMinor: 800, transactionTime: "2026-06-02T00:00:00.000Z" });
+    addTransaction({ amountMinor: 57, categoryId: "food-a", source: "alipay", transactionTime: "2026-07-01T00:00:00.000Z" });
+    addTransaction({ amountMinor: 743, transactionTime: "2026-07-02T00:00:00.000Z" });
+    addTransaction({ type: "refund", amountMinor: 7, transactionTime: "2026-07-03T00:00:00.000Z" });
+
+    const overview = service.overview({ userId: "user-a", month: "2026-07", timeZone: "UTC" });
+    expect.soft(overview.categoryDistribution.find((row) => row.categoryId === "food-a")?.sharePercent).toBe(7.13);
+    expect.soft(overview.sourceDistribution.find((row) => row.source === "alipay")?.sharePercent).toBe(7.13);
+    expect.soft(overview.changes.netExpense.ratePercent).toBe(-0.87);
+    expect(calculateMonthChange(857, 800).ratePercent).toBe(7.13);
+  });
+
   it("defines month-over-month changes when the previous value is zero", () => {
     expect(calculateMonthChange(0, 0)).toMatchObject({ ratePercent: 0, status: "unchanged" });
     expect(calculateMonthChange(100, 0)).toMatchObject({ ratePercent: null, status: "new" });
