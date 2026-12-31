@@ -273,7 +273,9 @@ export function AppShell({
       <div className="lg:pl-[240px]">
         <main
           onKeyDown={(event) => {
-            if (event.key === "Enter" && event.nativeEvent.isComposing &&
+            // Safari ends composition before this keydown; only keyCode 229 still marks it as IME input.
+            if (event.key === "Enter" &&
+                (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) &&
                 event.target instanceof HTMLInputElement && event.target.form) {
               event.preventDefault();
             }

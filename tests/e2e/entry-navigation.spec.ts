@@ -186,3 +186,16 @@ test("Enter during Chinese composition does not submit the transaction", async (
   await page.keyboard.press("Enter");
   await expect(page.locator("body")).toHaveAttribute("data-submitted", "yes");
 });
+
+test("Safari's Enter after composition ends does not submit the transaction", async ({ page }) => {
+  await login(page);
+  await page.goto("/transactions/new");
+  await page.getByRole("button", { name: "Add more details" }).click();
+  // Safari fires compositionend first, so only the legacy keyCode marks the key as IME input.
+  const prevented = await page.getByLabel("Merchant name").evaluate((input) => [229, 13].map((keyCode) => {
+    const event = new KeyboardEvent("keydown", { key: "Enter", keyCode, bubbles: true, cancelable: true });
+    input.dispatchEvent(event);
+    return event.defaultPrevented;
+  }));
+  expect(prevented).toEqual([true, false]);
+});
