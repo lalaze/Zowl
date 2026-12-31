@@ -1,7 +1,8 @@
 part of 'notification_capture_screen.dart';
 
 class _MerchantQuickConfirmDialog extends StatefulWidget {
-  const _MerchantQuickConfirmDialog();
+  const _MerchantQuickConfirmDialog({required this.post});
+  final Future<void> Function(String merchant) post;
 
   @override
   State<_MerchantQuickConfirmDialog> createState() =>
@@ -11,6 +12,8 @@ class _MerchantQuickConfirmDialog extends StatefulWidget {
 class _MerchantQuickConfirmDialogState
     extends State<_MerchantQuickConfirmDialog> {
   final _controller = TextEditingController();
+  bool _saving = false;
+  String? _error;
 
   @override
   void dispose() {
@@ -18,13 +21,37 @@ class _MerchantQuickConfirmDialogState
     super.dispose();
   }
 
-  void _submit() {
+  Future<void> _submit() async {
     final merchantName = _controller.text.trim();
-    if (merchantName.isNotEmpty) Navigator.pop(context, merchantName);
+    if (_saving || merchantName.isEmpty) return;
+    setState(() => _saving = true);
+    try {
+      await widget.post(merchantName);
+      if (mounted) {
+        Navigator.pop(
+          context,
+          tr('Merchant added and transaction posted', '已补充商户并入账'),
+        );
+      }
+    } on ApiException catch (error) {
+      if (!mounted) return;
+      if (error.statusCode == 409 || error.statusCode == 404) {
+        Navigator.pop(context, error.message);
+        return;
+      }
+      setState(() {
+        _saving = false;
+        _error = error.message;
+      });
+    }
   }
 
   @override
-  Widget build(BuildContext context) => AlertDialog(
+  Widget build(BuildContext context) =>
+      PopScope(canPop: !_saving, child: _dialog(context));
+
+  Widget _dialog(BuildContext context) => AlertDialog(
+    scrollable: true,
     title: Text(tr('Add merchant', '补充商户')),
     content: Column(
       mainAxisSize: MainAxisSize.min,
@@ -33,9 +60,11 @@ class _MerchantQuickConfirmDialogState
         TextField(
           controller: _controller,
           autofocus: true,
+          enabled: !_saving,
           maxLength: 120,
           textInputAction: TextInputAction.done,
           decoration: InputDecoration(
+            errorText: _error,
             labelText: tr('Merchant name', '商户名称'),
             hintText: tr('For example: Mountain Cafe', '例如：山岚咖啡'),
           ),
@@ -53,11 +82,11 @@ class _MerchantQuickConfirmDialogState
     ),
     actions: [
       TextButton(
-        onPressed: () => Navigator.pop(context),
+        onPressed: _saving ? null : () => Navigator.pop(context),
         child: Text(tr('Cancel', '取消')),
       ),
       FilledButton(
-        onPressed: _submit,
+        onPressed: _saving ? null : _submit,
         child: Text(tr('Save and post', '保存并入账')),
       ),
     ],

@@ -280,4 +280,43 @@ void main() {
     await tester.pumpAndSettle();
     expect(await container.read(pendingReviewCountProvider.future), 0);
   });
+  testWidgets('adding a missing merchant keeps the name if posting fails', (
+    tester,
+  ) async {
+    final repo = await _open(tester, '/imports/notifications');
+    repo.notificationCapturePage = const NotificationCapturePage(
+      items: [
+        NotificationCaptureItem(
+          id: 'missing',
+          platform: 'alipay',
+          notificationPostedAt: '2026-07-18T04:30:00Z',
+          transactionTime: '2026-07-18T04:30:00Z',
+          amountMinor: 1800,
+          currency: 'CNY',
+          confidenceBasisPoints: 9000,
+          duplicateStatus: 'unique',
+          status: 'reviewing',
+        ),
+      ],
+      pagination: Pagination(page: 1, limit: 20, total: 1, totalPages: 1),
+      pendingCount: 1,
+    );
+    final c = ProviderScope.containerOf(tester.element(find.byType(ZowlApp)));
+    c.invalidate(notificationCapturePageProvider);
+    await tester.pumpAndSettle();
+    await _tap(tester, '+ Add merchant');
+    final pending = Completer<Map<String, dynamic>>();
+    repo.quickConfirmNotificationCaptureHandler = (_, _) => pending.future;
+    await tester.enterText(find.byType(TextField), 'Rain Cafe');
+    await _tap(tester, 'Save and post');
+    pending.completeError(_offline);
+    await tester.pumpAndSettle();
+    expect(find.text('Rain Cafe'), findsOneWidget);
+    expect(find.text('Offline'), findsOneWidget);
+    repo.quickConfirmNotificationCaptureHandler = null;
+    await _tap(tester, 'Save and post');
+    await tester.pumpAndSettle();
+    expect(find.text('Add merchant'), findsNothing);
+    expect(repo.notificationCaptureInputs.last['merchantName'], 'Rain Cafe');
+  });
 }

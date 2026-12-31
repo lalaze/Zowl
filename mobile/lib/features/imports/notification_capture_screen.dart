@@ -276,24 +276,21 @@ class _NotificationCaptureScreenState
   }
 
   Future<void> _quickAddMerchant(NotificationCaptureItem item) async {
-    final merchantName = await showDialog<String>(
+    final message = await showDialog<String>(
       context: context,
-      builder: (_) => const _MerchantQuickConfirmDialog(),
+      builder: (_) => _MerchantQuickConfirmDialog(
+        post: (merchantName) => ref
+            .read(repositoryProvider)
+            .quickConfirmNotificationCapture(
+              item.id,
+              version: item.confirmationVersion,
+              merchantName: merchantName,
+            ),
+      ),
     );
-    if (merchantName == null || !mounted || _busyIds.contains(item.id)) return;
-    await _runItemAction(
-      itemId: item.id,
-      action: () => ref
-          .read(repositoryProvider)
-          .quickConfirmNotificationCapture(
-            item.id,
-            version: item.confirmationVersion,
-            merchantName: merchantName,
-          ),
-      resultMessage: () =>
-          tr('Merchant added and transaction posted', '已补充商户并入账'),
-      refreshOnError: true,
-    );
+    if (message == null || !mounted) return;
+    await _refresh();
+    if (mounted) context.showMessage(message);
   }
 
   @override
