@@ -8,6 +8,7 @@ import 'package:timezone/timezone.dart' as tz;
 
 import 'api.dart';
 import 'config.dart';
+import 'day_time.dart';
 import 'l10n.dart';
 import 'models.dart';
 import 'native_language.dart';
@@ -147,6 +148,17 @@ final ledgerZoneProvider = Provider((ref) {
   if (tz.timeZoneDatabase.locations.isEmpty) zones.initializeTimeZones();
   final name = ref.watch(authControllerProvider).value?.timezone;
   return tz.timeZoneDatabase.locations[name] ?? tz.UTC;
+});
+
+final ledgerTodayProvider = Provider.autoDispose((ref) {
+  ref.watch(foregroundRefreshProvider);
+  final zone = ref.watch(ledgerZoneProvider);
+  final now = ledgerNow(zone);
+  // The next local midnight can be 23 or 25 hours from today's.
+  final tomorrow = tz.TZDateTime(zone, now.year, now.month, now.day + 1);
+  final timer = Timer(tomorrow.difference(now), ref.invalidateSelf);
+  ref.onDispose(timer.cancel);
+  return tz.TZDateTime(zone, now.year, now.month, now.day);
 });
 
 class AppearanceController extends Notifier<AppAppearance> {

@@ -34,7 +34,7 @@ extension _TransactionListView on _TransactionListScreenState {
     final hasAnyFilter =
         hasAdvancedFilters || _type != null || _search.text.trim().isNotEmpty;
     final monthOverview = ref.watch(
-      statisticsProvider('${monthKey(_ledgerNow)}|CNY'),
+      statisticsProvider('${monthKey(ref.watch(ledgerTodayProvider))}|CNY'),
     );
     final categoryName = _categoryId == null
         ? null
@@ -521,7 +521,7 @@ class _Day extends ConsumerWidget {
             children: [
               Expanded(
                 child: Text(
-                  group.label(ledgerNow(zone)),
+                  group.label(ref.watch(ledgerTodayProvider)),
                   style: Theme.of(
                     context,
                   ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w800),

@@ -6,7 +6,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
-import '../../core/day_time.dart';
 import '../../core/formatters.dart';
 import '../../core/l10n.dart';
 import '../../core/models.dart';
@@ -41,7 +40,7 @@ class _StatisticsScreenState extends ConsumerState<StatisticsScreen> {
   @override
   void initState() {
     super.initState();
-    final now = ledgerNow(ref.read(ledgerZoneProvider));
+    final now = ref.read(ledgerTodayProvider);
     _month = DateTime(now.year, now.month);
     final requested = ref.read(insightsSectionRequestProvider);
     if (requested != null) {
@@ -109,7 +108,7 @@ class _StatisticsScreenState extends ConsumerState<StatisticsScreen> {
   String get _key => '${monthKey(_month)}|$_currency';
 
   bool get _isCurrentMonth {
-    final now = ledgerNow(ref.read(ledgerZoneProvider));
+    final now = ref.read(ledgerTodayProvider);
     return _month.year == now.year && _month.month == now.month;
   }
 
@@ -118,6 +117,11 @@ class _StatisticsScreenState extends ConsumerState<StatisticsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    ref.listen(ledgerTodayProvider, (previous, today) {
+      if (previous != null && DateUtils.isSameMonth(_month, previous)) {
+        setState(() => _month = DateTime(today.year, today.month));
+      }
+    });
     ref.listen(insightsSectionRequestProvider, (_, next) {
       if (next != null) {
         setState(() => _applyInsightsRequest(next));
@@ -246,10 +250,7 @@ class _StatisticsScreenState extends ConsumerState<StatisticsScreen> {
         const SizedBox(height: 6),
         _Highlight(
           message: _highlight(data, _currency),
-          tipAt: _MonthHills.owlShare(
-            data,
-            ledgerNow(ref.read(ledgerZoneProvider)),
-          ),
+          tipAt: _MonthHills.owlShare(data, ref.watch(ledgerTodayProvider)),
         ),
         const SizedBox(height: 14),
         Row(
