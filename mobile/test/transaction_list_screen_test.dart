@@ -299,9 +299,7 @@ void main() {
           requests++;
           if (requests == 3) await next.future;
           if (requests == 4) await repair.future;
-          final limit = change == 'change between batches'
-              ? request.limit.clamp(1, 40)
-              : request.limit;
+          final limit = request.limit;
           if (change == 'change between batches' && requests == 5) {
             rows.removeAt(4);
           }
@@ -347,6 +345,7 @@ void main() {
         final y = tester.getTopLeft(anchor).dy;
         expect(y, inInclusiveRange(150, 600));
 
+        final originalIds = rows.map((item) => item.id).toList();
         if (change != 'void') rows.insert(0, _transaction(90));
         if (change == 'void' || change == 'replace') rows.removeAt(2);
         if (change == 'resume') {
@@ -379,21 +378,32 @@ void main() {
         expect(find.text('Paged merchant 55'), findsOneWidget);
         await bottom();
         await tester.pumpAndSettle();
-        expect(
-          requests,
-          lessThanOrEqualTo(change == 'change between batches' ? 8 : 5),
-        );
-        expect(
-          tester
-              .widgetList<TransactionRow>(find.byType(TransactionRow))
-              .map((row) => row.item.id),
-          rows.map((item) => item.id),
-        );
-        await tester.drag(ledger, const Offset(0, 5500));
+        expect(requests, switch (change) {
+          'change again' || 'change between batches' => 6,
+          _ => 5,
+        });
+        Iterable<String> displayedIds() => tester
+            .widgetList<TransactionRow>(find.byType(TransactionRow))
+            .map((row) => row.item.id);
+        expect(displayedIds(), originalIds);
+        final controller = tester.widget<CustomScrollView>(ledger).controller!;
+        controller.jumpTo(1);
         await tester.pumpAndSettle();
         expect(find.text('${rows.length} items'), findsOneWidget);
         final sum = rows.fold<int>(0, (sum, row) => sum + row.amountMinor);
         expect(find.text('¥${(sum / 100).toStringAsFixed(2)}'), findsOneWidget);
+        expect(displayedIds(), originalIds);
+
+        controller.jumpTo(0);
+        await tester.pumpAndSettle();
+        expect(displayedIds(), rows.take(20).map((item) => item.id));
+        for (var page = 2; page <= 4; page++) {
+          await bottom();
+          await tester.pumpAndSettle();
+        }
+        expect(displayedIds(), rows.map((item) => item.id));
+        controller.jumpTo(0);
+        await tester.pumpAndSettle();
         expect(
           find.text('-¥${(sum / 100).toStringAsFixed(2)}'),
           findsOneWidget,
@@ -401,6 +411,69 @@ void main() {
       },
     );
   }
+
+  testWidgets('returning from details updates only the amended or voided row', (
+    tester,
+  ) async {
+    final harness = await MobileTestHarness.create();
+    final rows = List.generate(20, _transaction);
+    harness.repository.transactionsHandler = (_) async => TransactionPage(
+      items: [...rows],
+      pagination: Pagination(
+        page: 1,
+        limit: 20,
+        total: rows.length,
+        totalPages: 1,
+      ),
+    );
+    harness.repository.transactionHandler = (id) async => rows.firstWhere(
+      (row) => row.id == id,
+      orElse: () => throw const ApiException(
+        statusCode: 404,
+        code: 'TRANSACTION_NOT_FOUND',
+        message: 'Voided',
+      ),
+    );
+    final router = GoRouter(
+      routes: [
+        GoRoute(path: '/', builder: (_, _) => const TransactionListScreen()),
+        GoRoute(
+          path: '/transactions/:id',
+          builder: (_, _) => const Scaffold(body: Text('Details')),
+        ),
+      ],
+    );
+    addTearDown(router.dispose);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: harness.overrides,
+        child: MaterialApp.router(routerConfig: router),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final ledger = find.byType(CustomScrollView);
+    final container = ProviderScope.containerOf(tester.element(ledger));
+    final controller = tester.widget<CustomScrollView>(ledger).controller!;
+    controller.jumpTo(controller.position.maxScrollExtent - 150);
+    await tester.pumpAndSettle();
+    final y = tester.getTopLeft(find.text('Paged merchant 14')).dy;
+    for (final amend in [true, false]) {
+      await tester.tap(find.text(amend ? 'Paged merchant 15' : 'Amended'));
+      await tester.pumpAndSettle();
+      expect(find.text('Details'), findsOneWidget);
+      if (amend) {
+        rows[15] = _transaction(15, merchant: 'Amended');
+      } else {
+        rows.removeAt(15);
+      }
+      container.read(ledgerRefreshProvider.notifier).refresh();
+      router.go('/');
+      await tester.pumpAndSettle();
+      expect(tester.getTopLeft(find.text('Paged merchant 14')).dy, y);
+      expect(find.text('Paged merchant 15'), findsNothing);
+      expect(find.text('Amended'), amend ? findsOneWidget : findsNothing);
+    }
+  });
 
   testWidgets('a void on another device does not skip the next payment', (
     tester,
@@ -431,6 +504,12 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Paged merchant 12'), findsOneWidget);
+    expect(find.text('Paged merchant 13'), findsOneWidget);
+    tester
+        .widget<CustomScrollView>(find.byType(CustomScrollView))
+        .controller!
+        .jumpTo(0);
+    await tester.pumpAndSettle();
     expect(find.text('Paged merchant 0', skipOffstage: false), findsNothing);
   });
 
