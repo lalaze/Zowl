@@ -173,6 +173,7 @@ class _NotificationCaptureScreenState
           await showDialog<bool>(
             context: context,
             builder: (context) => AlertDialog(
+              scrollable: true,
               title: Text(tr('This may already be recorded', '这笔可能已经记过')),
               content: Column(
                 mainAxisSize: MainAxisSize.min,

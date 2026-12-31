@@ -236,4 +236,26 @@ void main() {
       expect(find.text('Welcome back'), findsOneWidget);
     },
   );
+
+  testWidgets(
+    'duplicate details are readable before choosing whether to post',
+    (tester) async {
+      await _open(tester, '/imports/notifications');
+      await _tap(tester, 'Post');
+      tester.platformDispatcher.textScaleFactorTestValue = 1.5;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await tester.binding.setSurfaceSize(const Size(740, 320));
+      await tester.pumpAndSettle();
+      final explanation = find.textContaining('A bank debit');
+      await tester.ensureVisible(explanation);
+      await tester.pumpAndSettle();
+      expect(
+        tester.getBottomLeft(explanation).dy,
+        lessThanOrEqualTo(tester.getTopLeft(find.text('Cancel')).dy),
+      );
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      expect(find.text('Post anyway'), findsNothing);
+    },
+  );
 }
