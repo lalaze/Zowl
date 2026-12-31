@@ -12,13 +12,14 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 import { useT } from "@/components/i18n/i18n-provider";
+import { useLedgerTimeZone } from "@/components/layout/ledger-time-zone";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, type SelectOption } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { categoryKindSupportsTransaction } from "@/lib/category-kind";
-import { toDatetimeLocal } from "@/lib/date-time";
+import { fromDatetimeLocal, toDatetimeLocal } from "@/lib/date-time";
 import type { Translate } from "@/lib/i18n/locale";
 import type {
   BillEnrichmentData,
@@ -107,6 +108,7 @@ export function ImportItemEditor({
 }) {
   const router = useRouter();
   const t = useT();
+  const timeZone = useLedgerTimeZone();
   const data = item.normalizedData;
   const [values, setValues] = useState({
     type: (data?.type ?? "") as TransactionType | "",
@@ -115,7 +117,7 @@ export function ImportItemEditor({
     merchantName: data?.merchantName ?? "",
     description: data?.description ?? "",
     categoryId: data?.categoryId ?? "",
-    transactionTime: toDatetimeLocal(data?.transactionTime),
+    transactionTime: toDatetimeLocal(data?.transactionTime, "seconds", timeZone),
     paymentMethod: data?.paymentMethod ?? "",
     platformTransactionId: data?.platformTransactionId ?? "",
     status: data?.status ?? "",
@@ -152,7 +154,7 @@ export function ImportItemEditor({
             merchantName: values.merchantName || null,
             description: values.description || null,
             categoryId: values.categoryId || null,
-            transactionTime: new Date(values.transactionTime).toISOString(),
+            transactionTime: fromDatetimeLocal(values.transactionTime, data?.transactionTime, timeZone),
             paymentMethod: values.paymentMethod || null,
             platformTransactionId: values.platformTransactionId || null,
             status: values.status || null,

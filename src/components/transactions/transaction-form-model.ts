@@ -143,6 +143,7 @@ export function duplicateReviewMessage(
 
 export function transactionFormDefaultValues(
   initialValue?: TransactionFormInitialValue,
+  timeZone?: string,
 ): TransactionFormValues {
   return initialValue
     ? {
@@ -155,6 +156,7 @@ export function transactionFormDefaultValues(
         transactionTime: toDatetimeLocal(
           initialValue.transactionTime,
           "minutes",
+          timeZone,
         ),
         paymentMethod: initialValue.paymentMethod ?? "",
         learnCategoryRule: false,
@@ -166,7 +168,7 @@ export function transactionFormDefaultValues(
         merchantName: "",
         description: "",
         categoryId: "",
-        transactionTime: toDatetimeLocal(new Date().toISOString(), "minutes"),
+        transactionTime: toDatetimeLocal(new Date().toISOString(), "minutes", timeZone),
         paymentMethod: "",
         learnCategoryRule: false,
       };
@@ -176,6 +178,7 @@ export function buildTransactionRequestBody({
   values,
   mode,
   initialValue,
+  timeZone,
   operationId,
   confirmation,
   assessmentDigest,
@@ -183,6 +186,7 @@ export function buildTransactionRequestBody({
   values: TransactionFormValues;
   mode: "create" | "edit";
   initialValue?: TransactionFormInitialValue;
+  timeZone?: string;
   operationId?: string;
   confirmation?: { id: string; version: number };
   assessmentDigest?: string;
@@ -197,6 +201,7 @@ export function buildTransactionRequestBody({
     transactionTime: fromDatetimeLocal(
       values.transactionTime,
       initialValue?.transactionTime,
+      timeZone,
     ),
     paymentMethod: values.paymentMethod || null,
   };

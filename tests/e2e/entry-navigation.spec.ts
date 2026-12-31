@@ -62,3 +62,36 @@ test("asks before discarding edits and keeps the draft when declined", async ({ 
   await cancel.click();
   await expect(page.getByRole("heading", { name: "Transaction details" })).toBeVisible();
 });
+
+test.describe("Shanghai ledger in a Los Angeles browser", () => {
+  test.use({ timezoneId: "America/Los_Angeles" });
+
+  test("keeps the selected ledger day across posting, filtering and editing", async ({ page }) => {
+    await login(page);
+    await page.goto("/transactions/new");
+    const merchant = `Year boundary ${Date.now()}`;
+    await page.getByLabel("Amount").fill("16.21");
+    await page.getByRole("button", { name: "Add more details" }).click();
+    await page.getByLabel("Merchant name").fill(merchant);
+    await page.getByLabel("Transaction time").fill("2025-12-31T23:30");
+    await page.getByRole("button", { name: "Confirm and post" }).click();
+    await expect(page.getByRole("heading", { name: merchant })).toBeVisible();
+    const endpoint = `/api${new URL(page.url()).pathname}`;
+    const result = await page.request.get(endpoint);
+    expect((await result.json()).data.transactionTime).toBe("2025-12-31T15:30:00.000Z");
+    await expect(page.getByText("Dec 31, 2025, 23:30")).toBeVisible();
+
+    await page.goto("/transactions?dateFrom=2025-12-31&dateTo=2025-12-31");
+    await page.getByRole("link", { name: new RegExp(merchant) }).click();
+    await page.getByRole("link", { name: "Edit", exact: true }).click();
+    const time = page.getByLabel("Transaction time");
+    await expect(time).toHaveValue("2025-12-31T23:30");
+    await time.fill("2026-01-01T00:05");
+    await page.getByRole("button", { name: "Save changes" }).click();
+    await expect(page.getByText("Jan 1, 2026, 00:05")).toBeVisible();
+    await page.goto("/transactions?dateFrom=2026-01-01&dateTo=2026-01-01");
+    const group = page.locator("section").filter({ hasText: merchant });
+    await expect(group.getByRole("heading")).toContainText("January 1");
+    await expect(group.getByRole("link", { name: new RegExp(merchant) })).toContainText("Jan 1, 00:05");
+  });
+});

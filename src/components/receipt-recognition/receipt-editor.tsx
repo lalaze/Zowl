@@ -17,6 +17,7 @@ import { useEffect, useReducer } from "react";
 
 import { AiCategorySuggestionNotice } from "@/components/categories/ai-category-suggestion-notice";
 import { useLocale, useT } from "@/components/i18n/i18n-provider";
+import { useLedgerTimeZone } from "@/components/layout/ledger-time-zone";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -106,6 +107,7 @@ export function ReceiptEditor({
 }) {
   const t = useT();
   const locale = useLocale();
+  const timeZone = useLedgerTimeZone();
   const typeOptions = receiptTypes.map((value) => ({
     value,
     label: transactionTypeLabel(value, locale),
@@ -113,7 +115,7 @@ export function ReceiptEditor({
   const [state, dispatch] = useReducer(
     receiptEditorReducer,
     item,
-    createReceiptEditorState,
+    (initial) => createReceiptEditorState(initial, timeZone),
   );
   const {
     values,
@@ -170,7 +172,7 @@ export function ReceiptEditor({
   }
 
   function save() {
-    const result = buildReceiptUpdate(values, locale);
+    const result = buildReceiptUpdate(values, locale, timeZone, item.transactionTime);
     if (!result.success) {
       dispatch({ type: "request_error", message: result.error });
       return;

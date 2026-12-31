@@ -50,6 +50,7 @@ export function DesktopDashboard({
       <section className="grid min-h-0 flex-1 grid-cols-[1.12fr_1fr] gap-4">
         <DesktopRecentTransactionsCard
           items={overview.recentTransactions}
+          timeZone={overview.timeZone}
           locale={locale}
           transactionCount={overview.summary.transactionCount}
         />

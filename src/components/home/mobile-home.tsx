@@ -330,6 +330,7 @@ export function MobileHome({
                             item.transactionTime,
                             false,
                             locale,
+                            overview.timeZone,
                           )}
                         </span>
                       </span>

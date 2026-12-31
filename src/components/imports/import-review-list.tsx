@@ -16,6 +16,7 @@ import { useState } from "react";
 
 import { AiCategorySuggestionNotice } from "@/components/categories/ai-category-suggestion-notice";
 import { useLocale, useT } from "@/components/i18n/i18n-provider";
+import { useLedgerTimeZone } from "@/components/layout/ledger-time-zone";
 import { Button } from "@/components/ui/button";
 import { formatMoney } from "@/lib/money";
 import { formatTransactionDate } from "@/lib/transaction-display";
@@ -60,6 +61,7 @@ function ReviewRow({
   const router = useRouter();
   const t = useT();
   const locale = useLocale();
+  const timeZone = useLedgerTimeZone();
   const [editing, setEditing] = useState(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -133,7 +135,7 @@ function ReviewRow({
           <div className="mt-3 grid gap-3 sm:grid-cols-[1.3fr_0.7fr_1fr] sm:items-center">
             <div className="min-w-0"><p className="truncate font-black text-foreground">{data?.merchantName ?? data?.description ?? t("Merchant needed", "待补充商户")}</p><p className="mt-1 truncate text-xs font-medium text-muted">{data?.description ?? t("No transaction description", "无交易说明")}</p></div>
             <div><p className="text-xs font-semibold text-subtle">{t("Amount", "金额")}</p><p className="mt-1 font-black tabular-nums text-foreground">{data?.amountMinor != null ? formatMoney(data.amountMinor, data.currency) : t("Needs correction", "待修正")}</p></div>
-            <div><p className="text-xs font-semibold text-subtle">{t("Transaction time", "交易时间")}</p><p className="mt-1 text-sm font-bold text-foreground">{data?.transactionTime ? formatTransactionDate(data.transactionTime, true, locale) : t("Needs correction", "待修正")}</p></div>
+            <div><p className="text-xs font-semibold text-subtle">{t("Transaction time", "交易时间")}</p><p className="mt-1 text-sm font-bold text-foreground">{data?.transactionTime ? formatTransactionDate(data.transactionTime, true, locale, timeZone) : t("Needs correction", "待修正")}</p></div>
           </div>
 
           {item.validationErrors.length || item.warnings.length ? (

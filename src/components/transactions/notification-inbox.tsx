@@ -6,6 +6,7 @@ import { useState } from "react";
 import { decimalToMinor } from "@/lib/money";
 import { Owl } from "@/components/brand/owl";
 import { useLocale, useT } from "@/components/i18n/i18n-provider";
+import { useLedgerTimeZone } from "@/components/layout/ledger-time-zone";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -23,10 +24,11 @@ export function NotificationInbox({ initialPage, categories }: { initialPage: Pa
   const router = useRouter();
   const t = useT();
   const locale = useLocale();
+  const timeZone = useLedgerTimeZone();
   // English shows the raw platform key as before; Chinese shows its name.
   const platformName = (platform: Item["platform"]) =>
     locale === "zh" ? transactionSourceLabel(platform, locale) : platform;
-  const dateTime = (value: string) => new Date(value).toLocaleString(localeTag(locale));
+  const dateTime = (value: string) => new Date(value).toLocaleString(localeTag(locale), { timeZone });
   const [page, setPage] = useState(initialPage);
   const [history, setHistory] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -101,7 +103,7 @@ export function NotificationInbox({ initialPage, categories }: { initialPage: Pa
         method: "PATCH",
         json: { version: editing.confirmationVersion, amountMinor: decimalToMinor(String(form.get("amount")), editing.currency),
           merchantName: form.get("merchantName") || null, categoryId: form.get("categoryId") || null,
-          transactionTime: fromDatetimeLocal(String(form.get("transactionTime")), editing.transactionTime),
+          transactionTime: fromDatetimeLocal(String(form.get("transactionTime")), editing.transactionTime, timeZone),
           description: editing.description, paymentMethod: editing.paymentMethod },
         fallbackError: t("Could not update candidate", "无法更新候选"),
       });
@@ -219,6 +221,7 @@ export function NotificationInbox({ initialPage, categories }: { initialPage: Pa
                   defaultValue={toDatetimeLocal(
                     editing.transactionTime,
                     "minutes",
+                    timeZone,
                   )}
                   name="transactionTime"
                   required

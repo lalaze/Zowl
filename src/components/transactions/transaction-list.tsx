@@ -10,6 +10,7 @@ import { useMemo, useRef, useState } from "react";
 import { Owl } from "@/components/brand/owl";
 import { CategoryGlyph } from "@/components/categories/category-glyph";
 import { useLocale, useT } from "@/components/i18n/i18n-provider";
+import { useLedgerTimeZone } from "@/components/layout/ledger-time-zone";
 import { TransactionTypeBadge } from "@/components/transactions/transaction-type-badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -20,12 +21,14 @@ import {
   formatTransactionDate,
   isIncoming,
 } from "@/lib/transaction-display";
+import { calendarDate, shiftDay } from "@/services/recurring-expense-service/calendar";
 import { cn } from "@/lib/utils";
 import type { TransactionView } from "@/types/transaction";
 
 /** Daily group date format: transactions are descending by time, with consecutive entries on the same day grouped together */
-function dayLabelFormatter(locale: Locale) {
+function dayLabelFormatter(locale: Locale, timeZone: string) {
   return new Intl.DateTimeFormat(localeTag(locale), {
+    timeZone,
     month: "long",
     day: "numeric",
     weekday: "short",
@@ -58,6 +61,7 @@ export function TransactionList({
   const router = useRouter();
   const t = useT();
   const locale = useLocale();
+  const timeZone = useLedgerTimeZone();
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -75,19 +79,13 @@ export function TransactionList({
       incomeMinor: number;
       hasForeignCurrency: boolean;
     };
-    const dayKey = (date: Date) =>
-      `${date.getFullYear()}-${date.getMonth()}-${date.getDate()}`;
-    const now = new Date();
-    const todayKey = dayKey(now);
-    const yesterday = new Date(now);
-    yesterday.setDate(now.getDate() - 1);
-    const yesterdayKey = dayKey(yesterday);
-
-    const dayFormatter = dayLabelFormatter(locale);
+    const todayKey = calendarDate(new Date(), timeZone);
+    const yesterdayKey = shiftDay(todayKey, -1);
+    const dayFormatter = dayLabelFormatter(locale, timeZone);
     const groups: DayGroup[] = [];
     for (const item of items) {
       const date = new Date(item.transactionTime);
-      const key = dayKey(date);
+      const key = calendarDate(date, timeZone);
       let group = groups[groups.length - 1];
       if (group?.key !== key) {
         const baseLabel = dayFormatter.format(date);
@@ -117,7 +115,7 @@ export function TransactionList({
       }
     }
     return groups;
-  }, [items, locale, t]);
+  }, [items, locale, t, timeZone]);
 
   function toggle(id: string) {
     setSelected((current) => {
@@ -316,7 +314,7 @@ export function TransactionList({
                       </span>
                     </span>
                     <span className="mt-1 block truncate text-xs font-medium text-muted sm:text-sm">
-                      {item.categoryName ?? t("Uncategorized", "未分类")} · {formatTransactionDate(item.transactionTime, false, locale)}
+                      {item.categoryName ?? t("Uncategorized", "未分类")} · {formatTransactionDate(item.transactionTime, false, locale, timeZone)}
                       {secondaryText(item) ? ` · ${secondaryText(item)}` : ""}
                     </span>
                   </span>

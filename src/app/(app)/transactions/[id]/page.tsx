@@ -44,7 +44,7 @@ export default async function TransactionDetailPage({
   const orderItems = item.orderDetails?.items ?? [];
 
   const details = [
-    { key: "time", icon: CalendarDays, label: t("Transaction time", "交易时间"), value: formatTransactionDate(item.transactionTime, true, locale) },
+    { key: "time", icon: CalendarDays, label: t("Transaction time", "交易时间"), value: formatTransactionDate(item.transactionTime, true, locale, user.timezone) },
     { key: "category", icon: Tag, label: t("Spending category", "消费分类"), value: item.categoryName ?? t("Uncategorized", "未分类") },
     { key: "payment", icon: CreditCard, label: t("Payment method", "支付方式"), value: item.paymentMethod ?? t("Not provided", "未填写") },
   ];
@@ -132,7 +132,7 @@ export default async function TransactionDetailPage({
           <div className="flex justify-between gap-4"><span className="text-muted">{t("Source", "来源")}</span><span className="font-semibold text-foreground">{sourceLabel}</span></div>
           <div className="flex justify-between gap-4"><span className="text-muted">{t("Currency", "币种")}</span><span className="font-semibold text-foreground">{item.currency}</span></div>
           <div className="flex justify-between gap-4"><span className="text-muted">{t("Duplicate status", "重复状态")}</span><span className="font-semibold text-foreground">{item.duplicateStatus === "unique" ? t("No duplicates found", "未发现重复") : item.duplicateStatus === "duplicate" ? t("Duplicate", "重复") : t("Possible duplicate", "疑似重复")}</span></div>
-          <div className="flex justify-between gap-4"><span className="text-muted">{t("Last modified", "最后修改")}</span><span className="font-semibold text-foreground">{formatTransactionDate(item.updatedAt, true, locale)}</span></div>
+          <div className="flex justify-between gap-4"><span className="text-muted">{t("Last modified", "最后修改")}</span><span className="font-semibold text-foreground">{formatTransactionDate(item.updatedAt, true, locale, user.timezone)}</span></div>
           {item.originalFileId ? <div className="flex items-center justify-between gap-4"><span className="text-muted">{t("Original file", "原始文件")}</span><Button asChild variant="ghost" size="sm"><a href={`/api/files/${item.originalFileId}`}><Download className="size-3.5" />{t("Download and view", "下载查看")}</a></Button></div> : null}
         </CardContent>
       </Card>

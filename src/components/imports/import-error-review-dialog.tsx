@@ -8,6 +8,7 @@ import {
 import { useRef } from "react";
 
 import { useLocale, useT } from "@/components/i18n/i18n-provider";
+import { useLedgerTimeZone } from "@/components/layout/ledger-time-zone";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { formatMoney } from "@/lib/money";
@@ -41,6 +42,7 @@ export function ImportErrorReviewDialog({
   );
   const { close } = review;
   const locale = useLocale();
+  const timeZone = useLedgerTimeZone();
   const editorRegionRef = useRef<HTMLDivElement>(null);
 
   function startEditing() {
@@ -146,7 +148,7 @@ export function ImportErrorReviewDialog({
               </p>
               <p className="mt-1 font-bold text-foreground">
                 {data?.transactionTime
-                  ? formatTransactionDate(data.transactionTime, true, locale)
+                  ? formatTransactionDate(data.transactionTime, true, locale, timeZone)
                   : t("Needs correction", "待修正")}
               </p>
             </div>

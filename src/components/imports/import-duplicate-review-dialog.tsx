@@ -10,6 +10,7 @@ import {
 import Link from "next/link";
 
 import { useLocale, useT } from "@/components/i18n/i18n-provider";
+import { useLedgerTimeZone } from "@/components/layout/ledger-time-zone";
 import { Button } from "@/components/ui/button";
 import { formatMoney } from "@/lib/money";
 import {
@@ -68,6 +69,7 @@ function ComparisonCard({
 }) {
   const t = useT();
   const locale = useLocale();
+  const timeZone = useLedgerTimeZone();
   return (
     <section
       className={cn(
@@ -118,7 +120,7 @@ function ComparisonCard({
               <dt className="text-xs font-semibold text-subtle">{t("Transaction time", "交易时间")}</dt>
               <dd className="mt-1 font-bold text-foreground">
                 {data.transactionTime
-                  ? formatTransactionDate(data.transactionTime, true, locale)
+                  ? formatTransactionDate(data.transactionTime, true, locale, timeZone)
                   : t("Incomplete", "待补充")}
               </dd>
             </div>

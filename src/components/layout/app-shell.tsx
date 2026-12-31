@@ -23,6 +23,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { Owl } from "@/components/brand/owl";
 import { useT } from "@/components/i18n/i18n-provider";
+import { LedgerTimeZone } from "@/components/layout/ledger-time-zone";
 import { UserAvatar } from "@/components/layout/user-avatar";
 import { Button } from "@/components/ui/button";
 import type { SessionUser } from "@/lib/auth/session";
@@ -278,7 +279,7 @@ export function AppShell({
               : "max-w-7xl px-4 pt-6 sm:px-6 sm:pt-8 lg:px-10 lg:py-10",
           )}
         >
-          {children}
+          <LedgerTimeZone value={user.timezone}>{children}</LedgerTimeZone>
         </main>
       </div>
 

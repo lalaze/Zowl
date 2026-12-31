@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 
 import { useLocale, useT } from "@/components/i18n/i18n-provider";
+import { useLedgerTimeZone } from "@/components/layout/ledger-time-zone";
 import { Button } from "@/components/ui/button";
 import { localeTag } from "@/lib/i18n/locale";
 
@@ -25,6 +26,7 @@ export function TransactionFormReview({
 }) {
   const t = useT();
   const locale = useLocale();
+  const timeZone = useLedgerTimeZone();
   const [match, setMatch] = useState<{ amount: string; currency: string; merchantName: string | null; transactionTime: string } | null>(null);
   useEffect(() => {
     let active = true;
@@ -46,7 +48,7 @@ export function TransactionFormReview({
             <p className="text-foreground">
               {match.merchantName || t("Unnamed merchant", "未命名商户")} · {match.currency}{" "}
               {match.amount} ·{" "}
-              {new Date(match.transactionTime).toLocaleString(localeTag(locale))}
+              {new Date(match.transactionTime).toLocaleString(localeTag(locale), { timeZone })}
             </p>
           ) : null}
           <Link

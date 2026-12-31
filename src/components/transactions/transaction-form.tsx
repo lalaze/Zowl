@@ -11,6 +11,7 @@ import { useForm, useWatch } from "react-hook-form";
 
 import { useT } from "@/components/i18n/i18n-provider";
 
+import { useLedgerTimeZone } from "@/components/layout/ledger-time-zone";
 import {
   TransactionFormActions,
   TransactionFormReview,
@@ -59,6 +60,7 @@ export function TransactionForm({
 }) {
   const router = useRouter();
   const t = useT();
+  const timeZone = useLedgerTimeZone();
   const schema = useMemo(() => createTransactionFormSchema(t), [t]);
   const [postedId, setPostedId] = useState<string | null>(null);
   const [expanded, setExpanded] = useState(false);
@@ -86,7 +88,7 @@ export function TransactionForm({
     formState: { errors, isSubmitting, isDirty },
   } = useForm<TransactionFormValues>({
     resolver: zodResolver(schema),
-    defaultValues: transactionFormDefaultValues(initialValue),
+    defaultValues: transactionFormDefaultValues(initialValue, timeZone),
   });
   const selectedType = useWatch({ control, name: "type" });
   const selectedCurrency = useWatch({ control, name: "currency" });
@@ -153,6 +155,7 @@ export function TransactionForm({
       values,
       mode,
       initialValue,
+      timeZone,
       assessmentDigest,
       ...(mode === "edit"
         ? { operationId: amendmentOperation(assessmentDigest) }
@@ -248,7 +251,7 @@ export function TransactionForm({
 
     if (mode === "create" && postAnother) {
       setPostedId(payload.data.id);
-      const defaults = transactionFormDefaultValues();
+      const defaults = transactionFormDefaultValues(undefined, timeZone);
       reset({ ...defaults, currency: values.currency, categoryId: values.categoryId, type: values.type });
       startNewConfirmation();
       router.refresh();

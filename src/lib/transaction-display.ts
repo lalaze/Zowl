@@ -62,8 +62,10 @@ export function formatTransactionDate(
   value: string,
   withYear = false,
   locale: Locale = "en",
+  timeZone?: string,
 ) {
   return new Intl.DateTimeFormat(localeTag(locale), {
+    timeZone,
     ...(withYear ? { year: "numeric" as const } : {}),
     month: "short",
     day: "numeric",

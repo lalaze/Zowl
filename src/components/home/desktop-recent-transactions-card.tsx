@@ -20,9 +20,11 @@ function categoryTile(color: string | null | undefined) {
 
 export function DesktopRecentTransactionsCard({
   items,
+  timeZone,
   locale,
   transactionCount,
 }: {
+  timeZone: string;
   items: StatisticsOverview["recentTransactions"];
   locale: Locale;
   transactionCount: number;
@@ -57,7 +59,7 @@ export function DesktopRecentTransactionsCard({
                     t("Untitled transaction", "未命名交易")}
                 </span>
                 <span className="mt-0.5 block truncate text-[10px] font-bold text-muted">
-                  {formatTransactionDate(item.transactionTime, false, locale)} ·{" "}
+                  {formatTransactionDate(item.transactionTime, false, locale, timeZone)} ·{" "}
                   {item.categoryName ?? t("Uncategorized", "未分类")}
                 </span>
               </span>

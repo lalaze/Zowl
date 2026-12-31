@@ -1,4 +1,4 @@
-import { toDatetimeLocal } from "@/lib/date-time";
+import { fromDatetimeLocal, toDatetimeLocal } from "@/lib/date-time";
 import { translator, type Locale } from "@/lib/i18n/locale";
 import { decimalToMinor, minorToDecimal } from "@/lib/money";
 
@@ -23,6 +23,7 @@ export type EditorValues = {
 };
 
 export type ReceiptEditorState = {
+  timeZone?: string;
   values: EditorValues;
   syncedItem: ReceiptRecognitionItem;
   dirty: boolean;
@@ -101,11 +102,11 @@ export function normalizedDecision(
   return isDuplicateKind(item.duplicateKind) ? "pending" : "import";
 }
 
-export function valuesFromItem(item: ReceiptRecognitionItem): EditorValues {
+export function valuesFromItem(item: ReceiptRecognitionItem, timeZone?: string): EditorValues {
   return {
     type: item.type ?? "",
     amount: minorAmountToInput(item.amountMinor, item.currency),
-    transactionTime: toDatetimeLocal(item.transactionTime),
+    transactionTime: toDatetimeLocal(item.transactionTime, "seconds", timeZone),
     currency: item.currency ?? "",
     merchantName: item.merchantName ?? "",
     categoryId: item.categoryId ?? "",
@@ -118,9 +119,11 @@ export function valuesFromItem(item: ReceiptRecognitionItem): EditorValues {
 
 export function createReceiptEditorState(
   item: ReceiptRecognitionItem,
+  timeZone?: string,
 ): ReceiptEditorState {
   return {
-    values: valuesFromItem(item),
+    timeZone,
+    values: valuesFromItem(item, timeZone),
     syncedItem: item,
     dirty: false,
     pending: false,
@@ -140,7 +143,7 @@ export function receiptEditorReducer(
       return {
         ...state,
         syncedItem: action.item,
-        values: state.dirty ? state.values : valuesFromItem(action.item),
+        values: state.dirty ? state.values : valuesFromItem(action.item, state.timeZone),
       };
     case "change":
       return {
@@ -172,12 +175,12 @@ export function receiptEditorReducer(
     case "skip_success":
       return {
         ...state,
-        values: valuesFromItem(action.item),
+        values: valuesFromItem(action.item, state.timeZone),
         dirty: false,
         saved: false,
       };
     case "adopt_success":
-      return { ...state, values: valuesFromItem(action.item) };
+      return { ...state, values: valuesFromItem(action.item, state.timeZone) };
   }
 }
 
@@ -190,7 +193,7 @@ export function missingEditorFields(values: EditorValues) {
   };
 }
 
-export function buildReceiptUpdate(values: EditorValues, locale: Locale) {
+export function buildReceiptUpdate(values: EditorValues, locale: Locale, timeZone?: string, savedTime?: string | null) {
   const t = translator(locale);
   const amountMinor = parseAmountToMinor(values.amount, values.currency);
   if (
@@ -207,8 +210,10 @@ export function buildReceiptUpdate(values: EditorValues, locale: Locale) {
       ),
     };
   }
-  const transactionDate = new Date(values.transactionTime);
-  if (Number.isNaN(transactionDate.getTime())) {
+  let transactionTime: string;
+  try {
+    transactionTime = fromDatetimeLocal(values.transactionTime, savedTime, timeZone);
+  } catch {
     return {
       success: false as const,
       error: t("Invalid transaction time. Select it again", "交易时间格式无效，请重新选择"),
@@ -219,7 +224,7 @@ export function buildReceiptUpdate(values: EditorValues, locale: Locale) {
     update: {
       type: values.type,
       amountMinor,
-      transactionTime: transactionDate.toISOString(),
+      transactionTime,
       currency: values.currency.trim().toUpperCase(),
       merchantName: values.merchantName.trim() || null,
       categoryId: values.categoryId || null,

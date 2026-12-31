@@ -1,6 +1,7 @@
 import { Sparkles } from "lucide-react";
 
 import { useLocale, useT } from "@/components/i18n/i18n-provider";
+import { useLedgerTimeZone } from "@/components/layout/ledger-time-zone";
 import { Badge } from "@/components/ui/badge";
 import {
   Card,
@@ -37,6 +38,7 @@ export function HistoricalAiGroupCard({
 }) {
   const t = useT();
   const locale = useLocale();
+  const timeZone = useLedgerTimeZone();
   const options = categories.filter((category) =>
     compatibleHistoricalCategory(category, group.type),
   );
@@ -71,7 +73,7 @@ export function HistoricalAiGroupCard({
             <CardDescription className="line-clamp-2">
               {group.description || t("No additional description", "无补充描述")}
               {t(" · Most recent", " · 最近一笔 ")}
-              {formatTransactionDate(group.latestTransactionTime, true, locale)}
+              {formatTransactionDate(group.latestTransactionTime, true, locale, timeZone)}
             </CardDescription>
           </div>
           <p className="shrink-0 text-sm font-bold tabular-nums text-foreground">
