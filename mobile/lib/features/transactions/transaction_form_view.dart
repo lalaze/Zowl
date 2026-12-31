@@ -38,8 +38,15 @@ extension _TransactionFormView on _TransactionFormScreenState {
                           if (!_editing)
                             IconButton(
                               tooltip: tr('Recognize screenshots', '识别截图'),
-                              onPressed: () =>
-                                  context.pushReplacement('/imports'),
+                              onPressed: _saving
+                                  ? null
+                                  : () {
+                                      if (_hasUnsavedChanges) {
+                                        context.push('/imports');
+                                      } else {
+                                        context.pushReplacement('/imports');
+                                      }
+                                    },
                               icon: const Icon(Icons.document_scanner_rounded),
                             ),
                         ],

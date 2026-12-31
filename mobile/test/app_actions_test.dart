@@ -60,4 +60,17 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Personal details'), findsOneWidget);
   });
+
+  testWidgets('returning from screenshot entry preserves the manual draft', (
+    tester,
+  ) async {
+    await _open(tester, '/transactions/new');
+    await tester.enterText(find.byType(TextFormField).first, '12.34');
+    await tester.tap(find.byTooltip('Recognize screenshots'));
+    await tester.pumpAndSettle();
+    expect(find.text('Record a payment screenshot'), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('12.34'), findsOneWidget);
+  });
 }
