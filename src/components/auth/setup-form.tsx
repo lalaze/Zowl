@@ -63,6 +63,7 @@ export function SetupForm() {
     try {
       await requestApi("/api/setup/admin", {
         method: "POST",
+        requireData: true,
         json: {
           setupToken: values.setupToken,
           email: values.email,
@@ -75,11 +76,12 @@ export function SetupForm() {
         ),
       });
     } catch (caught) {
-      if (caught instanceof ApiRequestError) {
-        setServerError(caught.message);
-        return;
-      }
-      throw caught;
+      setServerError(
+        caught instanceof ApiRequestError
+          ? caught.message
+          : t("Network connection failed. Try again later", "网络连接失败，请稍后重试"),
+      );
+      return;
     }
 
     router.replace("/");
