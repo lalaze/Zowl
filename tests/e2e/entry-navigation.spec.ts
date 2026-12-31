@@ -150,3 +150,15 @@ test("locks the submitted draft until a slow post settles", async ({ page }) => 
   await expect(amount).toBeEditable();
   await expect(amount).toHaveValue("42.30");
 });
+
+test("can retry login with the same credentials after losing the connection", async ({ page }) => {
+  await page.goto("/login");
+  await page.getByLabel("Email").fill("e2e@zowl.local");
+  await page.getByLabel("Password", { exact: true }).fill("zowl-e2e-password");
+  await page.route("/api/auth/login", (route) => route.abort(), { times: 1 });
+  const submit = page.getByRole("button", { name: "Open Zowl" });
+  await submit.click();
+  await expect(page.getByRole("alert").filter({ hasText: "Network connection failed" })).toBeVisible();
+  await submit.click();
+  await expect(page).toHaveURL(/\/$/u);
+});

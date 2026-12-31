@@ -11,6 +11,7 @@ import { useT } from "@/components/i18n/i18n-provider";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { ApiRequestError, requestApi } from "@/lib/client-api";
 import type { Translate } from "@/lib/i18n/locale";
 
 function createFormSchema(t: Translate) {
@@ -45,17 +46,19 @@ export function LoginForm({
 
   async function onSubmit(values: FormValues) {
     setServerError(null);
-    const response = await fetch("/api/auth/login", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify(values),
-    });
-    const payload = (await response.json()) as {
-      error?: { message?: string };
-    };
-
-    if (!response.ok) {
-      setServerError(payload.error?.message ?? t("Login failed. Try again later", "登录失败，请稍后重试"));
+    try {
+      await requestApi("/api/auth/login", {
+        method: "POST",
+        json: values,
+        requireData: true,
+        fallbackError: t("Login failed. Try again later", "登录失败，请稍后重试"),
+      });
+    } catch (error) {
+      setServerError(
+        error instanceof ApiRequestError
+          ? error.message
+          : t("Network connection failed. Try again later", "网络连接失败，请稍后重试"),
+      );
       return;
     }
 
