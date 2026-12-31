@@ -477,7 +477,8 @@ object PaymentPageParser {
         lines.flatMapIndexed { index, line ->
             labels.mapNotNull { label ->
                 when {
-                    line.trimEnd(':', '：') == label -> lines.getOrNull(index + 1)
+                    line.trimEnd(':', '：') == label ->
+                        lines.getOrNull(index + 1)?.takeUnless { it.trimEnd(':', '：') == label }
                     line.startsWith("$label：") || line.startsWith("$label:") ->
                         line.substring(label.length + 1).trim().ifBlank { null }
                     else -> null
