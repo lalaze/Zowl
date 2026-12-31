@@ -6,6 +6,7 @@ import 'package:intl/date_symbol_data_local.dart';
 import 'package:intl/intl.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:zowl_mobile/core/api.dart';
+import 'package:zowl_mobile/core/day_time.dart';
 import 'package:zowl_mobile/core/formatters.dart';
 import 'package:zowl_mobile/core/l10n.dart';
 import 'package:zowl_mobile/core/models.dart';
@@ -13,6 +14,7 @@ import 'package:zowl_mobile/core/providers.dart';
 import 'package:zowl_mobile/features/statistics/statistics_screen.dart';
 
 import 'support/fixtures.dart';
+import 'support/ledger_clock.dart';
 import 'support/test_harness.dart';
 
 const _emptySummary = FlowSummary(
@@ -64,11 +66,13 @@ StatisticsOverview _spending(String month, List<int> days) =>
     );
 
 void main() {
+  setUp(pinLedgerClock);
+
   testWidgets('the hill piles the month up and compares it with the last', (
     tester,
   ) async {
     final harness = await MobileTestHarness.create();
-    final now = DateTime.now();
+    final now = storyNow();
     final previous = DateTime(now.year, now.month - 1);
     // A finished month, so the day the suite runs on does not matter.
     harness.repository.statisticsHandler = (month, _) async => switch (month) {
@@ -100,7 +104,7 @@ void main() {
     tester,
   ) async {
     final harness = await MobileTestHarness.create();
-    final now = DateTime.now();
+    final now = storyNow();
     final previous = DateTime(now.year, now.month - 1);
     harness.repository.statisticsHandler = (month, _) async {
       if (month != monthKey(previous) && month != monthKey(now)) {
@@ -136,7 +140,7 @@ void main() {
 
     await _show(tester, harness);
 
-    final now = DateTime.now();
+    final now = storyNow();
     final currentMonth = DateTime(now.year, now.month);
     // This month, then last month for the ridge behind it.
     expect(requests, [
@@ -260,7 +264,7 @@ void main() {
   ) async {
     final harness = await MobileTestHarness.create();
     final previousMonth = Completer<StatisticsOverview>();
-    final current = monthKey(DateTime.now());
+    final current = monthKey(storyNow());
     harness.repository.statisticsHandler = (month, currency) =>
         month == current ? Future.value(testStatistics) : previousMonth.future;
     await _show(tester, harness);
@@ -343,7 +347,7 @@ void main() {
 
     expect(find.text('统计'), findsOneWidget);
     expect(
-      find.text(DateFormat('y年M月', 'zh_CN').format(DateTime.now())),
+      find.text(DateFormat('y年M月', 'zh_CN').format(storyNow())),
       findsOneWidget,
     );
     expect(find.byTooltip('上个月'), findsOneWidget);
@@ -387,7 +391,7 @@ void main() {
     'legend integer shares always total 100% and tapping the hill shows a day readout',
     (tester) async {
       final harness = await MobileTestHarness.create();
-      final now = DateTime.now();
+      final now = storyNow();
       final previous = DateTime(now.year, now.month - 1);
       final prevMonth = monthKey(previous);
       harness.repository.statisticsHandler = (month, _) async =>
@@ -569,7 +573,7 @@ void main() {
     'hills and donut painters compare list contents in shouldRepaint',
     (tester) async {
       final harness = await MobileTestHarness.create();
-      final now = DateTime.now();
+      final now = storyNow();
       final previous = DateTime(now.year, now.month - 1);
       final beforePrevious = DateTime(now.year, now.month - 2);
       final prevKey = monthKey(previous);

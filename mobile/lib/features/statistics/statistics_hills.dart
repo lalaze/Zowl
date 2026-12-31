@@ -77,7 +77,7 @@ class _MonthHillsState extends ConsumerState<_MonthHills> {
     final paper = context.ze.canvas;
     final climb = _climb(
       widget.data,
-      _daysSoFar(widget.data, tz.TZDateTime.now(ref.watch(ledgerZoneProvider))),
+      _daysSoFar(widget.data, ledgerNow(ref.watch(ledgerZoneProvider))),
     );
     final behind = widget.previous == null
         ? const <int>[]

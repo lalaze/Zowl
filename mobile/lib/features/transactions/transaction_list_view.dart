@@ -521,7 +521,7 @@ class _Day extends ConsumerWidget {
             children: [
               Expanded(
                 child: Text(
-                  group.label(tz.TZDateTime.now(zone)),
+                  group.label(ledgerNow(zone)),
                   style: Theme.of(
                     context,
                   ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w800),

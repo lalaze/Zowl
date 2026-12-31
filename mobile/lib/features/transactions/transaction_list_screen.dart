@@ -8,6 +8,7 @@ import 'package:intl/intl.dart';
 import 'package:timezone/timezone.dart' as tz;
 
 import '../../core/api.dart';
+import '../../core/day_time.dart';
 import '../../core/formatters.dart';
 import '../../core/l10n.dart';
 import '../../core/models.dart';
@@ -126,7 +127,7 @@ class _TransactionListScreenState extends ConsumerState<TransactionListScreen> {
     await _refresh();
   }
 
-  DateTime get _ledgerNow => tz.TZDateTime.now(ref.read(ledgerZoneProvider));
+  DateTime get _ledgerNow => ledgerNow(ref.read(ledgerZoneProvider));
 
   void _regroup() {
     final zone = ref.read(ledgerZoneProvider);

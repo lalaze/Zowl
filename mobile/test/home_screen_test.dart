@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:zowl_mobile/core/api.dart';
+import 'package:zowl_mobile/core/day_time.dart';
 import 'package:zowl_mobile/core/formatters.dart';
 import 'package:zowl_mobile/core/l10n.dart';
 import 'package:zowl_mobile/core/models.dart';
@@ -14,6 +15,7 @@ import 'package:zowl_mobile/features/home/home_screen.dart';
 import 'package:zowl_mobile/main.dart';
 
 import 'support/fixtures.dart';
+import 'support/ledger_clock.dart';
 import 'support/test_harness.dart';
 
 const _reviewingJob = RecognitionJob(
@@ -56,11 +58,13 @@ Future<void> _visitAddSheet(WidgetTester tester, Finder expected) async {
 }
 
 void main() {
+  setUp(pinLedgerClock);
+
   testWidgets("today's spending follows the account date across midnight", (
     tester,
   ) async {
     final harness = await MobileTestHarness.create();
-    final now = DateTime.now();
+    final now = storyNow();
     final east = now.toUtc().add(const Duration(hours: 14));
     final useEast = east.day != now.day;
     final today = useEast
@@ -497,6 +501,7 @@ void main() {
       ),
     );
     await tester.pumpWidget(page(2000));
+    await tester.pumpAndSettle();
     await tester.drag(find.byType(CustomScrollView), const Offset(0, -400));
     await tester.pumpAndSettle();
     expect(find.text('Docked'), findsOneWidget);

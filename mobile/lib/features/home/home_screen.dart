@@ -25,7 +25,7 @@ class HomeScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final zone = ref.watch(ledgerZoneProvider);
-    final now = tz.TZDateTime.now(zone);
+    final now = ledgerNow(zone);
     final month = monthKey(now);
     final overview = ref.watch(statisticsProvider('$month|CNY'));
     final jobs = ref.watch(recognitionJobsProvider).value;

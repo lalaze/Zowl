@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/intl.dart';
 import 'package:zowl_mobile/core/api.dart';
+import 'package:zowl_mobile/core/day_time.dart';
 import 'package:zowl_mobile/core/formatters.dart';
 import 'package:zowl_mobile/core/models.dart';
 import 'package:zowl_mobile/core/providers.dart';
@@ -10,6 +11,7 @@ import 'package:zowl_mobile/features/imports/notification_capture_screen.dart';
 import 'package:zowl_mobile/main.dart';
 
 import 'support/fixtures.dart';
+import 'support/ledger_clock.dart';
 import 'support/test_harness.dart';
 
 void main() {
@@ -463,7 +465,8 @@ void main() {
       await tester.binding.setSurfaceSize(const Size(390, 844));
       addTearDown(() => tester.binding.setSurfaceSize(null));
       final harness = await MobileTestHarness.create();
-      final now = DateTime.now();
+      pinLedgerClock();
+      final now = storyNow();
       harness.repository.statisticsHandler = (month, currency) async =>
           StatisticsOverview(
             month: month,

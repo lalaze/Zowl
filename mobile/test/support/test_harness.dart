@@ -705,7 +705,14 @@ class MobileTestHarness {
         ).copyWith(textScaler: TextScaler.linear(textScale)),
         child: child!,
       ),
-      home: child,
+      home: tokens.token == null
+          ? child
+          : Consumer(
+              builder: (_, ref, _) =>
+                  ref.watch(authControllerProvider).isLoading
+                  ? const SizedBox.shrink()
+                  : child,
+            ),
     ),
   );
 }

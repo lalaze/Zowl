@@ -22,6 +22,8 @@ import 'package:zowl_mobile/features/transactions/transaction_detail_screen.dart
 import 'package:zowl_mobile/features/transactions/transaction_form_screen.dart';
 import 'package:zowl_mobile/features/transactions/transaction_list_screen.dart';
 
+import 'support/ledger_clock.dart';
+
 const _user = SessionUser(
   id: 'golden-user',
   email: 'golden@zowl.local',
@@ -344,11 +346,17 @@ Widget _screen(
       ).copyWith(textScaler: TextScaler.linear(textScale)),
       child: child!,
     ),
-    home: child,
+    home: Consumer(
+      builder: (_, ref, _) => ref.watch(authControllerProvider).isLoading
+          ? const SizedBox.shrink()
+          : child,
+    ),
   ),
 );
 
 void main() {
+  setUp(pinLedgerClock);
+
   final cases = <String, Widget>{
     'login': const LoginScreen(),
     'home': const HomeScreen(),

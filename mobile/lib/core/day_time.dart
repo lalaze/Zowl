@@ -1,3 +1,5 @@
+import 'package:timezone/timezone.dart' as tz;
+
 import 'l10n.dart';
 
 /// Part of the day the sky is painted for. Dark mode keeps the hour with a
@@ -5,11 +7,14 @@ import 'l10n.dart';
 /// page.
 enum SceneTime { dawn, day, dusk, night }
 
-/// Replaces the clock behind the sky and greeting, so previews and tests
+/// Replaces the clock behind the sky, greeting and ledger dates, so previews and tests
 /// render the same scene at any hour.
 DateTime Function()? debugStoryClock;
 
 DateTime storyNow() => (debugStoryClock ?? DateTime.now)();
+
+tz.TZDateTime ledgerNow(tz.Location zone) =>
+    tz.TZDateTime.from(storyNow(), zone);
 
 SceneTime sceneTimeFor(DateTime now) => switch (now.hour) {
   >= 5 && < 8 => SceneTime.dawn,

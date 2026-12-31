@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:zowl_mobile/core/api.dart';
+import 'package:zowl_mobile/core/day_time.dart';
 import 'package:zowl_mobile/core/formatters.dart';
 import 'package:zowl_mobile/core/models.dart';
 import 'package:zowl_mobile/core/providers.dart';
@@ -13,6 +14,7 @@ import 'package:zowl_mobile/features/transactions/transaction_form_screen.dart';
 import 'package:zowl_mobile/features/transactions/transaction_list_screen.dart';
 
 import 'support/fixtures.dart';
+import 'support/ledger_clock.dart';
 import 'support/test_harness.dart';
 
 const _instant = '2024-12-31T16:30:45.123Z';
@@ -279,7 +281,8 @@ void main() {
     testWidgets(
       '$zone custom range highlights the ledger day and keeps inclusive dates',
       (tester) async {
-        final utc = DateTime.now().toUtc();
+        pinLedgerClock();
+        final utc = storyNow().toUtc();
         final today = utc.add(Duration(hours: offset));
         final repo = await _open(tester, zone, const TransactionListScreen());
         await tester.tap(find.byTooltip('More filters'));

@@ -5,8 +5,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
-import 'package:timezone/timezone.dart' as tz;
 
+import '../../core/day_time.dart';
 import '../../core/formatters.dart';
 import '../../core/l10n.dart';
 import '../../core/models.dart';
@@ -41,7 +41,7 @@ class _StatisticsScreenState extends ConsumerState<StatisticsScreen> {
   @override
   void initState() {
     super.initState();
-    final now = tz.TZDateTime.now(ref.read(ledgerZoneProvider));
+    final now = ledgerNow(ref.read(ledgerZoneProvider));
     _month = DateTime(now.year, now.month);
     final requested = ref.read(insightsSectionRequestProvider);
     if (requested != null) {
@@ -109,7 +109,7 @@ class _StatisticsScreenState extends ConsumerState<StatisticsScreen> {
   String get _key => '${monthKey(_month)}|$_currency';
 
   bool get _isCurrentMonth {
-    final now = tz.TZDateTime.now(ref.read(ledgerZoneProvider));
+    final now = ledgerNow(ref.read(ledgerZoneProvider));
     return _month.year == now.year && _month.month == now.month;
   }
 
@@ -248,7 +248,7 @@ class _StatisticsScreenState extends ConsumerState<StatisticsScreen> {
           message: _highlight(data, _currency),
           tipAt: _MonthHills.owlShare(
             data,
-            tz.TZDateTime.now(ref.read(ledgerZoneProvider)),
+            ledgerNow(ref.read(ledgerZoneProvider)),
           ),
         ),
         const SizedBox(height: 14),

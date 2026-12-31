@@ -1,6 +1,7 @@
 import 'package:intl/intl.dart';
 import 'package:timezone/timezone.dart' as tz;
 
+import 'day_time.dart';
 import 'l10n.dart';
 
 final _currencyFormatters = <String, NumberFormat>{};
@@ -103,8 +104,7 @@ String formatTime(String iso, {tz.Location? zone}) {
 String formatWhen(String iso, {DateTime? now, tz.Location? zone}) {
   final value = _parseTime(iso, zone);
   if (value == null) return iso;
-  final current =
-      now ?? (zone == null ? DateTime.now() : tz.TZDateTime.now(zone));
+  final current = now ?? (zone == null ? DateTime.now() : ledgerNow(zone));
   // In UTC, where every day is 24 hours long.
   final daysAgo = DateTime.utc(
     current.year,

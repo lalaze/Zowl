@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:zowl_mobile/core/api.dart';
+import 'package:zowl_mobile/core/day_time.dart';
 import 'package:zowl_mobile/core/l10n.dart';
 import 'package:zowl_mobile/core/models.dart';
 import 'package:zowl_mobile/core/providers.dart';
@@ -14,6 +15,7 @@ import 'package:zowl_mobile/features/transactions/transaction_list_screen.dart';
 import 'package:zowl_mobile/features/transactions/transaction_row.dart';
 
 import 'support/fixtures.dart';
+import 'support/ledger_clock.dart';
 import 'support/test_harness.dart';
 
 TransactionItem _transaction(int index, {String? merchant}) => TransactionItem(
@@ -31,6 +33,8 @@ TransactionItem _transaction(int index, {String? merchant}) => TransactionItem(
 );
 
 void main() {
+  setUp(pinLedgerClock);
+
   testWidgets('daily totals split at ledger midnight even away from home', (
     tester,
   ) async {
@@ -75,7 +79,7 @@ void main() {
     'transaction list renders ledger facts grouped by transaction day',
     (tester) async {
       final harness = await MobileTestHarness.create();
-      final yesterday = DateTime.now().subtract(const Duration(days: 1));
+      final yesterday = storyNow().subtract(const Duration(days: 1));
       harness.repository.transactionPage = TransactionPage(
         items: [
           TransactionItem(
@@ -170,7 +174,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Choose date range'));
       await tester.pumpAndSettle();
-      final now = DateTime.now();
+      final now = storyNow();
       await tester.tap(find.byTooltip('Switch to input'));
       await tester.pumpAndSettle();
       await tester.enterText(
@@ -671,7 +675,7 @@ void main() {
     final material = MaterialLocalizations.of(
       tester.element(find.byType(DateRangePickerDialog)),
     );
-    final now = DateTime.now();
+    final now = storyNow();
     await tester.tap(find.byTooltip(material.inputDateModeButtonLabel));
     await tester.pumpAndSettle();
     await tester.enterText(
