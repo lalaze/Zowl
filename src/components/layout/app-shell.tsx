@@ -203,6 +203,8 @@ export function AppShell({
 
     function schedule() {
       window.clearTimeout(timer);
+      // Showing the page again runs this, when a refresh is more likely to get through.
+      if (document.hidden) return;
       const now = new Date();
       const today = calendarDate(now, timezone);
       if (today !== day) {
@@ -215,9 +217,13 @@ export function AppShell({
 
     schedule();
     document.addEventListener("visibilitychange", schedule);
+    window.addEventListener("focus", schedule);
+    window.addEventListener("pageshow", schedule);
     return () => {
       window.clearTimeout(timer);
       document.removeEventListener("visibilitychange", schedule);
+      window.removeEventListener("focus", schedule);
+      window.removeEventListener("pageshow", schedule);
     };
   }, [router, user.timezone]);
 
