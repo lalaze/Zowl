@@ -246,6 +246,28 @@ void main() {
     expect(unauthorizedCalls, 1);
   });
 
+  test('a late 401 cannot pause capture after signing in again', () async {
+    var unauthorizedCalls = 0;
+    final (tokens, client) = await _client(401, {
+      'error': {'code': 'UNAUTHENTICATED', 'message': 'Sign in first'},
+    }, onUnauthorized: () async => unauthorizedCalls++);
+    client.dio.interceptors.add(
+      InterceptorsWrapper(
+        onRequest: (options, handler) async {
+          await tokens.write('renewed-session');
+          handler.next(options);
+        },
+      ),
+    );
+
+    await expectLater(
+      client.requestData<dynamic>('/api/captures/notifications'),
+      throwsA(isA<ApiException>()),
+    );
+    expect(tokens.token, 'renewed-session');
+    expect(unauthorizedCalls, 0);
+  });
+
   test('a 401 to a request sent without a session is not a sign-out', () async {
     var unauthorizedCalls = 0;
     final (tokens, client) = await _client(401, {

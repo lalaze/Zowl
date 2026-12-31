@@ -10,7 +10,9 @@ data class CaptureSession(
     val apiBaseUrl: String,
     val token: String,
     val userId: String,
-)
+) {
+    fun shouldPauseAfterUnauthorized(current: CaptureSession?) = current == this
+}
 
 class CapturePreferences(context: Context) {
     private val appContext = context.applicationContext
@@ -171,9 +173,9 @@ class CapturePreferences(context: Context) {
                 .apply()
         }
 
-    fun pauseSessionIfOwnedBy(userId: String): Boolean =
+    fun pauseIfCurrent(sent: CaptureSession): Boolean =
         synchronized(CaptureAccountLock.monitor) {
-            if (session()?.userId != userId) return@synchronized false
+            if (!sent.shouldPauseAfterUnauthorized(session())) return@synchronized false
             preferences
                 .edit()
                 .remove(SESSION_BINDING)

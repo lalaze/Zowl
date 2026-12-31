@@ -4,6 +4,14 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class CaptureHttpPolicyTest {
+    @Test fun anUnauthorizedUploadOnlyPausesTheSessionThatSentIt() {
+        val sent = CaptureSession("https://example.invalid", "old", "owner")
+        assertEquals(true, sent.shouldPauseAfterUnauthorized(sent.copy()))
+        assertEquals(false, sent.shouldPauseAfterUnauthorized(sent.copy(token = "new")))
+        assertEquals(false, sent.shouldPauseAfterUnauthorized(sent.copy(userId = "other")))
+        assertEquals(false, sent.shouldPauseAfterUnauthorized(null))
+    }
+
     @Test fun retriesPreserveThePaymentAndLetNewerEventsGoFirst() {
         val payment = CapturedPayment(
             "offline", "taobao", "com.taobao.taobao", "2026-01-01T00:00:00Z",

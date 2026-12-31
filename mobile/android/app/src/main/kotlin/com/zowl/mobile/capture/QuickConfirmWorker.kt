@@ -59,7 +59,7 @@ class QuickConfirmWorker(
                         }
                     }
                     QuickConfirmDisposition.UNAUTHORIZED -> {
-                        if (preferences.pauseSessionIfOwnedBy(session.userId)) {
+                        if (preferences.pauseIfCurrent(session)) {
                             CaptureNotificationPublisher.showAuthenticationRequired(
                                 applicationContext,
                                 queue.count(session.userId),

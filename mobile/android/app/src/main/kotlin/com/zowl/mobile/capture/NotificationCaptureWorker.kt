@@ -151,7 +151,7 @@ class NotificationCaptureWorker(
                         if (queue.count() > 0 || retriesUnread(queue)) Result.retry() else Result.success()
                     }
                     CaptureUploadDisposition.UNAUTHORIZED -> {
-                        val stillCurrent = preferences.pauseSessionIfOwnedBy(ownerUserId)
+                        val stillCurrent = preferences.pauseIfCurrent(session)
                         if (stillCurrent) {
                             CaptureNotificationPublisher.showAuthenticationRequired(
                                 applicationContext,

@@ -92,9 +92,10 @@ class ApiClient {
         onResponse: (response, handler) async {
           // Only a request that carried a session can lose it. A 401 to the
           // sign-in request itself means wrong credentials, not an expiry.
-          final sentSession =
-              response.requestOptions.headers['authorization'] != null;
-          if (response.statusCode == 401 && sentSession) {
+          final sent = response.requestOptions.headers['authorization'];
+          if (response.statusCode == 401 &&
+              sent != null &&
+              sent == 'Bearer ${await _tokenStore.read()}') {
             await _tokenStore.clear();
             await onUnauthorized?.call();
           }
