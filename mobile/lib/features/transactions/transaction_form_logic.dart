@@ -191,10 +191,15 @@ extension _TransactionFormLogic on _TransactionFormScreenState {
             return;
           }
         } else if (status == 'revision_conflict' && _editing) {
-          final latest = await ref
-              .read(repositoryProvider)
-              .transaction(widget.initial!.id);
-          _expectedRevisionId = latest.currentRevisionId;
+          try {
+            final latest = await ref
+                .read(repositoryProvider)
+                .transaction(widget.initial!.id);
+            _expectedRevisionId = latest.currentRevisionId;
+          } on ApiException catch (reloadError) {
+            if (mounted) _update(() => _error = reloadError.message);
+            return;
+          }
           _operationId = const Uuid().v4();
           if (mounted) {
             await showDialog<void>(

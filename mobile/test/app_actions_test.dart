@@ -1,11 +1,18 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:zowl_mobile/core/api.dart';
 import 'package:zowl_mobile/core/models.dart';
 import 'package:zowl_mobile/main.dart';
 
 import 'support/fixtures.dart';
 import 'support/test_harness.dart';
+
+const _offline = ApiException(
+  statusCode: 0,
+  code: 'NETWORK',
+  message: 'Offline',
+);
 
 Future<FakeZowlRepository> _open(WidgetTester tester, String route) async {
   await tester.binding.setSurfaceSize(const Size(390, 844));
@@ -72,5 +79,24 @@ void main() {
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
     expect(find.text('12.34'), findsOneWidget);
+  });
+
+  testWidgets('failed conflict reload leaves the amendment ready to retry', (
+    tester,
+  ) async {
+    final repo = await _open(tester, '/transactions/tx-1');
+    await _tap(tester, 'Amend transaction');
+    await tester.enterText(find.byType(TextFormField).first, '21.76');
+    repo.amendHandler = (_, _) async => throw const ApiException(
+      statusCode: 409,
+      code: 'CONFLICT',
+      message: 'Conflict',
+      data: {'status': 'revision_conflict'},
+    );
+    repo.transactionHandler = (_) async => throw _offline;
+    await _tap(tester, 'Save amendment');
+    expect(find.text('Offline'), findsOneWidget);
+    expect(find.text('21.76'), findsOneWidget);
+    expect(find.text('Save amendment').hitTestable(), findsOneWidget);
   });
 }
