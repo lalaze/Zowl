@@ -5,8 +5,7 @@ extension _TransactionFormPickers on _TransactionFormScreenState {
     final time = await pickDateTime(
       context,
       _time,
-      firstDate: DateTime(2000),
-      lastDate: DateTime.now().add(const Duration(days: 365)),
+      zone: ref.read(ledgerZoneProvider),
     );
     if (time != null && mounted) _update(() => _time = time);
   }

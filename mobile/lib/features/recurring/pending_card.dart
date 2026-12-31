@@ -24,6 +24,7 @@ class _PendingCardState extends ConsumerState<_PendingCard> {
       // A phone clock behind the server's puts the due date after today.
       initialDate: chosen.isAfter(today) ? today : chosen,
       firstDate: DateTime(1900),
+      currentDate: today,
       lastDate: today,
     );
     if (date != null && mounted) {

@@ -4,7 +4,6 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:intl/intl.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../core/api.dart';
@@ -45,7 +44,7 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
   bool _focusScheduled = false;
   String _type = 'expense';
   String? _categoryId;
-  DateTime _time = DateTime.now();
+  DateTime _time = DateTime.now().toUtc();
   bool _learnRule = false;
   bool _saving = false;
   bool _postAnother = false;
@@ -73,7 +72,7 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
       _payment.text = item.paymentMethod ?? '';
       _type = item.type;
       _categoryId = item.categoryId;
-      _time = DateTime.parse(item.transactionTime).toLocal();
+      _time = DateTime.parse(item.transactionTime).toUtc();
       _expectedRevisionId = item.currentRevisionId;
     }
     _initialDraft = jsonEncode(_facts());

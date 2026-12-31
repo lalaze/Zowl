@@ -21,11 +21,11 @@ extension _TransactionListFilters on _TransactionListScreenState {
       end: DateTime(now.year, now.month, 0),
     );
     final last7Days = DateTimeRange(
-      start: today.subtract(const Duration(days: 6)),
+      start: DateTime(now.year, now.month, now.day - 6),
       end: today,
     );
     final last30Days = DateTimeRange(
-      start: today.subtract(const Duration(days: 29)),
+      start: DateTime(now.year, now.month, now.day - 29),
       end: today,
     );
     bool sameRange(DateTimeRange? a, DateTimeRange b) =>
@@ -123,8 +123,11 @@ extension _TransactionListFilters on _TransactionListScreenState {
                               final selected = await showDateRangePicker(
                                 context: context,
                                 firstDate: DateTime(2000),
-                                lastDate: DateTime.now().add(
-                                  const Duration(days: 365),
+                                currentDate: today,
+                                lastDate: DateTime(
+                                  now.year,
+                                  now.month,
+                                  now.day + 365,
                                 ),
                                 initialDateRange: dates,
                               );

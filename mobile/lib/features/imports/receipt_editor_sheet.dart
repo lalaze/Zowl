@@ -61,8 +61,8 @@ class _ReceiptEditorSheetState extends ConsumerState<_ReceiptEditorSheet> {
     _type = item.type ?? 'expense';
     _categoryId = item.categoryId;
     _time = item.transactionTime == null
-        ? DateTime.now()
-        : DateTime.parse(item.transactionTime!).toLocal();
+        ? DateTime.now().toUtc()
+        : DateTime.parse(item.transactionTime!).toUtc();
   }
 
   @override
@@ -113,8 +113,7 @@ class _ReceiptEditorSheetState extends ConsumerState<_ReceiptEditorSheet> {
     final time = await pickDateTime(
       context,
       _time,
-      firstDate: DateTime(2000),
-      lastDate: DateTime.now().add(const Duration(days: 365)),
+      zone: ref.read(ledgerZoneProvider),
     );
     if (time != null && mounted) setState(() => _time = time);
   }
@@ -248,7 +247,9 @@ class _ReceiptEditorSheetState extends ConsumerState<_ReceiptEditorSheet> {
                   size: 38,
                 ),
                 title: Text(tr('Transaction time', '交易时间')),
-                subtitle: Text(formatDateTime(_time.toUtc().toIso8601String())),
+                subtitle: Text(
+                  formatLedgerTime(_time, ref.watch(ledgerZoneProvider)),
+                ),
                 trailing: const ZeChevron(),
                 onTap: _pickTime,
               ),

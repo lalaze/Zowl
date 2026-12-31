@@ -126,7 +126,10 @@ class TransactionDetailScreen extends ConsumerWidget {
           children: [
             ZeFactRow(
               label: tr('Time', '时间'),
-              value: formatDateTime(item.transactionTime),
+              value: formatDateTime(
+                item.transactionTime,
+                zone: ref.watch(ledgerZoneProvider),
+              ),
             ),
             ZeFactRow(
               label: tr('Category', '分类'),

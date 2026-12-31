@@ -75,8 +75,17 @@ String? trimmedOrNull(String input) {
   return text.isEmpty ? null : text;
 }
 
-String formatDateTime(String iso) {
-  final value = DateTime.tryParse(iso)?.toLocal();
+DateTime? _parseTime(String iso, tz.Location? zone) {
+  final value = DateTime.tryParse(iso);
+  if (value == null) return null;
+  return zone == null ? value.toLocal() : tz.TZDateTime.from(value, zone);
+}
+
+String formatLedgerTime(DateTime instant, tz.Location zone) =>
+    _dateTimeFormat.format(tz.TZDateTime.from(instant, zone));
+
+String formatDateTime(String iso, {tz.Location? zone}) {
+  final value = _parseTime(iso, zone);
   if (value == null) return iso;
   return _dateTimeFormat.format(value);
 }
@@ -85,19 +94,17 @@ String monthKey([DateTime? value]) =>
     _monthKeyFormat.format(value ?? DateTime.now());
 
 String formatTime(String iso, {tz.Location? zone}) {
-  final value = DateTime.tryParse(iso);
-  if (value == null) return iso;
-  return _timeFormat.format(
-    zone == null ? value.toLocal() : tz.TZDateTime.from(value, zone),
-  );
+  final value = _parseTime(iso, zone);
+  return value == null ? iso : _timeFormat.format(value);
 }
 
 /// A moment the way chat apps say it: "09:12" today, then "昨天 07:30",
 /// "12月7日 10:00", "2025年12月7日 10:00"; "Yesterday, 07:30", "Dec 7, 10:00".
-String formatWhen(String iso, {DateTime? now}) {
-  final value = DateTime.tryParse(iso)?.toLocal();
+String formatWhen(String iso, {DateTime? now, tz.Location? zone}) {
+  final value = _parseTime(iso, zone);
   if (value == null) return iso;
-  final current = now ?? DateTime.now();
+  final current =
+      now ?? (zone == null ? DateTime.now() : tz.TZDateTime.now(zone));
   // In UTC, where every day is 24 hours long.
   final daysAgo = DateTime.utc(
     current.year,
@@ -124,8 +131,8 @@ String formatShortMonth(DateTime value) =>
 /// Chinese: "今天 · 11月12日 周四", "11月12日 周四", "2025年11月12日 周四".
 String formatDayLabel(DateTime day, {DateTime? now}) {
   final current = now ?? DateTime.now();
-  final today = DateTime(current.year, current.month, current.day);
-  final normalized = DateTime(day.year, day.month, day.day);
+  final today = DateTime.utc(current.year, current.month, current.day);
+  final normalized = DateTime.utc(day.year, day.month, day.day);
   final difference = today.difference(normalized).inDays;
   if (isZh) {
     final date = DateFormat('M月d日 EEE', 'zh_CN').format(day);

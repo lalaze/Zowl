@@ -79,7 +79,7 @@ extension _TransactionFormLogic on _TransactionFormScreenState {
         ? ''
         : '${displayNameFor(matched)}\n'
               '${formatSignedMoney(matched.amountMinor, matched.type, matched.currency)} · '
-              '${formatDateTime(matched.transactionTime)}';
+              '${formatDateTime(matched.transactionTime, zone: ref.read(ledgerZoneProvider))}';
     final matchedSummary = matched == null
         ? matchedId == null
               ? ''
@@ -163,7 +163,7 @@ extension _TransactionFormLogic on _TransactionFormScreenState {
           _merchant.clear();
           _description.clear();
           _payment.clear();
-          _time = DateTime.now();
+          _time = DateTime.now().toUtc();
           _lastSignature = null;
           _operationId = const Uuid().v4();
           _initialDraft = jsonEncode(_facts());

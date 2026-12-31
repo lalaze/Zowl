@@ -41,7 +41,7 @@ class TransactionRow extends ConsumerWidget {
     final meta = [
       item.categoryName ?? tr('Uncategorized', '未分类'),
       showDate
-          ? formatDateTime(item.transactionTime)
+          ? formatDateTime(item.transactionTime, zone: zone)
           : formatTime(item.transactionTime, zone: zone),
       if (shopName != null && shopName.isNotEmpty)
         shopName

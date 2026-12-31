@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:timezone/timezone.dart' as tz;
 
 import '../../core/l10n.dart';
 
@@ -12,22 +13,33 @@ extension ZeMessageContext on BuildContext {
 Future<DateTime?> pickDateTime(
   BuildContext context,
   DateTime initial, {
-  required DateTime firstDate,
-  required DateTime lastDate,
+  required tz.Location zone,
+  int firstYear = 2000,
+  int daysAhead = 365,
 }) async {
+  final now = tz.TZDateTime.now(zone);
+  final local = tz.TZDateTime.from(initial, zone);
   final date = await showDatePicker(
     context: context,
-    initialDate: initial,
-    firstDate: firstDate,
-    lastDate: lastDate,
+    initialDate: local,
+    currentDate: now,
+    firstDate: DateTime(firstYear),
+    lastDate: DateTime(now.year, now.month, now.day + daysAhead),
   );
   if (date == null || !context.mounted) return null;
   final time = await showTimePicker(
     context: context,
-    initialTime: TimeOfDay.fromDateTime(initial),
+    initialTime: TimeOfDay.fromDateTime(local),
   );
   if (time == null) return null;
-  return DateTime(date.year, date.month, date.day, time.hour, time.minute);
+  return tz.TZDateTime(
+    zone,
+    date.year,
+    date.month,
+    date.day,
+    time.hour,
+    time.minute,
+  ).native;
 }
 
 Future<bool> confirmDialog(

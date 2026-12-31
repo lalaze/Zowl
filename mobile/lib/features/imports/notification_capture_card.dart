@@ -64,7 +64,7 @@ class _MerchantQuickConfirmDialogState
   );
 }
 
-class _CaptureCard extends StatelessWidget {
+class _CaptureCard extends ConsumerWidget {
   const _CaptureCard({
     required this.item,
     required this.category,
@@ -97,7 +97,7 @@ class _CaptureCard extends StatelessWidget {
   String get _source => _platformName(item.platform);
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final t = context.ze;
     final possibleDuplicate = item.duplicateStatus == 'possible_duplicate';
     final itemCount = item.orderDetails?.items.length ?? 0;
@@ -118,7 +118,10 @@ class _CaptureCard extends StatelessWidget {
     final subtitle = hasGoods || hasMerchant
         ? sourceLine
         : tr('Merchant not captured', '未采集到商户');
-    final when = formatWhen(item.transactionTime);
+    final when = formatWhen(
+      item.transactionTime,
+      zone: ref.watch(ledgerZoneProvider),
+    );
     final paymentMethod = item.paymentMethod?.trim();
     final showPaymentChip =
         paymentMethod != null &&

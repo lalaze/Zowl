@@ -60,7 +60,7 @@ void main() {
           notificationPostedAt: '2024-12-07T10:00:00.000',
           amountMinor: 1880,
           currency: 'CNY',
-          transactionTime: '2024-12-07T10:00:00.000',
+          transactionTime: '2024-12-07T02:00:00.000Z',
           confidenceBasisPoints: 9000,
           merchantName: 'Cafe',
           duplicateStatus: 'unique',
@@ -275,7 +275,14 @@ void main() {
     final summaryTop = tester.getTopLeft(find.text('Bin bags and 1 more')).dy;
     expect(summaryTop, lessThan(tester.getTopLeft(sourceLine).dy));
     expect(
-      find.text(formatWhen(testOrderCapture.transactionTime)),
+      find.text(
+        formatWhen(
+          testOrderCapture.transactionTime,
+          zone: ProviderScope.containerOf(
+            tester.element(sourceLine),
+          ).read(ledgerZoneProvider),
+        ),
+      ),
       findsOneWidget,
     );
   });
@@ -426,6 +433,7 @@ void main() {
       await tester.tap(find.text('Review and post 1 selected'));
       await tester.pumpAndSettle();
       expect(harness.repository.lastBatch, isNull);
+      expect(find.text('2026-07-29 12:30'), findsOneWidget);
       expect(
         find.textContaining('entire batch stays unposted'),
         findsOneWidget,

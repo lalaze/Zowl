@@ -186,7 +186,10 @@ class _ReceiptCard extends ConsumerWidget {
                           Text(
                             item.transactionTime == null
                                 ? tr('Time required', '时间待填写')
-                                : formatWhen(item.transactionTime!),
+                                : formatWhen(
+                                    item.transactionTime!,
+                                    zone: ref.watch(ledgerZoneProvider),
+                                  ),
                             style: Theme.of(context).textTheme.bodySmall,
                           ),
                         ],

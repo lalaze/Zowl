@@ -108,6 +108,7 @@ class _NotificationCaptureScreenState
         )
         .toList();
     if (selected.isEmpty || _batchBusy) return;
+    final zone = ref.read(ledgerZoneProvider);
     final approved = await confirmDialog(
       context,
       title: tr(
@@ -121,7 +122,9 @@ class _NotificationCaptureScreenState
             for (final item in selected)
               ListTile(
                 title: Text(item.merchantName ?? _platformText(item.platform)),
-                subtitle: Text(formatDateTime(item.transactionTime)),
+                subtitle: Text(
+                  formatDateTime(item.transactionTime, zone: zone),
+                ),
                 trailing: Text(
                   formatMoneyWithSymbol(item.amountMinor, item.currency),
                 ),
@@ -165,6 +168,7 @@ class _NotificationCaptureScreenState
       }
       if (!mounted) return;
       final match = matched;
+      final zone = ref.read(ledgerZoneProvider);
       final proceed =
           await showDialog<bool>(
             context: context,
@@ -175,11 +179,11 @@ class _NotificationCaptureScreenState
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    '${tr('New: ', '本次：')}${item.merchantName ?? _platformText(item.platform)} · ${formatMoneyWithSymbol(item.amountMinor, item.currency)} · ${formatDateTime(item.transactionTime)}',
+                    '${tr('New: ', '本次：')}${item.merchantName ?? _platformText(item.platform)} · ${formatMoneyWithSymbol(item.amountMinor, item.currency)} · ${formatDateTime(item.transactionTime, zone: zone)}',
                   ),
                   if (match != null)
                     Text(
-                      '${tr('Existing: ', '已有：')}${displayNameFor(match)} · ${formatMoneyWithSymbol(match.amountMinor, match.currency)} · ${formatDateTime(match.transactionTime)}',
+                      '${tr('Existing: ', '已有：')}${displayNameFor(match)} · ${formatMoneyWithSymbol(match.amountMinor, match.currency)} · ${formatDateTime(match.transactionTime, zone: zone)}',
                     ),
                   Text(
                     tr(

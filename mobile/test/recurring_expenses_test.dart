@@ -471,6 +471,7 @@ void main() {
     );
     final today = DateTime.now().toUtc().add(const Duration(hours: 8));
     expect(calendar.lastDate, DateTime(today.year, today.month, today.day));
+    expect(calendar.currentDate, calendar.lastDate);
     await tester.tap(find.text('30'));
     await tester.tap(find.text('OK'));
     await tester.pumpAndSettle();

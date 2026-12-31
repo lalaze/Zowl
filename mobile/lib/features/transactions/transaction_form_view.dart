@@ -434,7 +434,7 @@ extension _TransactionFormView on _TransactionFormScreenState {
 
   Widget _details(BuildContext context) {
     final t = context.ze;
-    final timeLabel = DateFormat('yyyy-MM-dd HH:mm').format(_time);
+    final timeLabel = formatLedgerTime(_time, ref.watch(ledgerZoneProvider));
     return Column(
       children: [
         TextFormField(

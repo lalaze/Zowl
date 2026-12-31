@@ -1,16 +1,16 @@
 part of 'notification_capture_screen.dart';
 
-class _EditCaptureSheet extends StatefulWidget {
+class _EditCaptureSheet extends ConsumerStatefulWidget {
   const _EditCaptureSheet({required this.item, required this.categories});
 
   final NotificationCaptureItem item;
   final List<Category> categories;
 
   @override
-  State<_EditCaptureSheet> createState() => _EditCaptureSheetState();
+  ConsumerState<_EditCaptureSheet> createState() => _EditCaptureSheetState();
 }
 
-class _EditCaptureSheetState extends State<_EditCaptureSheet> {
+class _EditCaptureSheetState extends ConsumerState<_EditCaptureSheet> {
   final _formKey = GlobalKey<FormState>();
   late final TextEditingController _amount;
   late final TextEditingController _merchant;
@@ -29,7 +29,7 @@ class _EditCaptureSheetState extends State<_EditCaptureSheet> {
     _merchant = TextEditingController(text: item.merchantName ?? '');
     _description = TextEditingController(text: item.description ?? '');
     _payment = TextEditingController(text: item.paymentMethod ?? '');
-    _time = DateTime.parse(item.transactionTime).toLocal();
+    _time = DateTime.parse(item.transactionTime).toUtc();
     _categoryId = item.categoryId;
   }
 
@@ -46,8 +46,9 @@ class _EditCaptureSheetState extends State<_EditCaptureSheet> {
     final time = await pickDateTime(
       context,
       _time,
-      firstDate: DateTime(2020),
-      lastDate: DateTime.now().add(const Duration(days: 1)),
+      zone: ref.read(ledgerZoneProvider),
+      firstYear: 2020,
+      daysAhead: 1,
     );
     if (time != null && mounted) setState(() => _time = time);
   }
@@ -181,7 +182,9 @@ class _EditCaptureSheetState extends State<_EditCaptureSheet> {
                   size: 38,
                 ),
                 title: Text(tr('Transaction time', '交易时间')),
-                subtitle: Text(formatDateTime(_time.toIso8601String())),
+                subtitle: Text(
+                  formatLedgerTime(_time, ref.watch(ledgerZoneProvider)),
+                ),
                 trailing: const ZeChevron(),
                 onTap: _pickTime,
               ),
