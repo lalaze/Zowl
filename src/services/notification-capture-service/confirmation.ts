@@ -137,7 +137,14 @@ export function createNotificationCaptureConfirmation(
         .set({
           status: "completed",
           decision: outcome.outcome === "duplicate" ? "skip" : decision,
-          ...duplicateColumns(match),
+          ...(outcome.outcome === "duplicate"
+            ? {
+                duplicateStatus: "duplicate" as const,
+                duplicateTransactionId: outcome.transactionId,
+                duplicateAssessmentDigest: null,
+                warnings: match.status === "duplicate" && match.reason ? [match.reason] : [],
+              }
+            : duplicateColumns(match)),
           resultTransactionId:
             outcome.outcome === "posted" ? outcome.transactionId : null,
           resultCode,

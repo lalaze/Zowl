@@ -6,6 +6,7 @@ import { categories, notificationCaptures, transactions } from "@/db/schema";
 import { createLedgerTransactionService } from "@/services/ledger-transaction";
 import { localizeServerMessage } from "@/lib/i18n/server-messages";
 import { createNotificationCaptureService } from "@/services/notification-capture-service";
+import { createNotificationCaptureConfirmation } from "@/services/notification-capture-service/confirmation";
 import { NotificationCaptureServiceError } from "@/services/notification-capture-service/error";
 import { createTestDatabase, insertCategory, insertUser, type TestDatabase } from "@/test/database";
 
@@ -677,6 +678,26 @@ describe("reviewing notification capture candidates", () => {
         duplicateTransactionId: transactionId,
         resultTransactionId: null,
         resultCode: "SKIPPED_DUPLICATE",
+      });
+      expect(postedCount()).toBe(1);
+    });
+
+    it("replays the ledger duplicate even when the preliminary match was unique", async () => {
+      const first = await capture();
+      const second = await capture({ idempotencyKey: key("c") });
+      service.confirm("user-a", first, { decision: "post" });
+      const transactionId = database.db.select().from(transactions).get()!.id;
+      const stale = createNotificationCaptureConfirmation(database.db, () => ({
+        status: "unique", transactionId: null, reason: null, reasonCode: null,
+        algorithmVersion: 5, fingerprint: "stale",
+      }));
+
+      expect(stale.confirm("user-a", second, { decision: "post" })).toMatchObject({
+        outcome: { outcome: "duplicate", transactionId },
+      });
+      expect(service.confirm("user-a", second, { decision: "post" })).toMatchObject({
+        capture: { duplicateStatus: "duplicate", duplicateTransactionId: transactionId },
+        outcome: { outcome: "duplicate", transactionId },
       });
       expect(postedCount()).toBe(1);
     });
