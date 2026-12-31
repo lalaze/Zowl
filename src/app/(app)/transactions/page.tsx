@@ -116,6 +116,7 @@ export default async function TransactionsPage({
       <TransactionFilters categories={categories} query={query} />
       <TransactionList
         boundaryTotals={boundaryTotals}
+        currency={query.currency}
         search={listSearch(rawQuery)}
         filtered={hasFilters}
         items={result.items}

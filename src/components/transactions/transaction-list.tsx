@@ -54,12 +54,14 @@ export function TransactionList({
   items,
   totalCount,
   boundaryTotals,
+  currency = "CNY",
   search,
   filtered = false,
 }: {
   items: TransactionView[];
   totalCount: number;
   boundaryTotals: Record<string, ReturnType<typeof transactionService.listPage>["totals"]>;
+  currency?: string;
   search: string;
   filtered?: boolean;
 }) {
@@ -80,7 +82,7 @@ export function TransactionList({
       key: string;
       label: string;
       items: TransactionView[];
-      expenseMinor: number;
+      netExpenseMinor: number;
       incomeMinor: number;
       hasForeignCurrency: boolean;
     };
@@ -101,29 +103,30 @@ export function TransactionList({
               ? t("Yesterday · ", "昨天 · ")
               : "";
         const totals = boundaryTotals[key];
-        const cny = totals?.find((entry) => entry.currency === "CNY");
+        const total = totals?.find((entry) => entry.currency === currency);
         group = {
           key,
           label: `${prefix}${baseLabel}`,
           items: [],
-          expenseMinor: cny?.expenseMinor ?? 0,
-          incomeMinor: (cny?.incomeMinor ?? 0) + (cny?.refundMinor ?? 0),
-          hasForeignCurrency: totals?.some((entry) => entry.currency !== "CNY") ?? false,
+          netExpenseMinor: (total?.expenseMinor ?? 0) - (total?.refundMinor ?? 0),
+          incomeMinor: total?.incomeMinor ?? 0,
+          hasForeignCurrency: totals?.some((entry) => entry.currency !== currency) ?? false,
         };
         groups.push(group);
       }
       group.items.push(item);
       if (boundaryTotals[key]) continue;
-      // 小计只汇总 CNY，避免多币种直接相加产生误导（与统计口径一致）
-      if (item.currency === "CNY") {
-        if (isIncoming(item.type)) group.incomeMinor += item.amountMinor;
-        else if (item.type !== "transfer") group.expenseMinor += item.amountMinor;
+      // 小计只汇总一个币种（默认 CNY），退款抵扣支出，与统计口径一致
+      if (item.currency === currency) {
+        if (item.type === "income") group.incomeMinor += item.amountMinor;
+        else if (item.type === "refund") group.netExpenseMinor -= item.amountMinor;
+        else if (item.type === "expense") group.netExpenseMinor += item.amountMinor;
       } else {
         group.hasForeignCurrency = true;
       }
     }
     return groups;
-  }, [boundaryTotals, items, locale, t, timeZone]);
+  }, [boundaryTotals, currency, items, locale, t, timeZone]);
 
   function toggle(id: string) {
     setSelected((current) => {
@@ -270,14 +273,18 @@ export function TransactionList({
                 className="h-0 flex-1 border-t-2 border-divider"
               />
               <p className="flex shrink-0 items-center gap-2 text-[11px] font-bold tabular-nums">
-                {group.expenseMinor > 0 ? (
+                {group.netExpenseMinor > 0 ? (
                   <span className="text-expense">
-                    {t("Out", "支出")} {formatMoney(group.expenseMinor)}
+                    {t("Out", "支出")} {formatMoney(group.netExpenseMinor, currency)}
+                  </span>
+                ) : group.netExpenseMinor < 0 ? (
+                  <span className="text-income">
+                    {t("Refunded", "退款")} {formatMoney(-group.netExpenseMinor, currency)}
                   </span>
                 ) : null}
                 {group.incomeMinor > 0 ? (
                   <span className="text-income">
-                    {t("In", "收入")} {formatMoney(group.incomeMinor)}
+                    {t("In", "收入")} {formatMoney(group.incomeMinor, currency)}
                   </span>
                 ) : null}
                 {group.hasForeignCurrency ? (

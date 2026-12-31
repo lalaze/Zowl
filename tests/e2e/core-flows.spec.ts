@@ -803,3 +803,45 @@ test("the desktop View all count matches activity across months and currencies",
     await voidTransactions(page, [data.id]);
   }
 });
+
+test("daily subtotals offset refunds and follow the filtered currency", async ({ page }) => {
+  await login(page);
+  const merchant = `DayNet${Date.now()}`;
+  const ids: string[] = [];
+  const post = async (type: string, amount: string, currency: string, day: string) => {
+    const response = await page.request.post("/api/transactions", {
+      data: {
+        type, amount, currency, merchantName: merchant,
+        description: null, categoryId: null, paymentMethod: null,
+        transactionTime: `${day}T0${ids.length}:30:00.000Z`,
+        confirmation: { id: `${merchant}-${ids.length}`, version: 1 },
+      },
+    });
+    expect(response.status()).toBe(201);
+    ids.push((await response.json()).data.id);
+  };
+  try {
+    await post("expense", "100.00", "CNY", "2025-11-05");
+    await post("refund", "30.00", "CNY", "2025-11-05");
+    await post("income", "50.00", "CNY", "2025-11-05");
+    await post("expense", "10.00", "USD", "2025-11-05");
+    await post("refund", "8.00", "CNY", "2025-11-07");
+    // One page, then the same day split across pages.
+    for (const url of [
+      `/transactions?keyword=${merchant}`,
+      `/transactions?keyword=${merchant}&limit=2&page=2`,
+      `/transactions?keyword=${merchant}&limit=2&page=3`,
+    ]) {
+      await page.goto(url);
+      await expect(page.getByText("Out ¥70.00", { exact: true })).toBeVisible();
+      await expect(page.getByText("In ¥50.00", { exact: true })).toBeVisible();
+    }
+    await page.goto(`/transactions?keyword=${merchant}&dateFrom=2025-11-07&dateTo=2025-11-07`);
+    await expect(page.getByText("Refunded ¥8.00", { exact: true })).toBeVisible();
+    await page.goto(`/transactions?keyword=${merchant}&currency=USD`);
+    await expect(page.getByText("Out $10.00", { exact: true })).toBeVisible();
+    await expect(page.getByText("Incl. other currencies")).toHaveCount(0);
+  } finally {
+    await voidTransactions(page, ids);
+  }
+});
