@@ -339,4 +339,47 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Balance this month'), findsOneWidget);
   });
+  testWidgets(
+    'a long duplicate match can scroll to the amount before posting',
+    (tester) async {
+      final repo = await _open(tester, '/transactions/new');
+      repo.transactionValue = TransactionItem.fromJson({
+        ...testTransactionJson,
+        'merchantName': 'Long shop name ' * 7,
+      });
+      repo.createHandler = (_) async => throw const ApiException(
+        statusCode: 409,
+        code: 'NEEDS_REVIEW',
+        message: 'Duplicate',
+        data: {
+          'status': 'needs_review',
+          'assessmentDigest': 'digest',
+          'assessment': {'matchedTransactionId': 'tx-1'},
+        },
+      );
+      await tester.enterText(find.byType(TextFormField).first, '35.80');
+      await _tap(tester, 'Confirm and post');
+      await tester.binding.setSurfaceSize(const Size(320, 640));
+      tester.platformDispatcher.textScaleFactorTestValue = 1.5;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      final message = find.textContaining('Matching transaction:');
+      final before = tester.getTopLeft(message).dy;
+      await tester.dragFrom(
+        tester.getCenter(find.byType(AlertDialog)),
+        const Offset(0, -1100),
+      );
+      await tester.pump(const Duration(seconds: 1));
+      expect(tester.getTopLeft(message).dy, lessThan(before));
+      expect(
+        tester.getBottomLeft(message).dy,
+        lessThanOrEqualTo(tester.getTopLeft(find.text('Go back and edit')).dy),
+      );
+      await tester.tap(find.text('Go back and edit'));
+      await tester.pumpAndSettle();
+      expect(repo.createInputs, hasLength(1));
+      expect(find.text('35.80'), findsOneWidget);
+    },
+  );
 }
