@@ -54,7 +54,42 @@ Future<void> _scroll(WidgetTester tester) async {
   await tester.pumpAndSettle();
 }
 
+Future<void> _returnAfterChange(
+  WidgetTester tester,
+  MobileTestHarness harness,
+  Map<String, dynamic> changes,
+) async {
+  await _scroll(tester);
+  await tester.tap(find.text('Shop 14'));
+  await tester.pumpAndSettle();
+  tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+  harness.repository.transactionValue = TransactionItem.fromJson({
+    ...testTransactionJson,
+    'id': 'row-14',
+    'merchantName': 'Shop 14',
+    'transactionTime': '2026-07-18T04:36:00.000Z',
+    ...changes,
+  });
+  tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+  await tester.pumpAndSettle();
+  await tester.pageBack();
+  await tester.pumpAndSettle();
+}
+
 void main() {
+  testWidgets(
+    'a changed time moves the open payment between its new neighbors',
+    (tester) async {
+      final harness = await _activity(tester);
+      await _returnAfterChange(tester, harness, {
+        'transactionTime': '2026-07-18T04:37:30.000Z',
+      });
+      final y = tester.getTopLeft(find.text('Shop 14')).dy;
+      expect(y, greaterThan(tester.getTopLeft(find.text('Shop 12')).dy));
+      expect(y, lessThan(tester.getTopLeft(find.text('Shop 13')).dy));
+    },
+  );
+
   for (final edit in [false, true]) {
     testWidgets(
       'saving ${edit ? "an amendment" : "a new entry"} returns through one detail to the scrolled ledger',

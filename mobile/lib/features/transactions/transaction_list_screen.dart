@@ -272,7 +272,18 @@ class _TransactionListScreenState extends ConsumerState<TransactionListScreen> {
     if (!mounted || revision != ref.read(ledgerRefreshProvider)) return;
     final index = _items.indexWhere((item) => item.id == id);
     if (index < 0) return;
-    _items.replaceRange(index, index + 1, [?updated]);
+    final previous = _items.removeAt(index);
+    if (updated != null) {
+      var position = index;
+      if (updated.transactionTime != previous.transactionTime) {
+        final time = DateTime.parse(updated.transactionTime);
+        position = _items.indexWhere((row) {
+          final order = DateTime.parse(row.transactionTime).compareTo(time);
+          return order < 0 || (order == 0 && row.id.compareTo(id) < 0);
+        });
+      }
+      _items.insert(position < 0 ? _items.length : position, updated);
+    }
     setState(_regroup);
   }
 
