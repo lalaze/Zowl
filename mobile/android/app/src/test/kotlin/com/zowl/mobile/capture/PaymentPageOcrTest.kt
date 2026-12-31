@@ -1108,6 +1108,16 @@ class PaymentPageOcrTest {
         assertEquals(2_000L, flow.onResultSuccess()!!.amountMinor)
     }
 
+    @Test fun aPaidPanelCannotReviveAnExpiredAmountFromTheSameWindow() {
+        var clock = 0L
+        val flow = ShoppingCashierFlow { clock }
+        flow.onCashierAmount(46, 1_200L)
+        clock += ShoppingCashierFlow.CONFIRM_WINDOW + 1
+        assertFalse(flow.awaitsConfirmation())
+        flow.onCashierAmount(46, 3_400L)
+        assertEquals(3_400L, flow.onResultSuccess()!!.amountMinor)
+    }
+
     @Test fun onlyAppClassesIdentifyAWindowAndLabelsAreBareIdentifiers() {
         assertTrue(PaymentPageOcrGate.isAppClass("com.tencent.mm.ui.LauncherUI"))
         listOf("android.widget.FrameLayout", "androidx.appcompat.app.AlertDialog", "android.app.Dialog", "NoDots", null)

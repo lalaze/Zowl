@@ -294,15 +294,17 @@ class ShoppingCashierFlow(private val confirmWindow: Long = CONFIRM_WINDOW, priv
         val before = replaced
         pending = null
         replaced = null
-        if (now() - shown.seenAt > maxAge) return null
+        val confirmedAt = now()
+        if (confirmedAt - shown.seenAt > maxAge) return null
         settledWindow = shown.windowId
         settling = emptyList()
         paid = null
         // A checkout may redraw as the payment completes (Pinduoduo's panel falls back to its
         // default payment method). What was paid is the amount that stood there when the order
         // was submitted, not one that appeared in the instant before the success.
-        return if (before != null && now() - pendingSince < REDRAW_WINDOW) shown.copy(amountMinor = before.amountMinor)
-        else shown
+        return if (before != null && confirmedAt - before.seenAt <= maxAge && confirmedAt - pendingSince < REDRAW_WINDOW) {
+            shown.copy(amountMinor = before.amountMinor)
+        } else shown
     }
 
     /** The pending amount waiting for confirmation within [maxAge], if any. */
