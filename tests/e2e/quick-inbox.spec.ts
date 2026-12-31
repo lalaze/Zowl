@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { expect, test } from "@playwright/test";
 
-test("review inbox checks batch versions, posts once and exposes completed activity", async ({ page }) => {
+test("review inbox isolates candidate edits, checks versions and posts once", async ({ page }) => {
   test.setTimeout(90_000);
   await page.goto("/login");
   await page.getByLabel("Email").fill("e2e@zowl.local");
@@ -31,6 +31,19 @@ test("review inbox checks batch versions, posts once and exposes completed activ
   });
   expect(untrusted.status()).toBe(403);
   await page.goto("/imports/notifications");
+  const edits = page.getByRole("button", { name: "Edit", exact: true });
+  await edits.first().click();
+  const amount = page.getByLabel("Amount (CNY)");
+  const merchant = page.getByLabel("Merchant", { exact: true });
+  const firstMerchant = await merchant.inputValue();
+  await amount.fill("112.75");
+  expect(await edits.last().isEnabled()).toBe(false);
+  await expect(page.getByRole("button", { name: "Skip", exact: true }).first()).toBeDisabled();
+  await page.getByRole("button", { name: "Cancel edit" }).click();
+  await edits.last().click();
+  await expect(merchant).not.toHaveValue(firstMerchant);
+  await expect(amount).not.toHaveValue("112.75");
+  await page.getByRole("button", { name: "Cancel edit" }).click();
   for (const checkbox of await page.getByLabel("Select for batch review").all()) await checkbox.check();
   await page.getByRole("button", { name: "Review 2 selected" }).click();
   await expect(page.getByRole("region", { name: "Confirm reviewed transactions" })).toContainText("Inbox verification 1");

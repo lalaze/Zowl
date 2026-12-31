@@ -35,6 +35,7 @@ export function NotificationInbox({ initialPage, categories }: { initialPage: Pa
   const [editing, setEditing] = useState<Item | null>(null);
   const [review, setReview] = useState<Item[] | null>(null);
   const [busy, setBusy] = useState(false);
+  const listLocked = busy || editing !== null;
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const formatError = (caught: unknown) =>
@@ -133,7 +134,7 @@ export function NotificationInbox({ initialPage, categories }: { initialPage: Pa
               )}
         </h2>
         <Button
-          disabled={busy}
+          disabled={listLocked}
           onClick={() => void navigate(1, !history)}
           size="sm"
           variant="outline"
@@ -141,7 +142,7 @@ export function NotificationInbox({ initialPage, categories }: { initialPage: Pa
           {history ? t("Pending", "待处理") : t("Recently processed", "最近处理")}
         </Button>
         <Button
-          disabled={busy}
+          disabled={listLocked}
           onClick={() => void navigate(page.pagination.page)}
           size="sm"
           variant="outline"
@@ -167,7 +168,7 @@ export function NotificationInbox({ initialPage, categories }: { initialPage: Pa
       ) : null}
       {selected.size ? (
         <Button
-          disabled={busy}
+          disabled={listLocked}
           onClick={() =>
             setReview(page.items.filter((item) => selected.has(item.id)))
           }
@@ -359,7 +360,7 @@ export function NotificationInbox({ initialPage, categories }: { initialPage: Pa
                   <input
                     checked={selected.has(item.id)}
                     className="size-4 accent-[var(--primary)]"
-                    disabled={busy}
+                    disabled={listLocked}
                     onChange={(event) =>
                       setSelected((previous) => {
                         const next = new Set(previous);
@@ -375,7 +376,7 @@ export function NotificationInbox({ initialPage, categories }: { initialPage: Pa
               ) : null}
               <div className="flex flex-wrap gap-2">
                 <Button
-                  disabled={busy}
+                  disabled={listLocked}
                   onClick={() => {
                     setReview(null);
                     setEditing(item);
@@ -386,14 +387,14 @@ export function NotificationInbox({ initialPage, categories }: { initialPage: Pa
                   {t("Edit", "编辑")}
                 </Button>
                 <Button
-                  disabled={busy || editing !== null}
+                  disabled={listLocked}
                   onClick={() => setReview([item])}
                   size="sm"
                 >
                   {t("Review and post", "核对并入账")}
                 </Button>
                 <Button
-                  disabled={busy}
+                  disabled={listLocked}
                   onClick={() => void confirm([item], "skip")}
                   size="sm"
                   variant="outline"
@@ -408,7 +409,7 @@ export function NotificationInbox({ initialPage, categories }: { initialPage: Pa
       {page.pagination.totalPages > 1 ? (
         <div className="flex items-center justify-between gap-3">
           <Button
-            disabled={busy || page.pagination.page <= 1}
+            disabled={listLocked || page.pagination.page <= 1}
             onClick={() => void navigate(page.pagination.page - 1)}
             size="sm"
             variant="outline"
@@ -422,7 +423,7 @@ export function NotificationInbox({ initialPage, categories }: { initialPage: Pa
             )}
           </span>
           <Button
-            disabled={busy || page.pagination.page >= page.pagination.totalPages}
+            disabled={listLocked || page.pagination.page >= page.pagination.totalPages}
             onClick={() => void navigate(page.pagination.page + 1)}
             size="sm"
             variant="outline"
