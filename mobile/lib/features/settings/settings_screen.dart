@@ -430,7 +430,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   'Add accounts, reset passwords, and disable accounts',
                   '新增账号、重置密码与停用账号',
                 ),
-                onTap: () => context.go('/settings/admin'),
+                onTap: () => context.push('/settings/admin'),
               ),
             ZeNavRow(
               icon: Icons.shield_rounded,
