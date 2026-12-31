@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -99,4 +101,23 @@ void main() {
     expect(find.text('21.76'), findsOneWidget);
     expect(find.text('Save amendment').hitTestable(), findsOneWidget);
   });
+
+  testWidgets(
+    'a slow void cannot be confirmed twice and a failure allows retry',
+    (tester) async {
+      final repo = await _open(tester, '/transactions/tx-1');
+      final pending = Completer<Map<String, dynamic>>();
+      repo.voidHandler = (_, _, _) => pending.future;
+      await _tap(tester, 'Void');
+      await _tap(tester, 'Confirm void');
+      await tester.tap(find.text('Void'));
+      await tester.pump();
+      pending.completeError(_offline);
+      await tester.pumpAndSettle();
+      expect(find.text('Confirm void'), findsNothing);
+      expect(find.text('Offline'), findsOneWidget);
+      await _tap(tester, 'Void');
+      expect(find.text('Confirm void'), findsOneWidget);
+    },
+  );
 }

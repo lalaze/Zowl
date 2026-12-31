@@ -18,7 +18,7 @@ import '../common/ze_labels.dart';
 import '../common/ze_rows.dart';
 import '../common/ze_surfaces.dart';
 
-class TransactionDetailScreen extends ConsumerWidget {
+class TransactionDetailScreen extends ConsumerStatefulWidget {
   const TransactionDetailScreen({super.key, required this.id, this.initial});
   final String id;
 
@@ -26,14 +26,24 @@ class TransactionDetailScreen extends ConsumerWidget {
   final TransactionItem? initial;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<TransactionDetailScreen> createState() =>
+      _TransactionDetailScreenState();
+}
+
+class _TransactionDetailScreenState
+    extends ConsumerState<TransactionDetailScreen> {
+  bool _voiding = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final id = widget.id;
     final result = ref.watch(transactionProvider(id));
-    final preview = initial?.id == id ? initial : null;
+    final preview = widget.initial?.id == id ? widget.initial : null;
     final failedWithoutRetry = result.hasError && !result.isLoading;
     final item = failedWithoutRetry ? null : (result.value ?? preview);
     final inlineError = item != null && result.hasError ? result.error : null;
     final fullError = item == null && result.hasError ? result.error : null;
-    final busy = result.isLoading || result.hasError;
+    final busy = _voiding || result.isLoading || result.hasError;
     return Scaffold(
       body: SkyScrollScope(
         child: CustomScrollView(
@@ -60,7 +70,6 @@ class TransactionDetailScreen extends ConsumerWidget {
                 sliver: SliverToBoxAdapter(
                   child: _facts(
                     context,
-                    ref,
                     item,
                     busy: busy,
                     inlineError: inlineError,
@@ -86,12 +95,12 @@ class TransactionDetailScreen extends ConsumerWidget {
 
   Widget _facts(
     BuildContext context,
-    WidgetRef ref,
     TransactionItem item, {
     required bool busy,
     Object? inlineError,
   }) {
     final t = context.ze;
+    final id = widget.id;
     final order = item.orderDetails;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -207,7 +216,12 @@ class TransactionDetailScreen extends ConsumerWidget {
                       ),
                       confirmLabel: tr('Confirm void', '确认作废'),
                     );
-                    if (!confirmed || !context.mounted) return;
+                    if (!confirmed || !context.mounted || _voiding) return;
+                    final container = ProviderScope.containerOf(
+                      context,
+                      listen: false,
+                    );
+                    setState(() => _voiding = true);
                     try {
                       await ref
                           .read(repositoryProvider)
@@ -216,10 +230,8 @@ class TransactionDetailScreen extends ConsumerWidget {
                             item.currentRevisionId!,
                             const Uuid().v4(),
                           );
-                      if (context.mounted) {
-                        refreshLedger(ref);
-                        context.go('/transactions');
-                      }
+                      refreshLedgerIn(container);
+                      if (context.mounted) context.go('/transactions');
                     } on ApiException catch (error) {
                       if (context.mounted) {
                         context.showMessage(
@@ -231,6 +243,8 @@ class TransactionDetailScreen extends ConsumerWidget {
                               : error.message,
                         );
                       }
+                    } finally {
+                      if (mounted) setState(() => _voiding = false);
                     }
                   },
             icon: const Icon(Icons.block_rounded, size: 18),
