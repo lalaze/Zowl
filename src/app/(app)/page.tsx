@@ -39,7 +39,7 @@ export default async function HomePage() {
   // Payment notifications captured on the phone and awaiting confirmation.
   const notificationCount = notificationCaptureService.pendingCount(user.id);
   // Recent entries seed merchant templates in quick entry.
-  const recentTransactions = transactionService.list(user.id, 20);
+  const { items: recentTransactions, pagination } = transactionService.listPage(user.id, { page: 1, limit: 20 });
   const model = buildHomeModel({
     overview,
     now,
@@ -55,6 +55,7 @@ export default async function HomePage() {
   return (
     <>
       <DesktopDashboard
+        transactionCount={pagination.total}
         categories={categories}
         locale={locale}
         model={model}

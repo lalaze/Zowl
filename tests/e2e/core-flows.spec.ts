@@ -817,3 +817,28 @@ test("refreshes shifted pages when another tab posts or voids before the next ro
     await voidTransactions(page, ids);
   }
 });
+
+test("the desktop View all count matches activity across months and currencies", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await login(page);
+  const response = await page.request.post("/api/transactions", {
+    data: {
+      type: "expense", amount: "7.20", currency: "USD", merchantName: "Past year",
+      description: null, categoryId: null, paymentMethod: null,
+      transactionTime: "2024-01-01T04:30:00.000Z",
+      confirmation: { id: "home-past-year", version: 1 },
+    },
+  });
+  expect(response.status()).toBe(201);
+  const { data } = await response.json();
+  try {
+    await page.reload();
+    const all = page.getByRole("link", { name: /View all \d+ transactions/u });
+    const label = await all.innerText();
+    await all.click();
+    const count = await page.getByText(/^Total \d+ transactions$/u).innerText();
+    expect(label.match(/\d+/u)?.[0]).toBe(count.match(/\d+/u)?.[0]);
+  } finally {
+    await voidTransactions(page, [data.id]);
+  }
+});

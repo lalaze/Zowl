@@ -19,6 +19,7 @@ export function DesktopDashboard({
   notificationCount,
   overview,
   recentTransactions,
+  transactionCount,
   recognitionProvider,
   reminderBatches,
   reminderJobs,
@@ -29,6 +30,7 @@ export function DesktopDashboard({
   notificationCount: number;
   overview: StatisticsOverview;
   recentTransactions: TransactionView[];
+  transactionCount: number;
   recognitionProvider: QuickScreenshotProviderInfo;
   reminderBatches: ReminderItem[];
   reminderJobs: ReminderItem[];
@@ -52,7 +54,7 @@ export function DesktopDashboard({
           items={overview.recentTransactions}
           timeZone={overview.timeZone}
           locale={locale}
-          transactionCount={overview.summary.transactionCount}
+          transactionCount={transactionCount}
         />
 
         <DesktopReviewQueueCard
