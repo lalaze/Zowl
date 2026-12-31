@@ -178,4 +178,16 @@ void main() {
     expect(repo.recognitionInputs, hasLength(1));
     expect(find.text('Balance this month'), findsOneWidget);
   });
+
+  testWidgets('receipt edit reports offline categories and allows retry', (
+    tester,
+  ) async {
+    final repo = await _open(tester, '/imports/screenshots/job-1');
+    repo.categoriesHandler = () async => throw _offline;
+    await _tap(tester, 'Edit fields');
+    expect(find.text('Offline'), findsOneWidget);
+    repo.categoriesHandler = null;
+    await _tap(tester, 'Edit fields');
+    expect(find.text('Edit transaction'), findsOneWidget);
+  });
 }

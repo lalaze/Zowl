@@ -6,7 +6,13 @@ Future<void> _editReceipt(
   String jobId,
   RecognitionItem item,
 ) async {
-  final categories = await ref.read(repositoryProvider).categories();
+  final List<Category> categories;
+  try {
+    categories = await ref.read(repositoryProvider).categories();
+  } on ApiException catch (error) {
+    if (context.mounted) context.showMessage(error.message);
+    return;
+  }
   if (!context.mounted) return;
   await showModalBottomSheet<void>(
     context: context,
