@@ -138,14 +138,9 @@ object PaymentPageParser {
     /** Whether a page states [amountMinor] as yuan: with its sign, also drawn apart from the number. */
     fun statesYuan(texts: List<String>, amountMinor: Long): Boolean {
         val lines = texts.map(PaymentParserSupport::normalizeEvidenceField).filter(String::isNotBlank)
-        return yuanTokens(lines).any {
+        return joinSplitAmounts(lines).flatMap(PaymentParserSupport::amountTokens).any {
             (PaymentParserSupport.evaluateAmounts(listOf(it)) as? AmountEvaluation.Valid)?.amountMinor == amountMinor
         }
-    }
-
-    private fun yuanTokens(lines: List<String>): List<String> = lines.flatMapIndexed { index, line ->
-        if (line in currencySign) PaymentParserSupport.amountTokens(line + lines.getOrNull(index + 1).orEmpty())
-        else PaymentParserSupport.amountTokens(line)
     }
 
     /**
@@ -167,11 +162,9 @@ object PaymentPageParser {
         val parserId = "${platform}_payment_page_v1"
         fun reject(reason: PaymentNotificationRejectionReason) =
             PaymentNotificationEvaluation.Rejected(platform, parserId, 1, reason)
-        val lines = normalized(texts)
-        if (lines.isEmpty()) return reject(PaymentNotificationRejectionReason.EMPTY_CONTENT)
+        val ordered = texts.map(PaymentParserSupport::normalizeEvidenceField).filter(String::isNotBlank)
+        if (ordered.isEmpty()) return reject(PaymentNotificationRejectionReason.EMPTY_CONTENT)
         if (platform in shopping) {
-            // Position matters here, so repeated lines are kept where they are.
-            val ordered = texts.map(PaymentParserSupport::normalizeEvidenceField).filter(String::isNotBlank)
             val block = when (val read = shoppingResult(ordered, partial)) {
                 is ShoppingResult.Rejected -> return reject(read.reason)
                 is ShoppingResult.Block -> read
@@ -184,6 +177,7 @@ object PaymentPageParser {
         }
         // A cut-off tree can hide a second amount or a failure/refund marker.
         if (partial) return reject(PaymentNotificationRejectionReason.PAGE_READ_LIMIT)
+        val lines = joinSplitAmounts(ordered)
         val marks = excluded + if (cashierPaidMinor == null) foreign else yen
         if (lines.any { line -> marks.any(line::contains) }) {
             return reject(PaymentNotificationRejectionReason.EXCLUDED_SEMANTICS)
@@ -193,7 +187,7 @@ object PaymentPageParser {
         }
         val labelled = valuesForLabels(lines, amountLabels)
         val tokens = if (labelled.isEmpty()) {
-            yuanTokens(lines)
+            lines.flatMap(PaymentParserSupport::amountTokens)
         } else {
             labelled.flatMap { value ->
                 PaymentParserSupport.amountTokens(value).ifEmpty {

@@ -61,3 +61,7 @@ The client and production branches were merged. The client's backdated `0016_tru
 ## Order context — 2026-11-20
 
 ADR-0014 adds an opt-in exception to "page text is never uploaded": with item recognition on, scrubbed text of the order pages around a Taobao or Pinduoduo payment travels with its candidate so the server can list what was bought. Off by default; nothing else here changes.
+
+## 钱包成功页金额拆行，2026-12-31
+
+支付宝和微信成功页按节点原顺序拼接货币符号、整数和小数，再读取实付标签或检查金额是否唯一。提前去掉重复的符号和小数会隐藏第二个价格，或者丢掉角分。

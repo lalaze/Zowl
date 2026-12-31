@@ -46,6 +46,14 @@ class PaymentPageParserTest {
         assertTrue(parse(listOf("支付成功", "付款金额", "18.80", "支付金额", "20.00", "完成")) is PaymentNotificationEvaluation.Rejected)
     }
 
+    @Test fun splitYuanAmountsKeepTheirFenAndRepeatedSignsDoNotHideASecondPrice() {
+        val split = parse(listOf("支付成功", "￥", "18", ".80", "完成")) as PaymentNotificationEvaluation.Captured
+        assertEquals(1880L, split.payment.amountMinor)
+        val labelled = parse(listOf("支付成功", "实付金额", "￥18", ".80", "优惠￥2", "完成")) as PaymentNotificationEvaluation.Captured
+        assertEquals(1880L, labelled.payment.amountMinor)
+        assertTrue(parse(listOf("支付成功", "￥", "18", ".80", "￥", "2", ".80", "完成")) is PaymentNotificationEvaluation.Rejected)
+    }
+
     @Test fun consumedPageCannotRearmWithoutANewCheckout() {
         val first = PaymentPageSession().consume()
         assertTrue(first.leaveCheckout().consumed)
