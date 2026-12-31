@@ -2,7 +2,15 @@ part of 'transaction_list_screen.dart';
 
 extension _TransactionListFilters on _TransactionListScreenState {
   Future<void> _filters() async {
-    final categories = await ref.read(categoriesProvider.future);
+    final List<Category> categories;
+    try {
+      categories = await (ref.read(categoriesProvider).hasError
+          ? ref.refresh(categoriesProvider.future)
+          : ref.read(categoriesProvider.future));
+    } on ApiException catch (error) {
+      if (mounted) context.showMessage(error.message);
+      return;
+    }
     if (!mounted) return;
     var type = _type;
     var source = _source;

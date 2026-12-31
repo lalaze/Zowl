@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:zowl_mobile/core/api.dart';
 import 'package:zowl_mobile/core/models.dart';
+import 'package:zowl_mobile/core/providers.dart';
 import 'package:zowl_mobile/main.dart';
 
 import 'support/fixtures.dart';
@@ -189,5 +190,22 @@ void main() {
     repo.categoriesHandler = null;
     await _tap(tester, 'Edit fields');
     expect(find.text('Edit transaction'), findsOneWidget);
+  });
+
+  testWidgets('offline filters can be opened again after reconnecting', (
+    tester,
+  ) async {
+    final repo = await _open(tester, '/transactions');
+    repo.categoriesHandler = () async => throw _offline;
+    ProviderScope.containerOf(
+      tester.element(find.byType(ZowlApp)),
+    ).invalidate(categoriesProvider);
+    await tester.tap(find.byTooltip('More filters'));
+    await tester.pumpAndSettle();
+    expect(find.text('Offline'), findsOneWidget);
+    repo.categoriesHandler = null;
+    await tester.tap(find.byTooltip('More filters'));
+    await tester.pumpAndSettle();
+    expect(find.text('Filter transactions'), findsOneWidget);
   });
 }
