@@ -148,6 +148,9 @@ object PaymentPageOcr {
                                     }
                                     if (payment != null && wechatRead?.claim() != false) {
                                         lastReject = null
+                                        if (wechatRead != null && fields.merchant == null && fields.amount != null) {
+                                            CaptureTrace.d { "payee-line $platform window=$windowId above-amount=${PaymentOcrText.linesAboveAmount(text, fields.amount)}" }
+                                        }
                                         deliver(payment)
                                     }
                                 }

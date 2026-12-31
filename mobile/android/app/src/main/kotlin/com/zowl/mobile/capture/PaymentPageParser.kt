@@ -80,8 +80,9 @@ object PaymentPageParser {
      * and the merchant of a known app that opened Alipay's or WeChat's cashier. Alipay and WeChat
      * mask the seller's name ("某***公司"), which no category rule can recognise, so a waiting Pupu
      * order of the same amount takes precedence over what the page shows; a caller app fills in
-     * only when the page shows no merchant. Another amount is another payment: an order left unpaid
-     * does not name it.
+     * only when the page shows no merchant, or when WeChat's page spells out the same seller
+     * ("美团平台商户"), since category rules are learned on the app's name. Another amount is another
+     * payment: an order left unpaid does not name it.
      */
     fun merchantName(
         platform: String,
@@ -90,7 +91,11 @@ object PaymentPageParser {
         caller: String? = null,
     ): String? = when (platform) {
         "pupu" -> PUPU_MERCHANT
-        "alipay", "wechat" -> if (pupuOrderWaits) PUPU_MERCHANT else shown ?: caller
+        "alipay", "wechat" -> when {
+            pupuOrderWaits -> PUPU_MERCHANT
+            platform == "wechat" && caller != null && shown?.startsWith(caller) == true -> caller
+            else -> shown ?: caller
+        }
         else -> shown
     }
 
