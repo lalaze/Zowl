@@ -2,7 +2,7 @@ export type TransactionsSearchParams = Record<string, string | string[] | undefi
 
 export function listSearch(query: TransactionsSearchParams) {
   const params = new URLSearchParams();
-  for (const key of ["dateFrom", "dateTo", "categoryId", "currency", "source", "type", "keyword", "limit", "page", "after", "before"]) {
+  for (const key of ["dateFrom", "dateTo", "categoryId", "currency", "source", "type", "keyword", "limit", "page"]) {
     const value = query[key];
     if (typeof value === "string" && value) params.set(key, value);
   }

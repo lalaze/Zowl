@@ -779,45 +779,6 @@ test("keeps the report currency when opening and filtering category transactions
     await voidTransactions(page, ids);
   }
 });
-
-test("refreshes shifted pages when another tab posts or voids before the next row", async ({ page }) => {
-  await login(page);
-  const ids: string[] = [];
-  const merchant = `Shift${Date.now()}`;
-  async function post(index: number) {
-    const response = await page.request.post("/api/transactions", {
-      data: {
-        type: "expense", amount: "16.30", currency: "CNY",
-        merchantName: `${merchant} ${index}`, description: null,
-        categoryId: null, paymentMethod: null,
-        transactionTime: `2025-10-07T0${index}:00:00.000Z`,
-        confirmation: { id: `${merchant}-${index}`, version: 1 },
-      },
-    });
-    expect(response.status()).toBe(201);
-    ids.push((await response.json()).data.id);
-  }
-  try {
-    await post(1);
-    await post(2);
-    await page.goto(`/transactions?keyword=${merchant}&limit=1`);
-    const next = page.getByRole("link", { name: "Next", exact: true });
-    const row = (index: number) => page.getByText(`${merchant} ${index}`, { exact: true });
-    await expect(row(2)).toBeVisible();
-    await post(3);
-    await next.click();
-    await expect(row(3)).toBeVisible();
-    await expect(page.getByRole("status")).toContainText("Transactions changed");
-    await voidTransactions(page, ids.splice(2, 1));
-    await next.click();
-    await expect(row(2)).toBeVisible();
-    await next.click();
-    await expect(row(1)).toBeVisible();
-  } finally {
-    await voidTransactions(page, ids);
-  }
-});
-
 test("the desktop View all count matches activity across months and currencies", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await login(page);
