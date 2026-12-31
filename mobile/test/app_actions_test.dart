@@ -406,4 +406,34 @@ void main() {
       12345,
     );
   });
+
+  testWidgets('a failed auto-post limit save keeps the amount for retry', (
+    tester,
+  ) async {
+    final repo = await _open(tester, '/settings/payment-capture');
+    final pending = Completer<NotificationCaptureSettings>();
+    repo.updateNotificationCaptureSettingsHandler = (_) => pending.future;
+    await tester.scrollUntilVisible(
+      find.text('Trusted merchant auto-post limit'),
+      380,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await _tap(tester, 'Trusted merchant auto-post limit');
+    await tester.enterText(find.byType(TextField), '125.12');
+    await _tap(tester, 'Save');
+    pending.completeError(_offline);
+    await tester.pumpAndSettle();
+    expect(find.text('125.12'), findsOneWidget);
+    expect(find.textContaining('Offline'), findsOneWidget);
+    repo.updateNotificationCaptureSettingsHandler = null;
+    await _tap(tester, 'Save');
+    await tester.pumpAndSettle();
+    expect(
+      repo
+          .notificationCaptureSettingsInputs
+          .last['autoPostTrustedMaxAmountMinor'],
+      12512,
+    );
+    expect(find.byType(AlertDialog), findsNothing);
+  });
 }

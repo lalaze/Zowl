@@ -190,24 +190,17 @@ class _PaymentCaptureSettingsScreenState
     required int currentMinor,
     required String settingsKey,
   }) async {
-    final input = await showDialog<String>(
+    final updated = await showDialog<NotificationCaptureSettings>(
       context: context,
       builder: (_) => _AutoPostCapDialog(
         title: title,
         initialYuan: (currentMinor / 100).toStringAsFixed(2),
+        save: (minor) => ref
+            .read(repositoryProvider)
+            .updateNotificationCaptureSettings({settingsKey: minor}),
       ),
     );
-    if (input == null) return;
-    final yuan = double.tryParse(input.trim());
-    if (yuan == null || yuan < 0 || yuan > 1000000) {
-      if (mounted) {
-        context.showMessage(
-          tr('Enter an amount between 0 and 1000000', '请输入 0 到 1000000 之间的金额'),
-        );
-      }
-      return;
-    }
-    await _saveCaptureSettings({settingsKey: (yuan * 100).round()});
+    if (mounted && updated != null) setState(() => _settings = updated);
   }
 
   Future<void> _editAutoPostCap() async {
@@ -559,10 +552,15 @@ class _PaymentCaptureSettingsScreenState
 }
 
 class _AutoPostCapDialog extends StatefulWidget {
-  const _AutoPostCapDialog({required this.title, required this.initialYuan});
+  const _AutoPostCapDialog({
+    required this.title,
+    required this.initialYuan,
+    required this.save,
+  });
 
   final String title;
   final String initialYuan;
+  final Future<NotificationCaptureSettings> Function(int minor) save;
 
   @override
   State<_AutoPostCapDialog> createState() => _AutoPostCapDialogState();
@@ -579,17 +577,50 @@ class _AutoPostCapDialogState extends State<_AutoPostCapDialog> {
     super.dispose();
   }
 
-  void _submit() => Navigator.pop(context, _controller.text);
+  bool _saving = false;
+  String? _error;
+
+  Future<void> _submit() async {
+    if (_saving) return;
+    final yuan = double.tryParse(_controller.text.trim());
+    if (yuan == null || !yuan.isFinite || yuan < 0 || yuan > 1000000) {
+      setState(
+        () => _error = tr(
+          'Enter an amount between 0 and 1000000',
+          '请输入 0 到 1000000 之间的金额',
+        ),
+      );
+      return;
+    }
+    setState(() => _saving = true);
+    try {
+      final updated = await widget.save((yuan * 100).round());
+      if (mounted) Navigator.pop(context, updated);
+    } catch (error) {
+      if (mounted) {
+        setState(() {
+          _saving = false;
+          _error = tr('Operation failed: $error', '操作失败：$error');
+        });
+      }
+    }
+  }
 
   @override
-  Widget build(BuildContext context) => AlertDialog(
+  Widget build(BuildContext context) =>
+      PopScope(canPop: !_saving, child: _dialog(context));
+
+  Widget _dialog(BuildContext context) => AlertDialog(
+    scrollable: true,
     title: Text(widget.title),
     content: TextField(
       controller: _controller,
+      enabled: !_saving,
       autofocus: true,
       keyboardType: const TextInputType.numberWithOptions(decimal: true),
       textInputAction: TextInputAction.done,
       decoration: InputDecoration(
+        errorText: _error,
         labelText: tr('Per-transaction limit (CNY)', '单笔上限（元）'),
         hintText: tr('For example: 500', '例如：500'),
       ),
@@ -597,10 +628,13 @@ class _AutoPostCapDialogState extends State<_AutoPostCapDialog> {
     ),
     actions: [
       TextButton(
-        onPressed: () => Navigator.pop(context),
+        onPressed: _saving ? null : () => Navigator.pop(context),
         child: Text(tr('Cancel', '取消')),
       ),
-      FilledButton(onPressed: _submit, child: Text(tr('Save', '保存'))),
+      FilledButton(
+        onPressed: _saving ? null : _submit,
+        child: Text(tr('Save', '保存')),
+      ),
     ],
   );
 }
