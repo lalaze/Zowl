@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { redirect } from "next/navigation";
 
 import { PageHeader } from "@/components/layout/page-header";
 import { QuickTransactionEntry } from "@/components/transactions/quick-transaction-entry";
@@ -28,7 +29,11 @@ function firstValue(value: string | string[] | undefined) {
   return Array.isArray(value) ? value[0] : value;
 }
 
-function pageHref(query: TransactionListQuery, page: number) {
+function pageHref(
+  query: TransactionListQuery,
+  page: number,
+  navigation: Record<string, string>,
+) {
   const params = new URLSearchParams();
   if (query.dateFrom) params.set("dateFrom", query.dateFrom);
   if (query.dateTo) params.set("dateTo", query.dateTo);
@@ -39,8 +44,8 @@ function pageHref(query: TransactionListQuery, page: number) {
   if (query.keyword) params.set("keyword", query.keyword);
   if (query.limit !== 20) params.set("limit", String(query.limit));
   if (page > 1) params.set("page", String(page));
-  const suffix = params.toString();
-  return suffix ? `/transactions?${suffix}` : "/transactions";
+  for (const [key, value] of Object.entries(navigation)) params.set(key, value);
+  return `/transactions?${params}`;
 }
 
 export default async function TransactionsPage({
@@ -66,6 +71,18 @@ export default async function TransactionsPage({
   const query = parsedQuery.success
     ? parsedQuery.data
     : transactionListQuerySchema.parse({});
+  // Offset pagination is only continuous if the adjacent row hasn't moved.
+  const after = firstValue(rawQuery.after);
+  const before = firstValue(rawQuery.before);
+  if (after || before) {
+    const position = after ? (query.page - 1) * query.limit : query.page * query.limit + 1;
+    const adjacent = transactionService.listPage(user.id, {
+      ...query, page: Math.max(1, position), limit: 1,
+    });
+    if (adjacent.pagination.page !== position || adjacent.items[0]?.id !== (after || before)) {
+      redirect(pageHref(query, 1, { refreshed: "1" }));
+    }
+  }
   const result = transactionService.listPage(user.id, query);
   // Only the first and last days can extend beyond this page.
   const { page, totalPages } = result.pagination;
@@ -114,6 +131,11 @@ export default async function TransactionsPage({
         }
       />
       <TransactionFilters categories={categories} query={query} />
+      {rawQuery.refreshed === "1" ? (
+        <p role="status" className="text-sm font-semibold">
+          {t("Transactions changed. The list has refreshed from the first page.", "交易列表已变化，已从第一页重新显示。")}
+        </p>
+      ) : null}
       <TransactionList
         boundaryTotals={boundaryTotals}
         search={listSearch(rawQuery)}
@@ -126,8 +148,8 @@ export default async function TransactionsPage({
         ariaLabel={t("Transaction pagination", "交易分页")}
         page={result.pagination.page}
         totalPages={result.pagination.totalPages}
-        previousHref={pageHref(query, result.pagination.page - 1)}
-        nextHref={pageHref(query, result.pagination.page + 1)}
+        previousHref={pageHref(query, page - 1, { before: result.items[0]?.id ?? "" })}
+        nextHref={pageHref(query, page + 1, { after: result.items.at(-1)?.id ?? "" })}
         t={t}
         showDisabledChevrons
       />
