@@ -164,6 +164,46 @@ void main() {
     expect(find.text('Offline'), findsOneWidget);
   });
 
+  for (final (name, route, open, save, setHandler) in [
+    (
+      'payment candidate',
+      '/imports/notifications',
+      'Edit',
+      'Save changes',
+      (FakeZowlRepository repo, Completer<Never> reply) =>
+          repo.updateNotificationCaptureHandler = (_, _) => reply.future,
+    ),
+    (
+      'receipt',
+      '/imports/screenshots/job-1',
+      'Edit fields',
+      'Save and recheck',
+      (FakeZowlRepository repo, Completer<Never> reply) =>
+          repo.updateRecognitionHandler = (_, _, _) => reply.future,
+    ),
+  ]) {
+    testWidgets('an unreadable reply does not trap the $name editor', (
+      tester,
+    ) async {
+      final repo = await _open(tester, route);
+      final reply = Completer<Never>();
+      setHandler(repo, reply);
+      await _tap(tester, open);
+      await _tap(tester, save);
+      final time = find.text('Transaction time').last;
+      await tester.ensureVisible(time);
+      await tester.tap(time, warnIfMissed: false);
+      await tester.pumpAndSettle();
+      expect(find.byType(DatePickerDialog), findsNothing);
+      reply.completeError(const FormatException('bad reply'));
+      await tester.pumpAndSettle();
+      expect(find.text('Request failed. Try again later'), findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text(save), findsNothing);
+    });
+  }
+
   testWidgets('receipt decisions cannot race or reload a closed review', (
     tester,
   ) async {
@@ -313,6 +353,11 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Rain Cafe'), findsOneWidget);
     expect(find.text('Offline'), findsOneWidget);
+    repo.quickConfirmNotificationCaptureHandler = (_, _) =>
+        Future.error(const FormatException('bad reply'));
+    await _tap(tester, 'Save and post');
+    await tester.pumpAndSettle();
+    expect(find.text('Request failed. Try again later'), findsOneWidget);
     repo.quickConfirmNotificationCaptureHandler = null;
     await _tap(tester, 'Save and post');
     await tester.pumpAndSettle();

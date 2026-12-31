@@ -95,7 +95,10 @@ class _ReceiptEditorSheetState extends ConsumerState<_ReceiptEditorSheet> {
       );
       return;
     }
-    setState(() => _saving = true);
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
     try {
       final item = widget.item;
       await ref
@@ -120,6 +123,12 @@ class _ReceiptEditorSheetState extends ConsumerState<_ReceiptEditorSheet> {
           _error = error.message;
         });
       }
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _saving = false;
+        _error = tr('Request failed. Try again later', '请求失败，请稍后重试');
+      });
     }
   }
 
@@ -141,8 +150,10 @@ class _ReceiptEditorSheetState extends ConsumerState<_ReceiptEditorSheet> {
       .toList();
 
   @override
-  Widget build(BuildContext context) =>
-      PopScope(canPop: !_saving, child: _editor(context));
+  Widget build(BuildContext context) => PopScope(
+    canPop: !_saving,
+    child: AbsorbPointer(absorbing: _saving, child: _editor(context)),
+  );
 
   Widget _editor(BuildContext context) {
     final item = widget.item;

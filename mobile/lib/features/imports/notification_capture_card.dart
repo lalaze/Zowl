@@ -24,7 +24,10 @@ class _MerchantQuickConfirmDialogState
   Future<void> _submit() async {
     final merchantName = _controller.text.trim();
     if (_saving || merchantName.isEmpty) return;
-    setState(() => _saving = true);
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
     try {
       await widget.post(merchantName);
       if (mounted) {
@@ -42,6 +45,12 @@ class _MerchantQuickConfirmDialogState
       setState(() {
         _saving = false;
         _error = error.message;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _saving = false;
+        _error = tr('Request failed. Try again later', '请求失败，请稍后重试');
       });
     }
   }

@@ -57,7 +57,10 @@ class _EditCaptureSheetState extends ConsumerState<_EditCaptureSheet> {
 
   Future<void> _submit() async {
     if (_saving || !_formKey.currentState!.validate()) return;
-    setState(() => _saving = true);
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
     try {
       await ref
           .read(repositoryProvider)
@@ -86,12 +89,20 @@ class _EditCaptureSheetState extends ConsumerState<_EditCaptureSheet> {
         _saving = false;
         _error = error.message;
       });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _saving = false;
+        _error = tr('Request failed. Try again later', '请求失败，请稍后重试');
+      });
     }
   }
 
   @override
-  Widget build(BuildContext context) =>
-      PopScope(canPop: !_saving, child: _editor(context));
+  Widget build(BuildContext context) => PopScope(
+    canPop: !_saving,
+    child: AbsorbPointer(absorbing: _saving, child: _editor(context)),
+  );
 
   Widget _editor(BuildContext context) {
     final expenseCategories = widget.categories
