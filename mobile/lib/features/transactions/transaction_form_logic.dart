@@ -172,7 +172,11 @@ extension _TransactionFormLogic on _TransactionFormScreenState {
         _amountFocus.requestFocus();
       } else {
         _discardAllowed = true;
-        context.go('/transactions/$id');
+        if (_editing && context.canPop()) {
+          context.pop();
+        } else {
+          context.pushReplacement('/transactions/$id');
+        }
       }
     } on ApiException catch (error) {
       if (!mounted) return;
