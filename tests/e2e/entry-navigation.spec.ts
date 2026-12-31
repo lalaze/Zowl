@@ -110,3 +110,21 @@ test("returns to the filtered page and edited row after saving", async ({ page }
   await expect(page).toHaveURL((url) => url.href.split("#")[0] === list);
   await expect(page.getByText(/Filtered row edit/u)).toBeInViewport();
 });
+
+test("keeps quick entry usable after an unexpected posting response", async ({ page }) => {
+  await login(page);
+  await page.goto("/transactions");
+  await page.getByRole("button", { name: "Add transaction" }).click();
+  await page.getByLabel("Amount").fill("9.35");
+  const post = page.getByRole("button", { name: "Confirm and post" });
+  const errors: Error[] = [];
+  page.on("pageerror", (error) => errors.push(error));
+  for (const json of [null, { data: { id: "" } }, { data: { id: "bad", postingConfirmation: {} } }]) {
+    await page.route("/api/transactions", (route) => route.fulfill({ json }), { times: 1 });
+    await post.click();
+    await expect(page.getByRole("dialog").getByRole("alert")).toBeVisible();
+    await expect(page.getByLabel("Amount")).toHaveValue("9.35");
+    await expect(post).toBeEnabled();
+  }
+  expect(errors).toEqual([]);
+});

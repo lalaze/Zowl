@@ -68,35 +68,38 @@ export type TransactionCategoryOption = {
   color: string | null;
 };
 
-type ManualPostingReview = {
-  status: "needs_review";
-  confirmationId: string;
-  items: Array<{
-    assessmentDigest: string | null;
-    assessment: { reasonCode: string | null; matchedTransactionId?: string | null } | null;
-    validationIssues: Array<{ message: string }>;
-  }>;
-};
+const assessment = z.object({
+  reasonCode: z.string().nullable(),
+  matchedTransactionId: z.string().nullish(),
+});
 
-type AmendmentReview = {
-  status: "needs_review";
-  assessmentDigest: string;
-  assessment: { reasonCode: string | null; matchedTransactionId?: string | null };
-};
+export const transactionMutationSchema = z.object({
+  data: z.union([
+    z.object({
+      id: z.string().min(1),
+      postingConfirmation: z.object({
+        outcome: z.object({ outcome: z.enum(["posted", "duplicate"]) }),
+      }).optional(),
+    }),
+    z.object({
+      status: z.literal("needs_review"),
+      items: z.array(z.object({
+        assessmentDigest: z.string().nullable(),
+        assessment: assessment.nullable(),
+        validationIssues: z.array(z.object({ message: z.string() })),
+      })),
+    }),
+    z.object({
+      status: z.literal("needs_review"),
+      assessmentDigest: z.string(),
+      assessment,
+    }),
+    z.object({ status: z.literal("revision_conflict") }),
+  ]).optional(),
+  error: z.object({ message: z.string() }).optional(),
+});
 
-type RevisionConflict = {
-  status: "revision_conflict";
-  currentRevisionId: string | null;
-};
-
-export type TransactionMutationPayload = {
-  data?:
-    | { id: string; postingConfirmation?: { outcome: { outcome: string } } }
-    | ManualPostingReview
-    | AmendmentReview
-    | RevisionConflict;
-  error?: { message?: string };
-};
+export type TransactionMutationPayload = z.infer<typeof transactionMutationSchema>;
 
 export type TransactionFormInitialValue = {
   type: TransactionFormValues["type"];

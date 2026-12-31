@@ -26,6 +26,7 @@ import {
   type TransactionFormValues,
   type TransactionMutationPayload,
   transactionFormDefaultValues,
+  transactionMutationSchema,
 } from "./transaction-form-model";
 
 export type {
@@ -175,7 +176,7 @@ export function TransactionForm({
         headers: { "content-type": "application/json" },
         body: JSON.stringify(body),
       });
-      payload = (await response.json()) as TransactionMutationPayload;
+      payload = transactionMutationSchema.safeParse(await response.json()).data ?? {};
     } catch {
       setServerError(t("Network connection failed. Try again later", "网络连接失败，请稍后重试"));
       return;
