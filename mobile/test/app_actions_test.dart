@@ -120,4 +120,29 @@ void main() {
       expect(find.text('Confirm void'), findsOneWidget);
     },
   );
+
+  testWidgets('a failed payment candidate edit keeps the draft for retry', (
+    tester,
+  ) async {
+    final repo = await _open(tester, '/imports/notifications');
+    final pending = Completer<NotificationCaptureItem>();
+    repo.updateNotificationCaptureHandler = (_, _) => pending.future;
+    await _tap(tester, 'Edit');
+    final amount = find.widgetWithText(TextFormField, 'Amount');
+    await tester.enterText(amount, '41.25');
+    await _tap(tester, 'Save changes');
+    await tester.tap(find.text('Save changes'));
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(repo.notificationCaptureInputs, hasLength(1));
+    pending.completeError(_offline);
+    await tester.pumpAndSettle();
+    expect(find.text('41.25'), findsOneWidget);
+    expect(find.text('Offline'), findsOneWidget);
+    repo.updateNotificationCaptureHandler = null;
+    await _tap(tester, 'Save changes');
+    await tester.pumpAndSettle();
+    expect(repo.notificationCaptureInputs.last['amountMinor'], 4125);
+    expect(find.text('Edit payment candidate'), findsNothing);
+  });
 }

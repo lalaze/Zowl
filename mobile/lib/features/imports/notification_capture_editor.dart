@@ -18,6 +18,8 @@ class _EditCaptureSheetState extends ConsumerState<_EditCaptureSheet> {
   late final TextEditingController _payment;
   late DateTime _time;
   String? _categoryId;
+  bool _saving = false;
+  String? _error;
 
   @override
   void initState() {
@@ -53,20 +55,45 @@ class _EditCaptureSheetState extends ConsumerState<_EditCaptureSheet> {
     if (time != null && mounted) setState(() => _time = time);
   }
 
-  void _submit() {
-    if (!_formKey.currentState!.validate()) return;
-    Navigator.pop(context, {
-      'amountMinor': parseMinorUnits(_amount.text),
-      'merchantName': trimmedOrNull(_merchant.text),
-      'description': trimmedOrNull(_description.text),
-      'categoryId': _categoryId,
-      'transactionTime': _time.toUtc().toIso8601String(),
-      'paymentMethod': trimmedOrNull(_payment.text),
-    });
+  Future<void> _submit() async {
+    if (_saving || !_formKey.currentState!.validate()) return;
+    setState(() => _saving = true);
+    try {
+      await ref
+          .read(repositoryProvider)
+          .updateNotificationCapture(widget.item.id, {
+            'amountMinor': parseMinorUnits(_amount.text),
+            'merchantName': trimmedOrNull(_merchant.text),
+            'description': trimmedOrNull(_description.text),
+            'categoryId': _categoryId,
+            'transactionTime': _time.toUtc().toIso8601String(),
+            'paymentMethod': trimmedOrNull(_payment.text),
+            'version': widget.item.confirmationVersion,
+          });
+      if (mounted) {
+        Navigator.pop(
+          context,
+          tr('Candidate updated and duplicates rechecked', '候选已更新并重新检查重复'),
+        );
+      }
+    } on ApiException catch (error) {
+      if (!mounted) return;
+      if (error.statusCode == 409 || error.statusCode == 404) {
+        Navigator.pop(context, error.message);
+        return;
+      }
+      setState(() {
+        _saving = false;
+        _error = error.message;
+      });
+    }
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) =>
+      PopScope(canPop: !_saving, child: _editor(context));
+
+  Widget _editor(BuildContext context) {
     final expenseCategories = widget.categories
         .where(
           (category) => category.kind == 'expense' || category.kind == 'both',
@@ -189,8 +216,10 @@ class _EditCaptureSheetState extends ConsumerState<_EditCaptureSheet> {
                 onTap: _pickTime,
               ),
               const SizedBox(height: 12),
+              if (_error != null)
+                Text(_error!, style: TextStyle(color: context.ze.danger)),
               FilledButton(
-                onPressed: _submit,
+                onPressed: _saving ? null : _submit,
                 child: Text(tr('Save changes', '保存修改')),
               ),
             ],

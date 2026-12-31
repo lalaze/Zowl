@@ -257,23 +257,15 @@ class _NotificationCaptureScreenState
     NotificationCaptureItem item,
     List<Category> categories,
   ) async {
-    final input = await showModalBottomSheet<Map<String, dynamic>>(
+    final message = await showModalBottomSheet<String>(
       context: context,
       useRootNavigator: true,
       isScrollControlled: true,
       builder: (_) => _EditCaptureSheet(item: item, categories: categories),
     );
-    if (input == null || !mounted) return;
-    await _runItemAction(
-      itemId: item.id,
-      action: () => ref.read(repositoryProvider).updateNotificationCapture(
-        item.id,
-        {...input, 'version': item.confirmationVersion},
-      ),
-      refreshOnError: true,
-      resultMessage: () =>
-          tr('Candidate updated and duplicates rechecked', '候选已更新并重新检查重复'),
-    );
+    if (message == null || !mounted) return;
+    await _refresh();
+    if (mounted) context.showMessage(message);
   }
 
   Future<void> _quickAddMerchant(NotificationCaptureItem item) async {
