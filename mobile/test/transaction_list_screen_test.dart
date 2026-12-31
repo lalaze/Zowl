@@ -11,6 +11,7 @@ import 'package:zowl_mobile/core/models.dart';
 import 'package:zowl_mobile/core/providers.dart';
 import 'package:zowl_mobile/features/shell/app_shell.dart';
 import 'package:zowl_mobile/features/transactions/transaction_list_screen.dart';
+import 'package:zowl_mobile/features/transactions/transaction_row.dart';
 
 import 'support/fixtures.dart';
 import 'support/test_harness.dart';
@@ -272,6 +273,134 @@ void main() {
       expect(find.text('Second-page merchant'), findsNothing);
     },
   );
+
+  for (final change in [
+    'insert',
+    'void',
+    'replace',
+    'change again',
+    'change between batches',
+    'resume',
+    'filter',
+  ]) {
+    testWidgets(
+      'scrolling into page three during $change keeps the visible payment',
+      (tester) async {
+        final harness = await MobileTestHarness.create();
+        final rows = List.generate(67, _transaction);
+        final next = Completer<void>();
+        final repair = Completer<void>();
+        var requests = 0;
+        harness.repository.transactionsHandler = (request) async {
+          if (request.type == 'income') {
+            return harness.repository.transactionPage;
+          }
+          if (request.type == null) return harness.repository.transactionPage;
+          requests++;
+          if (requests == 3) await next.future;
+          if (requests == 4) await repair.future;
+          final limit = change == 'change between batches'
+              ? request.limit.clamp(1, 40)
+              : request.limit;
+          if (change == 'change between batches' && requests == 5) {
+            rows.removeAt(4);
+          }
+          return TransactionPage(
+            items: rows.skip((request.page - 1) * limit).take(limit).toList(),
+            pagination: Pagination(
+              page: request.page,
+              limit: limit,
+              total: rows.length,
+              totalPages: (rows.length / limit).ceil(),
+            ),
+            totals: [
+              TransactionCurrencyTotal(
+                currency: 'CNY',
+                expenseMinor: rows.fold<int>(
+                  0,
+                  (sum, row) => sum + row.amountMinor,
+                ),
+              ),
+            ],
+          );
+        };
+        await tester.pumpWidget(harness.screen(const TransactionListScreen()));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Expense'));
+        await tester.pumpAndSettle();
+        final ledger = find.byType(CustomScrollView);
+        Future<void> bottom() async {
+          final scroll = tester
+              .widget<CustomScrollView>(ledger)
+              .controller!
+              .position;
+          await tester.drag(ledger, Offset(0, -scroll.extentAfter - 30));
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 300));
+        }
+
+        await bottom();
+        await tester.pumpAndSettle();
+        await bottom();
+        expect(requests, 3);
+        final anchor = find.text('Paged merchant 38');
+        final y = tester.getTopLeft(anchor).dy;
+        expect(y, inInclusiveRange(150, 600));
+
+        if (change != 'void') rows.insert(0, _transaction(90));
+        if (change == 'void' || change == 'replace') rows.removeAt(2);
+        if (change == 'resume') {
+          final container = ProviderScope.containerOf(tester.element(ledger));
+          for (var i = 0; i < 10; i++) {
+            container.read(foregroundRefreshProvider.notifier).bump();
+          }
+        }
+        next.complete();
+        await tester.pump();
+        await tester.pump();
+        expect(tester.getTopLeft(anchor).dy, y);
+        if (change == 'change again') rows.removeAt(3);
+        if (change == 'filter') {
+          await tester.tap(find.text('Income'));
+          await tester.pump();
+        }
+        repair.complete();
+        for (var frame = 0; frame < 3; frame++) {
+          await tester.pump();
+          if (change != 'filter') expect(tester.getTopLeft(anchor).dy, y);
+        }
+        await tester.pumpAndSettle();
+        if (change == 'filter') {
+          expect(find.text('Mountain Cafe'), findsOneWidget);
+          expect(anchor, findsNothing);
+          return;
+        }
+        expect(tester.getTopLeft(anchor).dy, y);
+        expect(find.text('Paged merchant 55'), findsOneWidget);
+        await bottom();
+        await tester.pumpAndSettle();
+        expect(
+          requests,
+          lessThanOrEqualTo(change == 'change between batches' ? 8 : 5),
+        );
+        expect(
+          tester
+              .widgetList<TransactionRow>(find.byType(TransactionRow))
+              .map((row) => row.item.id),
+          rows.map((item) => item.id),
+        );
+        await tester.drag(ledger, const Offset(0, 5500));
+        await tester.pumpAndSettle();
+        expect(find.text('${rows.length} items'), findsOneWidget);
+        final sum = rows.fold<int>(0, (sum, row) => sum + row.amountMinor);
+        expect(find.text('¥${(sum / 100).toStringAsFixed(2)}'), findsOneWidget);
+        expect(
+          find.text('-¥${(sum / 100).toStringAsFixed(2)}'),
+          findsOneWidget,
+        );
+      },
+    );
+  }
 
   testWidgets('a void on another device does not skip the next payment', (
     tester,

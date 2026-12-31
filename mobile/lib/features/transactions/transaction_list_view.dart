@@ -231,6 +231,7 @@ extension _TransactionListView on _TransactionListScreenState {
                       }
                       return _Day(
                         group: _groups[index],
+                        rowKeys: _rowKeys,
                         onOpen: _openTransaction,
                       );
                     },
@@ -499,7 +500,12 @@ class _FilterChip extends StatelessWidget {
 }
 
 class _Day extends ConsumerWidget {
-  const _Day({required this.group, required this.onOpen});
+  const _Day({
+    required this.group,
+    required this.onOpen,
+    required this.rowKeys,
+  });
+  final Map<String, GlobalKey> rowKeys;
 
   final _DayGroup group;
   final ValueChanged<TransactionItem> onOpen;
@@ -541,7 +547,12 @@ class _Day extends ConsumerWidget {
           ),
           for (final (index, item) in group.items.indexed) ...[
             if (index > 0) const Divider(),
-            TransactionRow(item: item, zone: zone, onTap: () => onOpen(item)),
+            TransactionRow(
+              key: rowKeys.putIfAbsent(item.id, GlobalKey.new),
+              item: item,
+              zone: zone,
+              onTap: () => onOpen(item),
+            ),
           ],
         ],
       ),

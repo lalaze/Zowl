@@ -1,6 +1,8 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
@@ -33,13 +35,16 @@ class TransactionListScreen extends ConsumerStatefulWidget {
 }
 
 class _TransactionListScreenState extends ConsumerState<TransactionListScreen> {
-  final _scroll = ScrollController();
+  static const _pageSize = 20;
+  final _rowKeys = <String, GlobalKey>{};
+  final _scroll = _LedgerScrollController();
   final _search = TextEditingController();
   final List<TransactionItem> _items = [];
   List<_DayGroup> _groups = const [];
   int _generation = 0;
   bool _loading = true;
   bool _loadingMore = false;
+  bool _refreshPending = false;
   String? _error;
   int _page = 1;
   int _totalPages = 1;
@@ -61,7 +66,7 @@ class _TransactionListScreenState extends ConsumerState<TransactionListScreen> {
       if (_scroll.position.extentAfter < 280) _loadMore();
     });
     ref.listenManual(ledgerRefreshProvider, (_, _) {
-      if (mounted) _refresh();
+      _backgroundRefresh();
     });
     Future.microtask(() {
       final pending = ref.read(activityFilterRequestProvider);
@@ -92,6 +97,8 @@ class _TransactionListScreenState extends ConsumerState<TransactionListScreen> {
 
   void _onSearchChanged(String _) {
     _searchDebounce?.cancel();
+    _generation++;
+    _loadingMore = false;
     _searchDebounce = Timer(const Duration(milliseconds: 350), () {
       if (mounted) _refresh();
     });
@@ -127,6 +134,8 @@ class _TransactionListScreenState extends ConsumerState<TransactionListScreen> {
           : dayFormat.format(tz.TZDateTime.from(parsed, zone));
       groups.putIfAbsent(key, () => []).add(item);
     }
+    final ids = _items.map((item) => item.id).toSet();
+    _rowKeys.removeWhere((id, _) => !ids.contains(id));
     final dayCurrency = _currency ?? 'CNY';
     _groups = [
       for (final entry in groups.entries)
@@ -151,10 +160,11 @@ class _TransactionListScreenState extends ConsumerState<TransactionListScreen> {
     ];
   }
 
-  Future<TransactionPage> _fetch({int page = 1}) => ref
+  Future<TransactionPage> _fetch({int page = 1, int limit = _pageSize}) => ref
       .read(repositoryProvider)
       .transactions(
         page: page,
+        limit: limit,
         keyword: _search.text.trim(),
         type: _type,
         source: _source,
@@ -165,28 +175,122 @@ class _TransactionListScreenState extends ConsumerState<TransactionListScreen> {
         dateTo: _dates == null ? null : _date(_dates!.end),
       );
 
-  // Keeps the current list on screen while reloading; only the first load
-  // (or a load with nothing to show) falls back to a full-screen spinner.
-  Future<void> _refresh() async {
+  // Read through the requested page without publishing intermediate pages.
+  // The API caps each read at 100. Retry once if the ledger moves between reads.
+  Future<TransactionPage?> _readThrough(int target, int generation) async {
+    if (target == 1) return _fetch();
+    final count = target * _pageSize;
+    final limit = count.clamp(1, 100);
+    for (var attempt = 0; attempt < 2; attempt++) {
+      final first = await _fetch(limit: limit);
+      if (!mounted || generation != _generation) return null;
+      final items = [...first.items];
+      final total = first.pagination.total;
+      final wanted = count.clamp(0, total);
+      for (
+        var page = 2;
+        items.length < wanted && page <= first.pagination.totalPages;
+        page++
+      ) {
+        final next = await _fetch(page: page, limit: limit);
+        if (!mounted || generation != _generation) return null;
+        if (!_sameLedger(next, total, first.totals)) break;
+        items.addAll(next.items);
+      }
+      if (items.length >= wanted &&
+          items.map((item) => item.id).toSet().length == items.length) {
+        final pages = (total / _pageSize).ceil();
+        return TransactionPage(
+          items: items.take(wanted).toList(),
+          pagination: Pagination(
+            page: target.clamp(1, pages < 1 ? 1 : pages),
+            limit: _pageSize,
+            total: total,
+            totalPages: pages,
+          ),
+          totals: first.totals,
+        );
+      }
+    }
+    return null;
+  }
+
+  void _replace(TransactionPage result, {required bool preservePosition}) {
+    if (preservePosition && _scroll.hasClients && _scroll.offset > 0) {
+      _keepVisibleRow(result.items);
+    }
+    setState(() {
+      _items
+        ..clear()
+        ..addAll(result.items);
+      _regroup();
+      _page = result.pagination.page;
+      _totalPages = result.pagination.totalPages;
+      _total = result.pagination.total;
+      _totals = result.totals;
+    });
+    ref.invalidate(statisticsProvider('${monthKey(_ledgerNow)}|CNY'));
+  }
+
+  // Row heights and day headers vary with text scale and language.
+  void _keepVisibleRow(List<TransactionItem> next) {
+    final ids = next.map((item) => item.id).toSet();
+    final generation = _generation;
+    final offset = _scroll.offset;
+    final height = _scroll.position.viewportDimension;
+    for (final item in _items.reversed) {
+      final key = _rowKeys[item.id];
+      if (key == null || !ids.contains(item.id)) continue;
+      double? top() {
+        final row = key.currentContext?.findRenderObject() as RenderBox?;
+        if (row == null) return null;
+        return row
+            .localToGlobal(
+              Offset.zero,
+              ancestor: RenderAbstractViewport.of(row),
+            )
+            .dy;
+      }
+
+      final before = top();
+      if (before == null || before < 0 || before >= height) {
+        continue;
+      }
+      _scroll.anchor = () {
+        if (!mounted || generation != _generation) return null;
+        final after = top();
+        return after == null ? null : offset + after - before;
+      };
+      return;
+    }
+  }
+
+  void _backgroundRefresh() {
+    if (_loading || _loadingMore) {
+      _refreshPending = true;
+    } else {
+      _refresh(throughPage: _page);
+    }
+  }
+
+  Future<void> _refresh({int? throughPage}) async {
+    _refreshPending = false;
     final generation = ++_generation;
+    final target = throughPage ?? 1;
     setState(() {
       _loading = true;
+      _loadingMore = false;
       _error = null;
     });
     try {
-      final result = await _fetch();
-      if (!mounted || generation != _generation) return;
-      setState(() {
-        _items
-          ..clear()
-          ..addAll(result.items);
-        _regroup();
-        _page = result.pagination.page;
-        _totalPages = result.pagination.totalPages;
-        _total = result.pagination.total;
-        _totals = result.totals;
-      });
-      ref.invalidate(statisticsProvider('${monthKey(_ledgerNow)}|CNY'));
+      final result = await _readThrough(target, generation);
+      if (!mounted ||
+          generation != _generation ||
+          result == null ||
+          _refreshPending) {
+        return;
+      }
+      _replace(result, preservePosition: throughPage != null);
     } on ApiException catch (error) {
       if (!mounted || generation != _generation) return;
       if (_items.isEmpty) {
@@ -197,51 +301,135 @@ class _TransactionListScreenState extends ConsumerState<TransactionListScreen> {
     } finally {
       if (mounted && generation == _generation) {
         setState(() => _loading = false);
+        if (_refreshPending) _refresh(throughPage: throughPage);
       }
     }
   }
 
   Future<void> _openTransaction(TransactionItem item) async {
     await context.push('/transactions/${item.id}', extra: item);
-    await _refresh();
+    if (mounted) _backgroundRefresh();
   }
 
   Future<void> _loadMore() async {
-    if (_loading || _loadingMore || _page >= _totalPages) return;
+    if (_loading ||
+        _loadingMore ||
+        _page >= _totalPages ||
+        (_searchDebounce?.isActive ?? false)) {
+      return;
+    }
     final generation = _generation;
     setState(() => _loadingMore = true);
     try {
       final result = await _fetch(page: _page + 1);
-      if (mounted && generation == _generation) {
-        // Inserts and voids change the offsets of every subsequent page.
-        if (result.pagination.total != _total) {
-          await _refresh();
-          return;
+      if (!mounted || generation != _generation) return;
+      if (_refreshPending || !_sameLedger(result, _total, _totals)) {
+        _refreshPending = false;
+        final updated = await _readThrough(_page + 1, generation);
+        if (mounted &&
+            generation == _generation &&
+            updated != null &&
+            !_refreshPending) {
+          _replace(updated, preservePosition: true);
         }
-        final shown = {for (final item in _items) item.id};
-        setState(() {
-          _items.addAll(result.items.where((item) => !shown.contains(item.id)));
-          _regroup();
-          _page = result.pagination.page;
-          _totalPages = result.pagination.totalPages;
-          if (result.totals != null) _totals = result.totals;
-        });
+        return;
+      }
+      final shown = {for (final item in _items) item.id};
+      setState(() {
+        _items.addAll(result.items.where((item) => shown.add(item.id)));
+        _regroup();
+        _page = result.pagination.page;
+        _totalPages = result.pagination.totalPages;
+        _totals = result.totals;
+      });
+    } on ApiException catch (error) {
+      if (mounted && generation == _generation) {
+        context.showMessage(error.message);
       }
     } finally {
-      if (mounted) setState(() => _loadingMore = false);
+      if (mounted && generation == _generation) {
+        if (_refreshPending) {
+          _refresh(throughPage: _page + 1);
+        } else {
+          setState(() => _loadingMore = false);
+        }
+      }
     }
   }
 
   @override
   Widget build(BuildContext context) {
     // Captures post in the background; reload when the app comes back to the foreground.
-    ref.listen(foregroundRefreshProvider, (_, _) => _refresh());
+    ref.listen(foregroundRefreshProvider, (_, _) => _backgroundRefresh());
     ref.listen(ledgerZoneProvider, (_, _) => setState(_regroup));
     ref.listen(activityFilterRequestProvider, (_, next) {
       if (next != null) _applyFilterRequest(next);
     });
     return _buildTransactionList(context);
   }
+}
+
+// Correct during layout so the shifted rows are never painted for a frame.
+class _LedgerScrollController extends ScrollController {
+  double? Function()? anchor;
+
+  @override
+  ScrollPosition createScrollPosition(
+    ScrollPhysics physics,
+    ScrollContext context,
+    ScrollPosition? oldPosition,
+  ) => _LedgerPosition(
+    controller: this,
+    physics: physics,
+    context: context,
+    oldPosition: oldPosition,
+  );
+}
+
+class _LedgerPosition extends ScrollPositionWithSingleContext {
+  _LedgerPosition({
+    required this.controller,
+    required super.physics,
+    required super.context,
+    super.oldPosition,
+  });
+
+  final _LedgerScrollController controller;
+
+  @override
+  bool applyContentDimensions(double minScrollExtent, double maxScrollExtent) {
+    final target = controller.anchor?.call()?.clamp(
+      minScrollExtent,
+      maxScrollExtent,
+    );
+    controller.anchor = null;
+    if (target != null && target != pixels) {
+      correctPixels(target);
+      return false;
+    }
+    return super.applyContentDimensions(minScrollExtent, maxScrollExtent);
+  }
+}
+
+bool _sameLedger(
+  TransactionPage page,
+  int total,
+  List<TransactionCurrencyTotal>? totals,
+) {
+  final current = page.totals;
+  if (page.pagination.total != total) return false;
+  if (current == null || totals == null) return current == totals;
+  (String, int, int, int, int) amounts(TransactionCurrencyTotal entry) => (
+    entry.currency,
+    entry.expenseMinor,
+    entry.refundMinor,
+    entry.incomeMinor,
+    entry.transferMinor,
+  );
+  return listEquals(
+    current.map(amounts).toList(),
+    totals.map(amounts).toList(),
+  );
 }
 
 class _DayGroup {
