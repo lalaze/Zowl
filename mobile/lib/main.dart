@@ -185,6 +185,13 @@ class _ZowlAppState extends ConsumerState<ZowlApp> with WidgetsBindingObserver {
     }
     _pendingCaptureRoute = null;
     final router = ref.read(routerProvider);
+    if (route == '/imports/notifications') {
+      if (router.routerDelegate.currentConfiguration.last.matchedLocation !=
+          route) {
+        router.push(route);
+      }
+      return;
+    }
     if (route == '/transactions/new') {
       // The form opens over the transaction list, so saving or backing out lands there.
       router.go('/transactions');

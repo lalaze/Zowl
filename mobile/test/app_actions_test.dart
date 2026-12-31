@@ -319,4 +319,24 @@ void main() {
     expect(find.text('Add merchant'), findsNothing);
     expect(repo.notificationCaptureInputs.last['merchantName'], 'Rain Cafe');
   });
+
+  testWidgets('a payment notification opens the inbox above home', (
+    tester,
+  ) async {
+    final harness = await MobileTestHarness.create();
+    harness.capture.pendingRouteForTest = '/imports/notifications';
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: harness.overrides,
+        retry: (_, _) => null,
+        child: const ZowlApp(),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Payment candidates'), findsOneWidget);
+    expect(find.byType(BackButton), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('Balance this month'), findsOneWidget);
+  });
 }
