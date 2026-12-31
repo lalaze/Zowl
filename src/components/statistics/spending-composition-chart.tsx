@@ -41,7 +41,7 @@ const RANK_BAR_BACKGROUNDS = [
   "bg-tint-sky",
 ] as const;
 
-function categoryTransactionsHref(month: string, categoryId: string) {
+function categoryTransactionsHref(month: string, categoryId: string, currency: string) {
   const [year, monthNumber] = month.split("-").map(Number);
   const lastDay = new Date(Date.UTC(year, monthNumber, 0)).getUTCDate();
   const params = new URLSearchParams({
@@ -49,6 +49,7 @@ function categoryTransactionsHref(month: string, categoryId: string) {
     dateFrom: `${month}-01`,
     dateTo: `${month}-${String(lastDay).padStart(2, "0")}`,
     type: "expense",
+    currency,
   });
   return `/transactions?${params.toString()}`;
 }
@@ -76,7 +77,7 @@ export function SpendingCompositionChart({
     sharePercent: item.sharePercent,
     color: validChartColor(item.color),
     href: item.categoryId
-      ? categoryTransactionsHref(month, item.categoryId)
+      ? categoryTransactionsHref(month, item.categoryId, currency)
       : undefined,
     icon: item.icon,
   }));

@@ -749,3 +749,33 @@ test("shows the whole filtered day's subtotal on both sides of a page break", as
     await voidTransactions(page, ids);
   }
 });
+
+test("keeps the report currency when opening and filtering category transactions", async ({ page }) => {
+  await login(page);
+  const ids: string[] = [];
+  try {
+    for (const currency of ["CNY", "USD"]) {
+      const response = await page.request.post("/api/transactions", {
+        data: {
+          type: "expense", amount: "12.13", currency, merchantName: `Cafe ${currency}`,
+          description: null, categoryId: "category-food", paymentMethod: null,
+          transactionTime: "2025-04-21T04:30:00.000Z",
+          confirmation: { id: `report-${currency}-${Date.now()}`, version: 1 },
+        },
+      });
+      expect(response.status()).toBe(201);
+      ids.push((await response.json()).data.id);
+    }
+    await page.goto("/statistics?month=2025-04&currency=USD");
+    await page.getByRole("link", { name: "View Food category transactions" }).click();
+    await expect(page.getByText("Cafe USD", { exact: true })).toBeVisible();
+    await expect(page.getByText("Cafe CNY", { exact: true })).toHaveCount(0);
+    await page.getByLabel("Merchant or description").fill("Cafe");
+    await page.getByRole("button", { name: "View result" }).click();
+    await expect(page).toHaveURL(/keyword=Cafe/u);
+    await expect(page.getByText("Cafe CNY", { exact: true })).toHaveCount(0);
+    await expect(page.getByText("Cafe USD", { exact: true })).toBeVisible();
+  } finally {
+    await voidTransactions(page, ids);
+  }
+});

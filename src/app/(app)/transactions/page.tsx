@@ -33,6 +33,7 @@ function pageHref(query: TransactionListQuery, page: number) {
   if (query.dateFrom) params.set("dateFrom", query.dateFrom);
   if (query.dateTo) params.set("dateTo", query.dateTo);
   if (query.categoryId) params.set("categoryId", query.categoryId);
+  if (query.currency) params.set("currency", query.currency);
   if (query.source) params.set("source", query.source);
   if (query.type) params.set("type", query.type);
   if (query.keyword) params.set("keyword", query.keyword);
@@ -55,6 +56,7 @@ export default async function TransactionsPage({
     dateFrom: firstValue(rawQuery.dateFrom),
     dateTo: firstValue(rawQuery.dateTo),
     categoryId: firstValue(rawQuery.categoryId),
+    currency: firstValue(rawQuery.currency),
     source: firstValue(rawQuery.source),
     type: firstValue(rawQuery.type),
     keyword: firstValue(rawQuery.keyword),
@@ -90,6 +92,7 @@ export default async function TransactionsPage({
     query.dateFrom ||
       query.dateTo ||
       query.categoryId ||
+      query.currency ||
       query.source ||
       query.type ||
       query.keyword,

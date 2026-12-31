@@ -194,7 +194,7 @@ describe("SpendingCompositionChart", () => {
       screen.getByRole("link", { name: "View Food category transactions" }),
     ).toHaveAttribute(
       "href",
-      "/transactions?categoryId=food&dateFrom=2026-07-01&dateTo=2026-07-31&type=expense",
+      "/transactions?categoryId=food&dateFrom=2026-07-01&dateTo=2026-07-31&type=expense&currency=CNY",
     );
 
     fireEvent.click(screen.getByRole("button", { name: "All 5 categories" }));

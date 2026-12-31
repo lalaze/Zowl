@@ -37,6 +37,7 @@ export async function TransactionFilters({
     query.dateFrom,
     query.dateTo,
     query.categoryId,
+    query.currency,
     query.source,
     query.type,
     query.keyword,
@@ -48,6 +49,7 @@ export async function TransactionFilters({
     if (query.dateFrom) params.set("dateFrom", query.dateFrom);
     if (query.dateTo) params.set("dateTo", query.dateTo);
     if (query.categoryId) params.set("categoryId", query.categoryId);
+    if (query.currency) params.set("currency", query.currency);
     if (query.source) params.set("source", query.source);
     if (query.keyword) params.set("keyword", query.keyword);
     if (query.limit !== 20) params.set("limit", String(query.limit));
@@ -109,6 +111,12 @@ export async function TransactionFilters({
         className="border-t-2 border-divider p-4"
         method="get"
       >
+        {query.currency ? (
+          <label className="mb-4 block space-y-1.5 text-sm font-semibold text-muted">
+            <span>{t("Currency", "币种")}</span>
+            <Input name="currency" defaultValue={query.currency} maxLength={3} pattern="[A-Za-z]{3}" />
+          </label>
+        ) : null}
         {query.limit !== 20 ? (
           <input name="limit" type="hidden" value={query.limit} />
         ) : null}
