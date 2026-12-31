@@ -258,4 +258,26 @@ void main() {
       expect(find.text('Post anyway'), findsNothing);
     },
   );
+
+  testWidgets('leaving the inbox while skipping still refreshes pending work', (
+    tester,
+  ) async {
+    final repo = await _open(tester, '/imports/notifications');
+    final pending = Completer<Map<String, dynamic>>();
+    repo.confirmNotificationCaptureHandler = (_, _, _) => pending.future;
+    await _tap(tester, 'Skip');
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(ZowlApp)),
+    );
+    repo.notificationCapturePage = const NotificationCapturePage(
+      items: [],
+      pagination: Pagination(page: 1, limit: 20, total: 0, totalPages: 1),
+      pendingCount: 0,
+    );
+    pending.complete({'status': 'completed'});
+    await tester.pumpAndSettle();
+    expect(await container.read(pendingReviewCountProvider.future), 0);
+  });
 }

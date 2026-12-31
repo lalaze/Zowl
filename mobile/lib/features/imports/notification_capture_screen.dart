@@ -75,11 +75,17 @@ class _NotificationCaptureScreenState
         _busyIds.add(itemId);
       }
     });
+    final container = ProviderScope.containerOf(context, listen: false);
     try {
       await action();
+      if (!mounted) return refreshLedgerIn(container);
       await _refresh();
       if (mounted) context.showMessage(resultMessage());
     } on ApiException catch (error) {
+      if (!mounted) {
+        if (refreshOnError) refreshLedgerIn(container);
+        return;
+      }
       if (refreshOnError && !messageBeforeErrorRefresh) {
         await _refresh();
       }
