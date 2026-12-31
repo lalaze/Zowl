@@ -232,6 +232,38 @@ void main() {
     },
   );
 
+  testWidgets('a void on another device does not skip the next payment', (
+    tester,
+  ) async {
+    final harness = await MobileTestHarness.create();
+    var voided = false;
+    harness.repository.transactionsHandler = (request) async {
+      final rows = List.generate(14, _transaction);
+      if (voided) rows.removeAt(0);
+      return TransactionPage(
+        items: rows.skip((request.page - 1) * 12).take(12).toList(),
+        pagination: Pagination(
+          page: request.page,
+          limit: 12,
+          total: rows.length,
+          totalPages: 2,
+        ),
+      );
+    };
+    await tester.pumpWidget(harness.screen(const TransactionListScreen()));
+    await tester.pumpAndSettle();
+    voided = true;
+    await tester.fling(
+      find.byType(CustomScrollView),
+      const Offset(0, -2000),
+      3000,
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Paged merchant 12'), findsOneWidget);
+    expect(find.text('Paged merchant 0', skipOffstage: false), findsNothing);
+  });
+
   testWidgets('a payment pushed onto the next page is counted once', (
     tester,
   ) async {
