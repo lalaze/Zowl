@@ -42,32 +42,36 @@ export function DeleteTransactionButton({
     setPending(true);
     setError(null);
     operationIdRef.current ??= createOperationId();
-    const response = await fetch(`/api/transactions/${id}`, {
-      method: "DELETE",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({
-        expectedRevisionId,
-        operationId: operationIdRef.current,
-      }),
-    });
-    const payload = (await response.json()) as {
-      data?: { status?: string };
-      error?: { message?: string };
-    };
+    const failure = t("Failed to void transaction. Try again later", "作废失败，请稍后重试");
+    try {
+      const response = await fetch(`/api/transactions/${id}`, {
+        method: "DELETE",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          expectedRevisionId,
+          operationId: operationIdRef.current,
+        }),
+      });
+      const payload = (await response.json()) as {
+        data?: { id?: string; status?: string };
+        error?: { message?: string };
+      } | null;
 
-    if (!response.ok) {
-      if (response.status === 409 && payload.data?.status === "revision_conflict") {
+      if (response.ok && payload?.data?.id === id) {
+        router.replace("/transactions");
+        router.refresh();
+        return;
+      }
+      if (response.status === 409 && payload?.data?.status === "revision_conflict") {
         setError(t("Transaction updated elsewhere. Refresh before voiding", "这笔交易已在别处更新，请刷新后再作废"));
         router.refresh();
       } else {
-        setError(payload.error?.message ?? t("Failed to void transaction. Try again later", "作废失败，请稍后重试"));
+        setError(payload?.error?.message ?? failure);
       }
-      setPending(false);
-      return;
+    } catch {
+      setError(failure);
     }
-
-    router.replace("/transactions");
-    router.refresh();
+    setPending(false);
   }
 
   return (

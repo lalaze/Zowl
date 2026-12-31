@@ -230,29 +230,41 @@ test.describe.serial("core money flows", () => {
     }
   });
 
-  test("creates, displays and voids a manual transaction", async ({ page }) => {
+  test("creates, displays and retries voiding a manual transaction", async ({ page }) => {
     await login(page);
     await page.goto("/transactions/new");
     await page.getByLabel("Amount").fill("23.45");
     await page.getByRole("button", { name: "Add more details" }).click();
-    await page.getByLabel("Merchant name").fill("End-to-end test merchant");
+    const merchant = `End-to-end test merchant ${Date.now()}`;
+    await page.getByLabel("Merchant name").fill(merchant);
     await chooseOption(page, "Category", "Food");
     await page.getByLabel("Payment method").fill("Test wallet");
     await page.getByLabel("Transaction description").fill("Playwright Manual entry lifecycle");
     await page.getByRole("button", { name: "Confirm and post" }).click();
 
     await expect(page).toHaveURL(/\/transactions\/[^/]+$/u);
-    await expect(page.getByRole("heading", { name: "End-to-end test merchant" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: merchant })).toBeVisible();
     await expect(page.getByText(/-\s*¥23\.45/u)).toBeVisible();
 
-    page.once("dialog", (dialog) => dialog.accept());
     const voidButton = page.getByRole("button", { name: "Void" });
     await voidButton.evaluate((element) =>
       element.scrollIntoView({ block: "center" }),
     );
+    const endpoint = `/api${new URL(page.url()).pathname}`;
+    for (const failure of ["offline", "unexpected"]) {
+      await page.route(endpoint, (route) =>
+        failure === "offline" ? route.abort() : route.fulfill({ json: null }),
+        { times: 1 },
+      );
+      page.once("dialog", (dialog) => dialog.accept());
+      await voidButton.click();
+      await expect(page.getByText("Failed to void transaction. Try again later")).toBeVisible();
+      await expect(voidButton).toBeEnabled();
+    }
+    page.once("dialog", (dialog) => dialog.accept());
     await voidButton.click();
     await expect(page).toHaveURL(/\/transactions$/u);
-    await expect(page.getByText("End-to-end test merchant")).toHaveCount(0);
+    await expect(page.getByText(merchant)).toHaveCount(0);
   });
 
   test("preserves a non-CNY two-decimal currency when editing", async ({
