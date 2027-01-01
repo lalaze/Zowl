@@ -7,6 +7,7 @@ import {
   stagedDuplicateOverride,
   stagedOutcomeColumns,
 } from "@/services/ledger-transaction/staged-outcome";
+import type { NeedsReviewItem } from "@/services/ledger-transaction/types";
 import type { createScreenshotAiCategorizationWorkflow } from "@/services/screenshot-recognition-service/ai-categorization";
 import { ScreenshotRecognitionServiceError } from "@/services/screenshot-recognition-service/error";
 import { confirmableReceiptDataSchema } from "@/services/screenshot-recognition-service/schema";
@@ -19,6 +20,13 @@ import {
 type AiCategorizationWorkflow = ReturnType<
   typeof createScreenshotAiCategorizationWorkflow
 >;
+
+const validationIssueMeta: Record<
+  NeedsReviewItem["validationIssues"][number]["code"],
+  { field: string; code: string }
+> = {
+  invalid_category: { field: "categoryId", code: "INVALID_CATEGORY" },
+};
 
 export function createScreenshotPostingWorkflow(
   database: Database,
@@ -105,8 +113,28 @@ export function createScreenshotPostingWorkflow(
     });
     if (confirmation.status === "needs_review") {
       const now = new Date().toISOString();
+      const invalidReviews = confirmation.items.filter(
+        (review) => review.validationIssues.length > 0,
+      );
+      const hasDuplicateReviews = confirmation.items.length > invalidReviews.length;
       database.transaction((tx) => {
         for (const review of confirmation.items) {
+          if (review.validationIssues.length > 0) {
+            const validationErrors = review.validationIssues.map((issue) => ({
+              ...validationIssueMeta[issue.code],
+              message: issue.message,
+            }));
+            tx.update(recognitionItems)
+              .set({
+                validationErrors,
+                decision: "pending",
+                resultCode: null,
+                updatedAt: now,
+              })
+              .where(ownedRecognitionItem(userId, jobId, review.sourceItemRef))
+              .run();
+            continue;
+          }
           if (!review.assessment) continue;
           tx.update(recognitionItems)
             .set({
@@ -121,14 +149,23 @@ export function createScreenshotPostingWorkflow(
             .where(ownedRecognitionItem(userId, jobId, review.sourceItemRef))
             .run();
         }
-        tx.update(recognitionJobs)
-          .set({
-            confirmationVersion: current.confirmationVersion + 1,
-            updatedAt: now,
-          })
-          .where(ownedRecognitionJob(userId, jobId))
-          .run();
+        if (hasDuplicateReviews) {
+          tx.update(recognitionJobs)
+            .set({
+              confirmationVersion: current.confirmationVersion + 1,
+              updatedAt: now,
+            })
+            .where(ownedRecognitionJob(userId, jobId))
+            .run();
+        }
       });
+      if (invalidReviews.length > 0) {
+        throw new ScreenshotRecognitionServiceError(
+          "RECOGNITION_ITEM_INVALID",
+          "Complete and save required fields first",
+          422,
+        );
+      }
       throw new ScreenshotRecognitionServiceError(
         "DUPLICATE_REVIEW_REQUIRED",
         "New possible duplicates found before confirmation. Choose how to handle them again",

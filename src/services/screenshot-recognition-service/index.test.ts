@@ -2,11 +2,13 @@ import { mkdtemp, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 
+import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/better-sqlite3";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import * as databaseSchema from "@/db/schema";
 import {
+  categories,
   merchantCategoryRules,
   postingConfirmations,
   recognitionJobs,
@@ -1675,6 +1677,60 @@ describe("screenshot recognition service", () => {
       resultCode: "SKIPPED_INVALID",
       resultTransactionId: null,
       decision: "skip",
+    });
+  });
+
+  it("flags an item whose category was removed before confirmation instead of reporting a duplicate review", async () => {
+    insertCategory(database.db, {
+      id: "hobby-a",
+      userId: "user-a",
+      name: "Hobby",
+      kind: "expense",
+      sortOrder: 3,
+    });
+    const service = createScreenshotRecognitionService(
+      database.db,
+      storage,
+      new StaticReceiptProvider({
+        ...recognizedReceipt,
+        platformTransactionId: "SHOT-REMOVED-CAT",
+      }),
+    );
+    const uploaded = await service.upload("user-a", [screenshot("cat.png")]);
+    const item = uploaded.items[0]!;
+    service.updateItem(
+      "user-a",
+      uploaded.jobId,
+      item.id,
+      completedEdit({ categoryId: "hobby-a" }),
+    );
+    database.db.delete(categories).where(eq(categories.id, "hobby-a")).run();
+
+    expect(thrownBy(() => service.confirm("user-a", uploaded.jobId))).toMatchObject({
+      code: "RECOGNITION_ITEM_INVALID",
+      status: 422,
+    });
+
+    const review = service.getReview("user-a", uploaded.jobId);
+    expect(review.job.status).toBe("reviewing");
+    expect(review.items[0]).toMatchObject({
+      decision: "pending",
+      duplicateKind: "unique",
+      validationErrors: [
+        {
+          field: "categoryId",
+          code: "INVALID_CATEGORY",
+          message:
+            "Selected category is missing or incompatible with this transaction type",
+        },
+      ],
+    });
+    expect(createTransactionService(database.db).list("user-a")).toHaveLength(0);
+
+    service.setDecision("user-a", uploaded.jobId, item.id, "skip");
+    expect(service.confirm("user-a", uploaded.jobId)).toMatchObject({
+      createdCount: 0,
+      skippedCount: 1,
     });
   });
 
