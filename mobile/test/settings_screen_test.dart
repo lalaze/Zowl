@@ -768,4 +768,36 @@ void main() {
       findsOneWidget,
     );
   });
+
+  testWidgets('signing out offline clears local session without crashing', (
+    tester,
+  ) async {
+    final harness = await MobileTestHarness.create();
+    harness.capture.enableForTest();
+    harness.repository.logoutHandler = () async {
+      await harness.tokens.clear();
+      throw const ApiException(
+        statusCode: 0,
+        code: 'NETWORK_ERROR',
+        message: 'Offline',
+      );
+    };
+    await _show(tester, harness);
+    await tester.scrollUntilVisible(
+      find.text('Account and session'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.ensureVisible(find.text('Account and session'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Account and session'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Sign out'));
+    await tester.pumpAndSettle();
+
+    expect(tester.takeException(), isNull);
+    expect(await harness.tokens.read(), isNull);
+    expect(harness.capture.clearCalls, 1);
+    expect(harness.capture.status.enabled, isFalse);
+  });
 }
