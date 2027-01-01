@@ -171,6 +171,12 @@ class PaymentOcrTextTest {
         }
     }
 
+    @Test(timeout = 1500) fun densePagesStayWithinTheOcrBudget() {
+        val text = "支付成功\n" + "¥1,234.56\n".repeat(1199)
+        assertEquals("1234.56", PaymentOcrText.parse(text).amount)
+        assertEquals("none", PaymentOcrText.amountLineShape("9".repeat(11999)))
+    }
+
     @Test fun aSellerAboveAGroupedAmountIsKeptWhateverItsNameEndsWith() {
         listOf("小满", "山岚咖啡", "通用礼品券", "省心超市").forEach { seller ->
             val page = "支付成功\n$seller\n¥1,234.56\n完成"
