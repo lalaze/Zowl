@@ -482,6 +482,24 @@ void main() {
     expect(find.byType(AlertDialog), findsNothing);
   });
 
+  for (final (input, expected) in [('.5', 50), ('12.', 1200)]) {
+    testWidgets('auto-post limit saves $input in cents', (tester) async {
+      final repo = await _open(tester, '/settings/payment-capture');
+      await tester.scrollUntilVisible(
+        find.text('Auto-post limit per transaction'),
+        380,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await _tap(tester, 'Auto-post limit per transaction');
+      await tester.enterText(find.byType(TextField), input);
+      await _tap(tester, 'Save');
+      expect(
+        repo.notificationCaptureSettingsInputs.single['autoPostMaxAmountMinor'],
+        expected,
+      );
+    });
+  }
+
   testWidgets(
     'auto-post limit rejects scientific notation and more than two decimal places',
     (tester) async {

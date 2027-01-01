@@ -584,8 +584,11 @@ class _AutoPostCapDialogState extends State<_AutoPostCapDialog> {
 
   Future<void> _submit() async {
     if (_saving) return;
-    final trimmed = _controller.text.trim();
-    final match = RegExp(r'^(\d{1,7})(?:\.(\d{1,2}))?$').firstMatch(trimmed);
+    final input = _controller.text.trim();
+    final trimmed = input.startsWith('.') ? '0$input' : input;
+    final match = input == '.'
+        ? null
+        : RegExp(r'^(\d{1,7})(?:\.(\d{0,2}))?$').firstMatch(trimmed);
     final minor = match == null
         ? null
         : int.parse('${match[1]}${(match[2] ?? '').padRight(2, '0')}');
