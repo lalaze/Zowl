@@ -346,4 +346,42 @@ describe("historical AI reclassification", () => {
       database.db.select().from(transactions).where(eq(transactions.id, ids["private-b"]!)).get(),
     ).toMatchObject({ userId: "user-b", categoryId: "other-b" });
   });
+
+  it("reclassifies a punctuation-only merchant without failing when rule learning is enabled", () => {
+    post({
+      ref: "punct",
+      merchantName: "---",
+      description: "Placeholder merchant",
+      amountMinor: 1_500,
+      transactionTime: "2026-07-07T04:00:00.000Z",
+    });
+    const current = database.db
+      .select()
+      .from(transactions)
+      .where(eq(transactions.id, ids["punct"]!))
+      .get()!;
+
+    const result = service.apply("user-a", {
+      operationId: "history-review-punct",
+      changes: [
+        {
+          transactionId: current.id,
+          expectedRevisionId: current.currentRevisionId!,
+          categoryId: "food-a",
+          learnCategoryRule: true,
+        },
+      ],
+    });
+
+    expect(result).toEqual({
+      outcomes: [{ transactionId: current.id, status: "applied", code: null }],
+      appliedCount: 1,
+      conflictCount: 0,
+      failedCount: 0,
+    });
+    expect(
+      database.db.select().from(transactions).where(eq(transactions.id, current.id)).get(),
+    ).toMatchObject({ categoryId: "food-a" });
+    expect(database.db.select().from(merchantCategoryRules).all()).toHaveLength(0);
+  });
 });

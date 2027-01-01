@@ -247,7 +247,8 @@ export function createHistoricalAiReclassificationService(
           operationId: `ai-reclass:${input.operationId}:${index}`,
           facts: { ...stagedCandidateFacts(current), categoryId: target.id },
           learnCategoryRule:
-            change.learnCategoryRule && Boolean(current.merchantName),
+            change.learnCategoryRule &&
+            Boolean(normalizeMerchantName(current.merchantName)),
         });
         outcomes.push({
           transactionId: current.id,
