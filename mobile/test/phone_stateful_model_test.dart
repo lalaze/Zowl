@@ -263,6 +263,8 @@ void main() {
         );
         addTearDown(container.dispose);
 
+        var lateResponses = 0;
+        String? modelTokenBeforeRenewal;
         final api = container.read(apiClientProvider);
         api.dio.httpClientAdapter = _ScriptedHttpAdapter((options) async {
           if (failMode == 'network') {
@@ -299,6 +301,16 @@ void main() {
           final token = auth?.startsWith('Bearer ') == true
               ? auth!.substring(7)
               : null;
+          if (failMode == 'late401') {
+            expect(token, modelTokenBeforeRenewal);
+            final renewed = 'tok-${nextTok++}';
+            validTokens[renewed] = 'user-1';
+            await tokenStore.write(renewed);
+            lateResponses++;
+            return _jsonResponse(401, {
+              'error': {'code': 'UNAUTHORIZED', 'message': 'expired'},
+            });
+          }
           if (failMode == '401' ||
               token == null ||
               !validTokens.containsKey(token)) {
@@ -362,17 +374,16 @@ void main() {
             modelSignedIn = true;
           } else if (op == 4 && modelSignedIn) {
             // Late 401 from an old token after re-login must NOT wipe new session
-            failMode = 'none';
+            failMode = 'late401';
             final pausesBefore = capture.pauseCalls;
-            final current = modelToken!;
-            // Simulate an in-flight request that carried an older token and returns 401
-            // after tokenStore already rotated to `current`.
+            modelTokenBeforeRenewal = modelToken;
+            modelToken = 'tok-$nextTok';
             final staleRes = await api.dio.request<dynamic>(
               '/api/categories',
               options: Options(method: 'GET'),
             );
-            expect(staleRes.statusCode, 200);
-            expect(await tokenStore.read(), current);
+            expect(staleRes.statusCode, 401);
+            expect(await tokenStore.read(), modelToken);
             expect(capture.pauseCalls, pausesBefore);
           } else if (op == 5 && modelSignedIn) {
             // Logout under network error still clears local token & native capture without throwing
@@ -384,6 +395,7 @@ void main() {
             modelToken = null;
           }
         }
+        expect(lateResponses, greaterThan(0));
       },
     );
   });
