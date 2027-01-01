@@ -9,9 +9,11 @@ object PaymentOcrText {
         val detail: String? = null, val lines: Int = 0, val amounts: Int = 0)
     private val successMarkers = listOf("支付成功", "付款成功", "交易成功")
     private val cjk = Regex("[\\u4e00-\\u9fff]")
-    private val excluded = Regex("退款|转账|红包|账单详情|交易详情|交易单号|商户单号|支付时间|当前状态|交易关闭|支付失败|待支付|切换到按住说话|美元|港币|USD|HKD|[$€£]")
+    private val excluded = Regex("退款|转账|红包|账单详情|交易详情|交易单号|商户单号|支付时间|当前状态|交易关闭|支付失败|待支付|切换到按住说话")
+    private val foreign = Regex("美元|港币|[$€£]|日元|日币|欧元|英镑|韩元|港元|澳元|加元|新台币|(?<![A-Za-z])(?:JPY|USD|EUR|GBP|HKD|KRW|AUD|CAD|TWD)(?![A-Za-z])", RegexOption.IGNORE_CASE)
+    private val separatedComma = Regex("[,，][^\\S\n]{2,}")
     // Plain digits, or strict thousands groups: one to three digits, then three after every comma.
-    private const val WHOLE = "(?:[0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)"
+    private const val WHOLE = "(?:[0-9]{1,3}(?:,[0-9]{3})++|[0-9]+)"
     // Cents, or none: then not the first piece of a number whose comma OCR read as a full-width one.
     private const val CENTS = "(?:\\.[0-9]{1,2}|(?!，\\s?[0-9]{3}))"
     // Nor the last piece of a number whose comma OCR read as a full-width one or set apart.
@@ -31,7 +33,7 @@ object PaymentOcrText {
             before.length <= 2 && after.length <= 2 && !cjk.containsMatchIn(before + after)
         }
     }
-    private val decimal = Regex("$WHOLE\\.[0-9]{2}(?![0-9])")
+    private val decimal = Regex("(?<![0-9])$WHOLE\\.[0-9]{2}(?![0-9])")
     private val money = Regex("(?:[¥￥]\\s*($WHOLE$CENTS)(?![0-9.,])|$STARTS($WHOLE$CENTS)\\s*元)")
     private val labelled = Regex("(?:实付金额|支付金额|付款金额|实付款|实付)[：:\\s]*($WHOLE$CENTS)(?![0-9.,])")
 
@@ -39,18 +41,22 @@ object PaymentOcrText {
     // line of its own above it: a seller's name stands there too. "余额支付" and "优惠后" name a payment.
     private val notPaidBefore = Regex(
         "(?:(?:余额|剩余|可用|额度|限额|最高|优惠|立减|已减|满减|减免|抵扣|抵用|券|返现|节省|已省|补贴|原价|划线价|市场价|满)" +
-            "(?:金额|共|了|为)?(?:[（(]元[）)])?[^\\S\n：:]*[：:]?[^\\S\n]*|[-−－–]\\s*)\\z",
+            "(?:金额|共|了|为|约)?(?:[（(]元[）)])?[^\\S\n：:]*[：:]?[^\\S\n]*|[-−－–]\\s*)\\z",
     )
     private val notPaidAbove =
-        Regex("(?:^|\n)[^0-9\n]{0,4}(?:余额|额度|限额|优惠|立减|抵扣|原价)(?:金额)?(?:[（(]元[）)])?[：:]?\n\\z")
+        Regex("(?:^|\n)[^0-9\n]{0,4}(?:余额|额度|限额|优惠|立减|抵扣|原价|订单号|流水号)(?:金额)?(?:[（(]元[）)])?[：:]?\n(?:[¥￥Yy]\n)?\\z")
     private val notPaidAfter =
-        Regex("^元?[^\\S\n]*(?:可用|余额|额度|优惠|立减|减免|抵扣|券)[^0-9¥￥\n]{0,4}(?=\n|\\z)")
+        Regex("元?[^\\S\n]*(?:可用|余额|额度|优惠|立减|减免|抵扣|券)[^0-9¥￥\n]{0,4}(?=\n|\\z)")
 
     /** Whether the number at [range] is written as something other than the amount paid. */
-    private fun namedNotPaid(page: String, range: IntRange): Boolean =
-        notPaidBefore.containsMatchIn(page.substring(0, range.first)) ||
-            notPaidAbove.containsMatchIn(page.substring(0, range.first)) ||
-            notPaidAfter.containsMatchIn(page.substring(range.last + 1))
+    private fun namedNotPaid(page: String, range: IntRange): Boolean {
+        // Neither label can cross a digit. Avoid rescanning the page for every amount.
+        var start = range.first
+        while (start > 0 && page[start - 1] !in '0'..'9') start--
+        val before = page.substring(start, range.first)
+        return notPaidBefore.containsMatchIn(before) || notPaidAbove.containsMatchIn(before) ||
+            notPaidAfter.matchesAt(page, range.last + 1)
+    }
 
     /** A matched number without its thousands separators, in yuan with two decimals. */
     private fun plain(number: String): String? =
@@ -90,7 +96,7 @@ object PaymentOcrText {
      * and makes the page ambiguous, as it always has.
      */
     private fun amountValues(lines: List<String>): Set<String> {
-        val page = lines.joinToString("\n")
+        val page = separatedComma.replace(lines.joinToString("\n")) { "${it.value.first()} " }
         val shown = (money.findAll(page) + standalone.findAll(page))
             .filterNot { ',' in it.value && namedNotPaid(page, it.range) }
             .map { match -> match.groupValues.drop(1).first(String::isNotEmpty) }
@@ -107,7 +113,7 @@ object PaymentOcrText {
         val lines = lines(text)
         return "chars=${text.length} lines=${lines.size} amounts=${amountValues(lines).size} " +
             "numbers=${decimal.findAll(text).count()} success=${lines.any(::isSuccessLine)} " +
-            "excluded=${excluded.containsMatchIn(text)}"
+            "excluded=${excluded.containsMatchIn(text) || foreign.containsMatchIn(text)}"
     }
 
     // A cashier's offer: "有立减0.50元可选" under the amount. Not what is charged.
@@ -140,7 +146,8 @@ object PaymentOcrText {
         val line = page.substring(0, match.range.first).substringAfterLast('\n') to
             page.substring(match.range.last + 1).substringBefore('\n')
         fun beside(part: String) = part.filterNot(Char::isWhitespace)
-        val paid = ',' !in match.value || !namedNotPaid(page, match.range.first - line.first.length..match.range.last)
+        val paid = ',' !in match.value || (!foreign.containsMatchIn(page) &&
+            !namedNotPaid(page, match.range.first - line.first.length..match.range.last))
         return AmountLine(beside(line.first), match.value, beside(line.second), paid)
     }
 
@@ -197,7 +204,7 @@ object PaymentOcrText {
 
         fun amount(): String? {
             if (heading < 0 || paid == null || paid <= heading || ownAmount == null) return null
-            if (excluded.containsMatchIn(header) || "已取消" in header || "未支付" in header) return null
+            if (excluded.containsMatchIn(header) || foreign.containsMatchIn(header) || "已取消" in header || "未支付" in header) return null
             if (perPerson != null && plain(ownAmount) != plain(perPerson)) return null
             return singleAmount(ownAmount)
         }
@@ -216,7 +223,7 @@ object PaymentOcrText {
             CollectionSummary(lines).amount()?.let { return Fields(it, null, null, lines = lines.size, amounts = 1) }
         }
         if (lines.none(::isSuccessLine)) return Fields(null, null, "unsupported_page", "no_success_marker", lines.size)
-        if (excluded.containsMatchIn(text)) return Fields(null, null, "unsupported_page", "excluded_content", lines.size)
+        if (excluded.containsMatchIn(text) || foreign.containsMatchIn(text)) return Fields(null, null, "unsupported_page", "excluded_content", lines.size)
         val values = amountValues(lines)
         // Discounts/balances are deliberately not ranked: a page with several amounts yields none.
         val amount = values.singleOrNull()?.takeIf { it.toBigDecimal() > BigDecimal.ZERO && it.toBigDecimal() <= BigDecimal("99999999.99") }
