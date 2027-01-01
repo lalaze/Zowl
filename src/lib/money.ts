@@ -37,7 +37,7 @@ export function decimalToMinor(input: string, currency = "CNY"): number {
   }
   const grouped = input.normalize("NFKC").trim();
   // "12,50" is a decimal comma, not 1250. Indian grouping such as "1,23,456" is fine.
-  if (/,(?!\d{2,3},|\d{3}(?:\.|$))/u.test(grouped)) throw new InvalidMoneyError();
+  if (/(?:^|[^\d]),|,(?!\d{2,3},|\d{3}(?:\.|$))/u.test(grouped)) throw new InvalidMoneyError();
   const normalized = grouped.replaceAll(",", "");
   const match = MONEY_PATTERN.exec(normalized);
 
