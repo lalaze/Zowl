@@ -53,7 +53,7 @@ function normalizeAmount(value: string | undefined, currency: string) {
   const cleaned = value
     .normalize("NFKC")
     .replace(/[¥￥元\s]/gu, "")
-    .replace(/^[-+]/, "")
+    .replace(/^[-−+]/u, "")
     .replace(/^\((.*)\)$/, "$1");
 
   try {
