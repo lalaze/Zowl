@@ -37,7 +37,7 @@ export default async function HistoricalAiReviewPage() {
           "扫描分类为「其他」的收支交易，先预览建议，再按交易版本安全确认。",
         )}
         action={
-          <Button asChild variant="outline" size="sm">
+          <Button asChild variant="paper" size="sm">
             <Link href="/categories">
               <ArrowLeft className="size-4" />
               {t("Back to category management", "返回分类管理")}

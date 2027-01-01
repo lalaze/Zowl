@@ -28,7 +28,7 @@ export function DesktopHeroSection({
 
   return (
     <StoryScene
-      className="h-[150px] shrink-0 rounded-[32px] px-7 pt-5 [--owl-size:104px]"
+      className="h-[154px] shrink-0 rounded-[32px] px-7 pt-3.5 [--owl-size:104px]"
       time={model.sceneTime}
     >
       <div className="flex items-start gap-3">
@@ -60,7 +60,7 @@ export function DesktopHeroSection({
           />
         </form>
       </div>
-      <div className="mt-3 flex gap-2">
+      <div className="mt-2 flex gap-2">
         <QuickTransactionEntry
           categories={categories}
           recentTransactions={recentTransactions}

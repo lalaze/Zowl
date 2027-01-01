@@ -173,6 +173,18 @@ describe("SpendingCompositionChart", () => {
     },
   ];
 
+  it("shows a total below 10,000 to the cent", () => {
+    render(
+      <SpendingCompositionChart
+        categories={[{ ...categories[0]!, amountMinor: 73_183, sharePercent: 100 }]}
+        currency="CNY"
+        month="2026-07"
+        sources={sources}
+      />,
+    );
+    expect(screen.getAllByText("¥731.83")).toHaveLength(2);
+  });
+
   it("switches between category and source rankings while preserving drill-down", () => {
     render(
       <SpendingCompositionChart

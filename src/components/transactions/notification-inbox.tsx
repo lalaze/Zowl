@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { decimalToMinor } from "@/lib/money";
+import { decimalToMinor, formatMoney } from "@/lib/money";
 import { Owl } from "@/components/brand/owl";
 import { useLocale, useT } from "@/components/i18n/i18n-provider";
 import { useLedgerTimeZone } from "@/components/layout/ledger-time-zone";
@@ -18,7 +18,7 @@ import type { notificationCaptureService } from "@/services/notification-capture
 
 type Page = ReturnType<typeof notificationCaptureService.list>;
 type Item = Page["items"][number];
-const money = (item: Item) => `${item.currency} ${(item.amountMinor / 100).toFixed(2)}`;
+const money = (item: Item) => formatMoney(item.amountMinor, item.currency);
 
 export function NotificationInbox({ initialPage, categories }: { initialPage: Page; categories: Array<{ id: string; name: string }> }) {
   const router = useRouter();
@@ -137,7 +137,7 @@ export function NotificationInbox({ initialPage, categories }: { initialPage: Pa
           disabled={listLocked}
           onClick={() => void navigate(1, !history)}
           size="sm"
-          variant="outline"
+          variant="paper"
         >
           {history ? t("Pending", "待处理") : t("Recently processed", "最近处理")}
         </Button>
@@ -145,7 +145,7 @@ export function NotificationInbox({ initialPage, categories }: { initialPage: Pa
           disabled={listLocked}
           onClick={() => void navigate(page.pagination.page)}
           size="sm"
-          variant="outline"
+          variant="paper"
         >
           {t("Refresh", "刷新")}
         </Button>
@@ -311,9 +311,13 @@ export function NotificationInbox({ initialPage, categories }: { initialPage: Pa
       {page.items.map((item) => (
         <Card className="space-y-3 p-5" key={item.id}>
           <div className="flex flex-wrap items-start justify-between gap-2">
-            <div className="min-w-0">
-              <h3 className="truncate font-black text-foreground">
-                {item.merchantName || platformName(item.platform)} · {money(item)}
+            <div className="min-w-0 flex-1 basis-52">
+              {/* A long merchant name gives way; the amount is always shown in full. */}
+              <h3 className="flex gap-1 font-black text-foreground">
+                <span className="truncate">
+                  {item.merchantName || platformName(item.platform)}
+                </span>
+                <span className="shrink-0 tabular-nums">· {money(item)}</span>
               </h3>
               <p className="mt-1 text-xs font-semibold text-muted">
                 {dateTime(item.transactionTime)} ·{" "}
@@ -356,7 +360,7 @@ export function NotificationInbox({ initialPage, categories }: { initialPage: Pa
           ) : (
             <>
               {item.duplicateStatus === "unique" ? (
-                <label className="flex items-center gap-2 text-sm font-semibold text-muted">
+                <label className="-mt-2.5 mb-0.5 flex min-h-10 w-fit cursor-pointer items-center gap-2 text-sm font-semibold text-muted">
                   <input
                     checked={selected.has(item.id)}
                     className="size-4 accent-[var(--primary)]"

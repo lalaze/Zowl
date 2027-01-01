@@ -182,7 +182,7 @@ function ReviewRow({
             </p>
           ) : null}
 
-          <details className="mt-3 text-xs font-medium text-muted"><summary className="cursor-pointer font-bold hover:text-foreground">{t("View original row", "查看原始行")} <ChevronDown className="inline size-3" /></summary><dl className="mt-2 grid gap-x-4 gap-y-1 rounded-xl bg-surface-muted p-3 sm:grid-cols-2">{Object.entries(item.rawData).filter((entry) => String(entry[1] ?? "").trim()).map(([key, value]) => <div key={key} className="flex min-w-0 gap-2"><dt className="shrink-0 text-subtle">{key}</dt><dd className="truncate text-foreground">{String(value)}</dd></div>)}</dl></details>
+          <details className="group/raw -mb-2 mt-0.5 text-xs font-medium text-muted"><summary className="inline-flex min-h-10 cursor-pointer list-none items-center gap-1 font-bold hover:text-foreground [&::-webkit-details-marker]:hidden">{t("View original row", "查看原始行")} <ChevronDown className="size-3 transition group-open/raw:rotate-180" /></summary><dl className="mt-1 grid gap-x-4 gap-y-1 rounded-xl bg-surface-muted p-3 sm:grid-cols-2">{Object.entries(item.rawData).filter((entry) => String(entry[1] ?? "").trim()).map(([key, value]) => <div key={key} className="flex min-w-0 gap-2"><dt className="shrink-0 text-subtle">{key}</dt><dd className="truncate text-foreground">{String(value)}</dd></div>)}</dl></details>
         </div>
 
         <div className="flex shrink-0 flex-wrap items-center gap-2 lg:w-44 lg:justify-end">

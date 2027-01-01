@@ -87,6 +87,8 @@ export function tooltipMoney(value: unknown, currency: string) {
 }
 
 function compactMoney(value: number, currency: string, locale: Locale) {
+  // Shortened, a small total would read as another amount than the list beside it.
+  if (Math.abs(value) < 1_000_000) return formatMoney(value, currency);
   return new Intl.NumberFormat(localeTag(locale), {
     style: "currency",
     currency,

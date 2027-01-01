@@ -237,8 +237,8 @@ export function TransactionList({
 
   return (
     <div className="space-y-3">
-      <div className="flex min-h-12 flex-wrap items-center justify-between gap-3 rounded-[20px] border-2 border-divider bg-surface px-4 py-2">
-        <label className="flex cursor-pointer items-center gap-2 text-sm font-semibold text-muted">
+      <div className="flex min-h-12 flex-wrap items-center justify-between gap-3 rounded-[20px] border-2 border-divider bg-surface px-4 py-1">
+        <label className="flex min-h-10 cursor-pointer items-center gap-2 text-sm font-semibold text-muted">
           <input
             type="checkbox"
             className="size-4 accent-primary"
@@ -301,16 +301,18 @@ export function TransactionList({
                   index !== 0 && "border-t-2 border-divider",
                 )}
               >
-                <input
-                  type="checkbox"
-                  aria-label={t(
-                    `Select ${transactionTitle(item) ?? "Transactions"}`,
-                    `选择 ${transactionTitle(item) ?? "交易"}`,
-                  )}
-                  className="size-4 accent-primary"
-                  checked={selected.has(item.id)}
-                  onChange={() => toggle(item.id)}
-                />
+                <label className="-my-3 -ml-3 -mr-2 grid size-10 cursor-pointer place-items-center sm:-ml-4">
+                  <input
+                    type="checkbox"
+                    aria-label={t(
+                      `Select ${transactionTitle(item) ?? "Transactions"}`,
+                      `选择 ${transactionTitle(item) ?? "交易"}`,
+                    )}
+                    className="size-4 accent-primary"
+                    checked={selected.has(item.id)}
+                    onChange={() => toggle(item.id)}
+                  />
+                </label>
                 <Link href={`/transactions/${item.id}${search}`} className="flex min-w-0 items-center gap-3">
                   <span
                     className={cn(
@@ -338,7 +340,7 @@ export function TransactionList({
                 <Link
                   href={`/transactions/${item.id}${search}`}
                   className={cn(
-                    "text-right text-sm font-black tabular-nums sm:text-base",
+                    "flex items-center self-stretch text-right text-sm font-black tabular-nums sm:text-base",
                     isIncoming(item.type)
                       ? "text-income"
                       : "text-expense",

@@ -72,8 +72,8 @@ export async function TransactionFilters({
               aria-current={active ? "true" : undefined}
               className={
                 active
-                  ? "rounded-full border-2 border-divider bg-primary px-3.5 py-1.5 text-xs font-extrabold text-on-primary"
-                  : "rounded-full border-2 border-divider bg-surface px-3.5 py-1.5 text-xs font-extrabold text-muted transition hover:bg-surface-muted hover:text-foreground"
+                  ? "inline-flex min-h-10 items-center rounded-full border-2 border-divider bg-primary px-3.5 text-xs font-extrabold text-on-primary"
+                  : "inline-flex min-h-10 items-center rounded-full border-2 border-divider bg-surface px-3.5 text-xs font-extrabold text-muted transition hover:bg-surface-muted hover:text-foreground"
               }
               href={hrefWithType(type)}
               key={type || "all"}

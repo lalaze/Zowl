@@ -34,7 +34,7 @@ export default async function CategoriesPage() {
           "新建、编辑和排序分类，也可以查看和删除商户学习规则。",
         )}
         action={
-          <Button asChild variant="outline" size="sm">
+          <Button asChild variant="paper" size="sm">
             <Link href="/categories/ai-review">
               <Sparkles className="size-4" />
               {t("AI Review historical Other transactions", "AI 整理历史「其他」交易")}

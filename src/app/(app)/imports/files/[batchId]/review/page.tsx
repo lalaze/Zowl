@@ -110,7 +110,7 @@ export default async function ImportReviewPage({
           "Fix or explicitly skip red error items. Yellow duplicate items also require a decision.",
           "红色错误项需要修正或明确跳过；黄色重复项也需要你做出选择。",
         )}
-        action={<div className="flex items-center gap-2"><span className="inline-flex items-center rounded-full border-2 border-divider bg-tint-sky px-2.5 py-1 text-xs font-extrabold text-foreground">{importSourceLabel(review.batch.source, locale)}</span><Button asChild variant="outline" size="sm"><a href={`/api/files/${review.batch.fileId}`}><Download className="size-4" />{t("Original file", "原始文件")}</a></Button></div>}
+        action={<div className="flex items-center gap-2"><span className="inline-flex items-center rounded-full border-2 border-divider bg-tint-sky px-2.5 py-1 text-xs font-extrabold text-foreground">{importSourceLabel(review.batch.source, locale)}</span><Button asChild variant="paper" size="sm"><a href={`/api/files/${review.batch.fileId}`}><Download className="size-4" />{t("Original file", "原始文件")}</a></Button></div>}
       />
       <Card><CardContent className="p-5 sm:p-6"><ImportStepper current={2} /></CardContent></Card>
 

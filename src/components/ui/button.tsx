@@ -13,6 +13,8 @@ export const buttonVariants = cva(
         primary: "bg-primary text-on-primary hover:bg-primary-strong",
         secondary: "bg-primary-soft text-accent-text hover:brightness-[0.97]",
         outline: "bg-surface-muted text-foreground hover:bg-surface-strong",
+        // For a button on the page background, where the outline fill cannot be seen.
+        paper: "border border-divider bg-surface text-foreground hover:bg-surface-muted",
         ghost: "text-accent-text hover:bg-primary-soft",
         danger: "bg-tint-berry text-danger hover:brightness-[0.97]",
       },

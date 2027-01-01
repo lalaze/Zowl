@@ -62,7 +62,7 @@ export default async function TransactionDetailPage({
       <PageHeader
         title={t("Transaction details", "交易详情")}
         action={
-          <Button asChild variant="outline">
+          <Button asChild variant="paper">
             <Link href={`/transactions/${item.id}/edit${search}`}><Pencil className="size-4" />{t("Edit", "编辑")}</Link>
           </Button>
         }

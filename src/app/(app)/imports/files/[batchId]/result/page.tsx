@@ -77,7 +77,7 @@ export default async function ImportResultPage({
           `${sourceLabel} transactions processed. Reasons are retained for all skipped and failed items.`,
           `${sourceLabel}交易已处理完毕，所有跳过和失败项都保留了原因。`,
         )}
-        action={<Button asChild variant="outline" size="sm"><a href={`/api/files/${review.batch.fileId}`}><Download className="size-4" />{t("Original file", "原始文件")}</a></Button>}
+        action={<Button asChild variant="paper" size="sm"><a href={`/api/files/${review.batch.fileId}`}><Download className="size-4" />{t("Original file", "原始文件")}</a></Button>}
       />
       <Card><CardContent className="p-5 sm:p-6"><ImportStepper current={3} /></CardContent></Card>
 
