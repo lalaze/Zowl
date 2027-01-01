@@ -319,6 +319,8 @@ const exactMessages: Record<string, string> = {
   "Enter a merchant before posting": "请先填写商户再入账",
   "A selected candidate changed or needs duplicate review. Nothing in this batch was posted":
     "有候选已变化或需要核对重复，本批均未入账",
+  "Choose a valid category for the affected candidate. Nothing in this batch was posted":
+    "有候选的分类已失效，请重新选择分类。本批均未入账",
   "A selected candidate now needs duplicate review. Nothing in this batch was posted":
     "有候选需要核对重复，本批均未入账",
   "Select each candidate once": "每个候选只能选择一次",

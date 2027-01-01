@@ -1091,6 +1091,22 @@ describe("reviewing notification capture candidates", () => {
   });
 
   describe("confirming a batch", () => {
+    it("reports a removed category instead of a duplicate in a notification batch", async () => {
+      const id = await capture();
+      const staged = service.edit("user-a", id, editInput({ categoryId: "treats-a" }));
+      database.db.delete(categories).where(eq(categories.id, "treats-a")).run();
+
+      expect(
+        errorCode(() => service.confirmMany("user-a", {
+          items: [{ id, version: staged.confirmationVersion }],
+        })),
+      ).toEqual({
+        code: "BATCH_REVIEW_REQUIRED", status: 409,
+        message: "有候选的分类已失效，请重新选择分类。本批均未入账",
+      });
+      expect(postedCount()).toBe(0);
+    });
+
     it("posts nothing when a selected candidate changed since it was reviewed", async () => {
       const first = await capture();
       const second = await capture({ idempotencyKey: key("c"), amountMinor: 3_300 });

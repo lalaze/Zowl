@@ -193,7 +193,9 @@ export function createNotificationCaptureConfirmation(
         if (result.status !== "completed") {
           throw new NotificationCaptureServiceError(
             "BATCH_REVIEW_REQUIRED",
-            "A selected candidate now needs duplicate review. Nothing in this batch was posted",
+            result.review?.validationIssues.length
+              ? "Choose a valid category for the affected candidate. Nothing in this batch was posted"
+              : "A selected candidate now needs duplicate review. Nothing in this batch was posted",
             409,
           );
         }
