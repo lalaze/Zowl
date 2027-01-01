@@ -129,11 +129,12 @@ class AuthController extends AsyncNotifier<SessionUser?> {
     await ref.read(paymentCaptureBridgeProvider).flushNow();
   }
 
-  Future<void> logout() async {
+  Future<bool> logout() async {
     try {
       await ref.read(repositoryProvider).logout();
-    } on ApiException {
-      // Local credentials and native capture still clear when offline.
+      return true;
+    } on ApiException catch (error) {
+      return error.statusCode == 401;
     } finally {
       await ref.read(paymentCaptureBridgeProvider).clearSession();
       state = const AsyncData(null);

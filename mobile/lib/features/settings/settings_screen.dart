@@ -306,8 +306,23 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     proceedLabel: tr('Sign out anyway', '仍要退出'),
                   );
                   if (!settled || !context.mounted) return;
+                  final messenger = ScaffoldMessenger.of(context);
                   Navigator.pop(context);
-                  ref.read(authControllerProvider.notifier).logout();
+                  final revoked = await ref
+                      .read(authControllerProvider.notifier)
+                      .logout();
+                  if (!revoked && messenger.mounted) {
+                    messenger.showSnackBar(
+                      SnackBar(
+                        content: Text(
+                          tr(
+                            'Signed out on this device. The server session may still be active.',
+                            '已在本机退出，服务器上的会话可能仍然有效。',
+                          ),
+                        ),
+                      ),
+                    );
+                  }
                 },
                 icon: const Icon(Icons.logout),
                 label: Text(tr('Sign out', '退出登录')),

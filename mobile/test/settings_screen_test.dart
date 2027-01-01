@@ -798,6 +798,12 @@ void main() {
     expect(tester.takeException(), isNull);
     expect(await harness.tokens.read(), isNull);
     expect(harness.capture.clearCalls, 1);
+    expect(
+      find.text(
+        'Signed out on this device. The server session may still be active.',
+      ),
+      findsOneWidget,
+    );
     expect(harness.capture.status.enabled, isFalse);
   });
 }
