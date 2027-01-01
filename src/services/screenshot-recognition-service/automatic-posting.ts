@@ -90,12 +90,15 @@ export function createScreenshotAutomaticPostingWorkflow(
     } catch (error) {
       if (
         error instanceof ScreenshotRecognitionServiceError &&
-        error.code === "DUPLICATE_REVIEW_REQUIRED"
+        (error.code === "DUPLICATE_REVIEW_REQUIRED" ||
+          (error.code === "RECOGNITION_ITEM_INVALID" && error.status === 422))
       ) {
         return {
           status: "needs_review" as const,
           jobId,
-          reason: "duplicate_review" as const,
+          reason: error.code === "DUPLICATE_REVIEW_REQUIRED"
+            ? "duplicate_review" as const
+            : "missing_fields" as const,
         };
       }
       throw error;

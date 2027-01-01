@@ -1734,6 +1734,25 @@ describe("screenshot recognition service", () => {
     });
   });
 
+  it("returns quick screenshot entry to review when its category disappears", async () => {
+    insertCategory(database.db, {
+      id: "quick", userId: "user-a", name: "Quick", kind: "expense", sortOrder: 3,
+    });
+    const service = createScreenshotRecognitionService(
+      database.db,
+      storage,
+      new StaticReceiptProvider(recognizedReceipt),
+    );
+    const { jobId, items } = await service.upload("user-a", [screenshot()]);
+    service.updateItem("user-a", jobId, items[0]!.id, completedEdit({ categoryId: "quick" }));
+    database.db.delete(categories).where(eq(categories.id, "quick")).run();
+
+    expect(service.confirmAutomatically("user-a", jobId)).toEqual({
+      status: "needs_review", jobId, reason: "missing_fields",
+    });
+    expect(createTransactionService(database.db).list("user-a")).toHaveLength(0);
+  });
+
   it.each([false, true])("shows a removed category and accepts corrections with a new duplicate: %s", async (mixed) => {
     insertCategory(database.db, {
       id: "temporary", userId: "user-a", name: "Temporary", kind: "expense", sortOrder: 3,
