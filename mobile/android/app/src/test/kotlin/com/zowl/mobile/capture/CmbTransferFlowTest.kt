@@ -300,6 +300,12 @@ class CmbTransferFlowTest {
             },
             "typed digits" to { for (n in listOf("4", "45", "450", "4,500")) page(form(n)); paid(page(success), 450000) },
             "equal transfers" to { paid(page(success)); page(form()); paid(page(success)) },
+            "foreign currency form" to {
+                for (marker in listOf("币种：EUR", "币种：eur", "英镑", "USD 42.50")) {
+                    page(form().toMutableList().apply { add(0, marker) })
+                    assertNull(marker, page(success))
+                }
+            },
             "expiry" to { now += 299999; page(keypad); now++; assertNull(page(title)) },
         )
         for ((name, run) in cases) {

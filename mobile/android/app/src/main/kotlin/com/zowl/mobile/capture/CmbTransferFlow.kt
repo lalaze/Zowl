@@ -138,11 +138,11 @@ internal class CmbTransferFlow(private val now: () -> Long) {
         for (index in 0 until next) {
             val line = lines[index]
             if (index == recipient + 1 || index in (label + 1) until card || memo > card && index == memo + 1) continue
-            if (excluded.containsMatchIn(line) || otherTransfer.containsMatchIn(line)) return null
+            if (excluded.containsMatchIn(line) || foreign.containsMatchIn(line) || otherTransfer.containsMatchIn(line)) return null
             if (!line.startsWith("可用余额") && (money.matches(line) || PaymentParserSupport.amountTokens(line).isNotEmpty())) return null
         }
         val field = lines.subList(label + 1, card)
-        if (field.any { excluded.containsMatchIn(it) }) return null
+        if (field.any { excluded.containsMatchIn(it) || foreign.containsMatchIn(it) }) return null
         val value = field.singleOrNull { it.any(Char::isDigit) } ?: return null
         val amount = parseMoney(value) ?: return null
         return Pending(owner, amount, payee, now())
@@ -253,7 +253,10 @@ internal class CmbTransferFlow(private val now: () -> Long) {
         private val titleBar = Regex("""(?:转账结果|转账|返回|关闭|转账记录|更多(?:[,，]有(\d+\+?)条未读消息)?)(?:[,，]按钮)?""")
         private val name = Regex("""[\p{L}\p{N}\p{P}·•*＆& ]{2,60}""")
         private val excluded = Regex("转入|转账收入|收到转账|收款到账|收款通知|收款成功|到账通知|理财|基金|还款|招商银行安全输入|美元|港币|日元|外币")
-        private val foreign = Regex("美元|港币|日元|欧元|英镑|外币|USD|HKD|JPY|EUR|GBP|[$€£]")
+        private val foreign = Regex(
+            """美元|港币|日元|欧元|英镑|外币|(?<![A-Za-z])(?:USD|HKD|JPY|EUR|GBP)(?![A-Za-z])|[$€£]""",
+            RegexOption.IGNORE_CASE,
+        )
         private val feeLabel = Regex("""手续费\s*[：:]?""")
         private val otherTransfer = Regex("手机号转账|转账到手机号|转到手机号")
         private val verification = Regex("安全输入|密码|验证码|人脸|刷脸|指纹|加载中|正在加载|请稍候|请稍后")

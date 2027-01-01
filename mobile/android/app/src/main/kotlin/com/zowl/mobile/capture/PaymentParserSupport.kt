@@ -76,8 +76,8 @@ internal object PaymentParserSupport {
     val whitespace = Regex("""\s+""")
     val amountPattern =
         Regex(
-            """(?:人民币\s*|[¥￥]\s*)($BROAD_AMOUNT)(?![\d.])|""" +
-                """(?<![\d.,])($BROAD_AMOUNT)(?![\d.])\s*元""",
+            """(?<![-−–—－])(?:人民币\s*|[¥￥]\s*)($BROAD_AMOUNT)(?![\d.])|""" +
+                """(?<![-−–—－\d.,])($BROAD_AMOUNT)(?![\d.])\s*元""",
         )
 
     fun amountTokens(material: String): List<String> =
