@@ -20,8 +20,8 @@ class ZeSegmented<T> extends StatelessWidget {
     final t = context.ze;
     final index = segments.indexWhere((segment) => segment.$1 == selected);
     return Container(
-      constraints: const BoxConstraints(minHeight: 44),
-      padding: const EdgeInsets.all(4),
+      // Touches land on the whole height of the track, not just the pill's.
+      padding: const EdgeInsets.symmetric(horizontal: 4),
       decoration: BoxDecoration(
         color: t.well,
         borderRadius: BorderRadius.circular(22),
@@ -31,6 +31,8 @@ class ZeSegmented<T> extends StatelessWidget {
         children: [
           if (index >= 0)
             Positioned.fill(
+              top: 4,
+              bottom: 4,
               child: AnimatedAlign(
                 duration: const Duration(milliseconds: 240),
                 curve: Curves.easeOutCubic,
@@ -63,10 +65,11 @@ class ZeSegmented<T> extends StatelessWidget {
                       behavior: HitTestBehavior.opaque,
                       onTap: () => onChanged(value),
                       child: Container(
+                        constraints: const BoxConstraints(minHeight: 44),
                         alignment: Alignment.center,
                         padding: const EdgeInsets.symmetric(
                           horizontal: 4,
-                          vertical: 8,
+                          vertical: 12,
                         ),
                         child: AnimatedDefaultTextStyle(
                           duration: const Duration(milliseconds: 200),

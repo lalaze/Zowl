@@ -127,6 +127,8 @@ class HomeScreen extends ConsumerWidget {
                   footed ? 0 : MediaQuery.paddingOf(context).bottom + 24,
                 ),
                 sliver: overview.when(
+                  // A failed refresh keeps the month it already had.
+                  skipError: true,
                   loading: () => const SliverFillRemaining(
                     hasScrollBody: false,
                     child: PageLoading(),
@@ -143,6 +145,11 @@ class HomeScreen extends ConsumerWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
+                        if (overview.hasError)
+                          RefreshFailedCard(
+                            error: overview.error!,
+                            onRetry: refresh,
+                          ),
                         _DailySpending(
                           now: now,
                           data: data,

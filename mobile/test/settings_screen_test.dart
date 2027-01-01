@@ -614,6 +614,35 @@ void main() {
     },
   );
 
+  for (final (name, granted, reason) in [
+    ('without access', false, 'accessibility access is off'),
+    ('disconnected', true, 'the accessibility service is disconnected'),
+  ]) {
+    testWidgets('capture switched on but $name says so above the fold', (
+      tester,
+    ) async {
+      await tester.binding.setSurfaceSize(const Size(390, 844));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final harness = await MobileTestHarness.create();
+      harness.capture.status = PaymentCaptureStatus(
+        supported: true,
+        enabled: true,
+        enabledSources: const {'alipay'},
+        accessibilityAccessGranted: granted,
+      );
+      await tester.pumpWidget(
+        harness.screen(const PaymentCaptureSettingsScreen()),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining(reason), findsOneWidget);
+      expect(find.text('Reading selected sources'), findsNothing);
+      await tester.tap(find.text('Open system accessibility settings'));
+      await tester.pumpAndSettle();
+      expect(harness.capture.accessibilitySettingsCalls, 1);
+    });
+  }
+
   testWidgets('payment capture status values share one right edge', (
     tester,
   ) async {

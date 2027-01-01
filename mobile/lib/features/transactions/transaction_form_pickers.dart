@@ -101,9 +101,33 @@ extension _TransactionFormPickers on _TransactionFormScreenState {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
+          // Beside the button that failed: the form above may be scrolled
+          // anywhere.
+          if (_error != null)
+            Semantics(
+              liveRegion: true,
+              child: Padding(
+                padding: const EdgeInsets.only(bottom: 6),
+                child: Row(
+                  spacing: 8,
+                  children: [
+                    Icon(Icons.error_rounded, size: 18, color: t.danger),
+                    Expanded(
+                      child: Text(
+                        _error!,
+                        style: TextStyle(
+                          color: t.danger,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
           if (!_editing)
             Padding(
-              padding: const EdgeInsets.only(bottom: 4),
+              padding: const EdgeInsets.only(bottom: 2),
               child: MergeSemantics(
                 child: InkWell(
                   onTap: _saving
@@ -111,7 +135,7 @@ extension _TransactionFormPickers on _TransactionFormScreenState {
                       : () => _update(() => _postAnother = !_postAnother),
                   borderRadius: BorderRadius.circular(10),
                   child: Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 4),
+                    padding: const EdgeInsets.symmetric(vertical: 9),
                     child: Row(
                       children: [
                         Expanded(

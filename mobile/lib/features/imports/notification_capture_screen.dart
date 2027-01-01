@@ -121,28 +121,22 @@ class _NotificationCaptureScreenState
         'Post ${selected.length} reviewed transactions?',
         '将 ${selected.length} 笔已核对的交易入账？',
       ),
-      content: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            for (final item in selected)
-              ListTile(
-                title: Text(item.merchantName ?? _platformText(item.platform)),
-                subtitle: Text(
-                  formatDateTime(item.transactionTime, zone: zone),
-                ),
-                trailing: Text(
-                  formatMoneyWithSymbol(item.amountMinor, item.currency),
-                ),
-              ),
-            Text(
-              tr(
-                'If any transaction changes or needs duplicate review, the entire batch stays unposted.',
-                '只要有一笔发生变化或需要核对重复，整批都不会入账。',
-              ),
+      content: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (final (index, item) in selected.indexed) ...[
+            if (index > 0) const Divider(height: 21),
+            DialogPayment(
+              name: item.merchantName ?? _platformText(item.platform),
+              time: formatDateTime(item.transactionTime, zone: zone),
+              amount: formatMoneyWithSymbol(item.amountMinor, item.currency),
             ),
           ],
-        ),
+        ],
+      ),
+      message: tr(
+        'If any transaction changes or needs duplicate review, the entire batch stays unposted.',
+        '只要有一笔发生变化或需要核对重复，整批都不会入账。',
       ),
       confirmLabel: tr('Confirm batch', '确认整批入账'),
     );
@@ -185,13 +179,28 @@ class _NotificationCaptureScreenState
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    '${tr('New: ', '本次：')}${item.merchantName ?? _platformText(item.platform)} · ${formatMoneyWithSymbol(item.amountMinor, item.currency)} · ${formatDateTime(item.transactionTime, zone: zone)}',
-                  ),
-                  if (match != null)
-                    Text(
-                      '${tr('Existing: ', '已有：')}${displayNameFor(match)} · ${formatMoneyWithSymbol(match.amountMinor, match.currency)} · ${formatDateTime(match.transactionTime, zone: zone)}',
+                  DialogPayment(
+                    label: tr('New', '本次'),
+                    name: item.merchantName ?? _platformText(item.platform),
+                    time: formatDateTime(item.transactionTime, zone: zone),
+                    amount: formatMoneyWithSymbol(
+                      item.amountMinor,
+                      item.currency,
                     ),
+                  ),
+                  if (match != null) ...[
+                    const Divider(height: 21),
+                    DialogPayment(
+                      label: tr('Existing', '已有'),
+                      name: displayNameFor(match),
+                      time: formatDateTime(match.transactionTime, zone: zone),
+                      amount: formatMoneyWithSymbol(
+                        match.amountMinor,
+                        match.currency,
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 14),
                   Text(
                     tr(
                       'A bank debit and payment notice can describe the same purchase. Post only if these are separate transactions.',
@@ -200,6 +209,11 @@ class _NotificationCaptureScreenState
                   ),
                   if (item.duplicateTransactionId != null)
                     TextButton(
+                      // The label starts with the text above it.
+                      style: TextButton.styleFrom(
+                        padding: EdgeInsets.zero,
+                        minimumSize: const Size(44, 44),
+                      ),
                       onPressed: () {
                         Navigator.pop(context, false);
                         this.context.push(
@@ -489,13 +503,17 @@ class _NotificationCaptureScreenState
                       onPressed: _batchBusy || selectedIds.isEmpty
                           ? null
                           : () => _confirmSelected(currentItems),
-                      child: Text(
-                        selectedIds.isEmpty
-                            ? tr('Select items to post', '选择要入账的交易')
-                            : tr(
-                                'Review and post ${selectedIds.length} selected',
-                                '核对并入账选中的 ${selectedIds.length} 笔',
-                              ),
+                      // One line in large type too.
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          selectedIds.isEmpty
+                              ? tr('Select items to post', '选择要入账的交易')
+                              : tr(
+                                  'Review and post ${selectedIds.length} selected',
+                                  '核对并入账选中的 ${selectedIds.length} 笔',
+                                ),
+                        ),
                       ),
                     ),
                   ),

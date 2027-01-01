@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:timezone/timezone.dart' as tz;
 
 import '../../core/l10n.dart';
+import '../../core/theme.dart';
 
 extension ZeMessageContext on BuildContext {
   void showMessage(String message) {
@@ -42,6 +43,8 @@ Future<DateTime?> pickDateTime(
   ).native;
 }
 
+/// Asks before an action. [content] stands above [message]; [destructive]
+/// marks a confirmation that throws something away.
 Future<bool> confirmDialog(
   BuildContext context, {
   required String title,
@@ -49,19 +52,33 @@ Future<bool> confirmDialog(
   Widget? content,
   String? cancelLabel,
   required String confirmLabel,
+  bool destructive = false,
 }) async =>
     await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        scrollable: message != null,
+        scrollable: true,
         title: Text(title),
-        content: content ?? (message == null ? null : Text(message)),
+        content: content == null && message == null
+            ? null
+            : Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: 14,
+                children: [?content, if (message != null) Text(message)],
+              ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
             child: Text(cancelLabel ?? tr('Cancel', '取消')),
           ),
           FilledButton(
+            style: destructive
+                ? FilledButton.styleFrom(
+                    backgroundColor: context.ze.danger,
+                    foregroundColor: context.ze.card,
+                  )
+                : null,
             onPressed: () => Navigator.pop(context, true),
             child: Text(confirmLabel),
           ),
@@ -69,3 +86,67 @@ Future<bool> confirmDialog(
       ),
     ) ??
     false;
+
+/// A payment inside a dialog: whose it is, then when, and how much at the end
+/// of the line, so amounts under one another can be compared.
+class DialogPayment extends StatelessWidget {
+  const DialogPayment({
+    super.key,
+    this.label,
+    required this.name,
+    required this.time,
+    required this.amount,
+  });
+
+  /// Tells two payments apart ("New", "Existing").
+  final String? label;
+  final String name;
+  final String time;
+  final String amount;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.ze;
+    final theme = Theme.of(context).textTheme;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (label != null) Text(label!, style: theme.labelMedium),
+        Text(
+          name,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          style: theme.titleMedium,
+        ),
+        const SizedBox(height: 2),
+        Row(
+          spacing: 10,
+          children: [
+            // In large type the time shrinks; the amount keeps its size.
+            Expanded(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: AlignmentDirectional.centerStart,
+                child: Text(
+                  time,
+                  style: theme.bodySmall?.copyWith(
+                    fontFeatures: tabularFigures,
+                  ),
+                ),
+              ),
+            ),
+            Text(
+              amount,
+              style: TextStyle(
+                color: t.ink,
+                fontSize: 17,
+                fontWeight: FontWeight.w800,
+                fontFeatures: tabularFigures,
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+}

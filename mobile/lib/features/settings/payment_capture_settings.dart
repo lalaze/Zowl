@@ -242,6 +242,16 @@ class _PaymentCaptureSettingsScreenState
   @override
   Widget build(BuildContext context) {
     final status = _status;
+    // Switched on, yet Android is not letting it see any payment.
+    final blocked =
+        status != null &&
+        status.enabled &&
+        !(status.accessibilityAccessGranted && status.accessibilityConnected);
+    final openSettings = _busy ? null : _bridge.openAccessibilitySettings;
+    const settingsIcon = Icon(Icons.settings_outlined);
+    final settingsLabel = Text(
+      tr('Open system accessibility settings', '打开系统无障碍设置'),
+    );
     return Scaffold(
       body: SkyScrollScope(
         child: CustomScrollView(
@@ -281,6 +291,38 @@ class _PaymentCaptureSettingsScreenState
                       ),
                     )
                   else ...[
+                    if (blocked)
+                      ZeCard(
+                        tone: ZeTone.danger,
+                        margin: const EdgeInsets.only(bottom: 8),
+                        padding: const EdgeInsets.all(16),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          spacing: 12,
+                          children: [
+                            Text(
+                              status.accessibilityAccessGranted
+                                  ? tr(
+                                      'Payments are not being captured: the accessibility service is disconnected. Turn it off and on again in system settings.',
+                                      '现在记不到付款：无障碍服务没有连上。请到系统设置里关掉再重新打开。',
+                                    )
+                                  : tr(
+                                      'Payments are not being captured: accessibility access is off. Turn it on in system settings.',
+                                      '现在记不到付款：无障碍权限没有打开。请到系统设置里打开。',
+                                    ),
+                              style: const TextStyle(
+                                height: 1.4,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            FilledButton.icon(
+                              onPressed: openSettings,
+                              icon: settingsIcon,
+                              label: settingsLabel,
+                            ),
+                          ],
+                        ),
+                      ),
                     ZeGroup(
                       children: [
                         _StatusRow(
@@ -385,7 +427,12 @@ class _PaymentCaptureSettingsScreenState
                           ),
                           title: Text(tr('Master switch', '总开关')),
                           subtitle: Text(
-                            status.enabled
+                            blocked
+                                ? tr(
+                                    'On, but payments cannot be read right now',
+                                    '已开启，但现在读不到付款',
+                                  )
+                                : status.enabled
                                 ? tr('Reading selected sources', '正在读取已选来源')
                                 : tr(
                                     'Turning this off clears the local candidate queue',
@@ -507,16 +554,14 @@ class _PaymentCaptureSettingsScreenState
                       ),
                     ],
                     const SizedBox(height: 16),
-                    OutlinedButton.icon(
-                      onPressed: _busy
-                          ? null
-                          : _bridge.openAccessibilitySettings,
-                      icon: const Icon(Icons.settings_outlined),
-                      label: Text(
-                        tr('Open system accessibility settings', '打开系统无障碍设置'),
+                    if (!blocked) ...[
+                      OutlinedButton.icon(
+                        onPressed: openSettings,
+                        icon: settingsIcon,
+                        label: settingsLabel,
                       ),
-                    ),
-                    const SizedBox(height: 10),
+                      const SizedBox(height: 10),
+                    ],
                     FilledButton.icon(
                       onPressed: _busy || !status.enabled ? null : _syncNow,
                       icon: _busy

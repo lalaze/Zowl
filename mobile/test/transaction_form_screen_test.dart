@@ -167,6 +167,25 @@ void main() {
     },
   );
 
+  testWidgets('entry can retry categories that failed to load', (tester) async {
+    final harness = await MobileTestHarness.create();
+    harness.repository.categoriesHandler = () async => throw const ApiException(
+      statusCode: 0,
+      code: 'NETWORK_ERROR',
+      message: 'Offline',
+    );
+    await tester.pumpWidget(harness.screen(const TransactionFormScreen()));
+    await tester.pumpAndSettle();
+    expect(find.text('Offline'), findsOneWidget);
+    expect(find.text('Confirm and post'), findsNothing);
+
+    harness.repository.categoriesHandler = null;
+    await tester.tap(find.text('Retry'));
+    await tester.pumpAndSettle();
+    expect(find.text('Offline'), findsNothing);
+    expect(find.text('Confirm and post'), findsOneWidget);
+  });
+
   testWidgets('category choices follow the selected transaction direction', (
     tester,
   ) async {

@@ -167,6 +167,38 @@ void main() {
     }
   });
 
+  testWidgets('segments and section actions are at least 44 tall', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildTheme(AccentColor.amber, Brightness.light),
+        home: Scaffold(
+          body: Column(
+            children: [
+              ZeSegmented<int>(
+                segments: const [(0, 'All'), (1, 'Spending')],
+                selected: 0,
+                onChanged: (_) {},
+              ),
+              ZeSectionHeader(
+                title: 'Recent',
+                actionLabel: 'All of them',
+                onAction: () {},
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    for (final target in [
+      find.widgetWithText(GestureDetector, 'Spending'),
+      find.widgetWithText(InkWell, 'All of them'),
+    ]) {
+      expect(tester.getSize(target.first).height, greaterThanOrEqualTo(44));
+    }
+  });
+
   testWidgets('a transaction row reads as one labelled button', (tester) async {
     final semantics = tester.ensureSemantics();
     await tester.pumpWidget(

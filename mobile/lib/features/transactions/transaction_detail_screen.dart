@@ -106,30 +106,9 @@ class _TransactionDetailScreenState
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (inlineError != null)
-          ZeCard(
-            tone: ZeTone.danger,
-            margin: const EdgeInsets.only(bottom: 14),
-            padding: const EdgeInsets.fromLTRB(14, 10, 8, 10),
-            child: Row(
-              children: [
-                Icon(Icons.cloud_off_rounded, size: 18, color: t.danger),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                    tr('Could not refresh: $inlineError', '刷新失败：$inlineError'),
-                    style: TextStyle(
-                      color: t.ink,
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ),
-                TextButton(
-                  onPressed: () => ref.invalidate(transactionProvider(id)),
-                  child: Text(tr('Retry', '重试')),
-                ),
-              ],
-            ),
+          RefreshFailedCard(
+            error: inlineError,
+            onRetry: () => ref.invalidate(transactionProvider(id)),
           ),
         ZeGroup(
           children: [
@@ -210,11 +189,24 @@ class _TransactionDetailScreenState
                     final confirmed = await confirmDialog(
                       context,
                       title: tr('Void this transaction?', '作废这笔交易？'),
+                      content: DialogPayment(
+                        name: displayNameFor(item),
+                        time: formatDateTime(
+                          item.transactionTime,
+                          zone: ref.read(ledgerZoneProvider),
+                        ),
+                        amount: formatSignedMoneyWithSymbol(
+                          item.amountMinor,
+                          item.type,
+                          item.currency,
+                        ),
+                      ),
                       message: tr(
                         'The transaction will leave your current ledger and statistics. Audit revisions will be retained.',
                         '这笔交易将移出当前账本和统计，审计版本会保留。',
                       ),
                       confirmLabel: tr('Confirm void', '确认作废'),
+                      destructive: true,
                     );
                     if (!confirmed || !context.mounted || _voiding) return;
                     final container = ProviderScope.containerOf(

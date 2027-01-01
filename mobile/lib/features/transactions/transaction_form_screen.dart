@@ -14,6 +14,7 @@ import '../../core/theme.dart';
 import '../common/category_visuals.dart';
 import '../common/feedback.dart';
 import '../common/owl_motion.dart';
+import '../common/page_states.dart';
 import '../common/sky.dart';
 import '../common/ze_controls.dart';
 import '../common/ze_labels.dart';
@@ -104,6 +105,7 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
       title: tr('Discard unfinished changes?', '放弃未保存的修改？'),
       cancelLabel: tr('Keep editing', '继续编辑'),
       confirmLabel: tr('Discard draft', '放弃草稿'),
+      destructive: true,
     );
     if (discard && mounted) {
       setState(() => _discardAllowed = true);

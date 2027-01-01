@@ -128,8 +128,10 @@ class ZeSectionHeader extends StatelessWidget {
           InkWell(
             onTap: onAction,
             borderRadius: BorderRadius.circular(10),
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(12, 10, 0, 10),
+            child: Container(
+              constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
+              padding: const EdgeInsets.only(left: 12),
+              alignment: AlignmentDirectional.centerEnd,
               child: Text(
                 actionLabel!,
                 style: TextStyle(

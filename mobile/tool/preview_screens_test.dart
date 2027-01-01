@@ -4,7 +4,11 @@
 // ZOWL_PREVIEW_FONTS may name a directory of Nunito-*.ttf files that also
 // carry CJK glyphs; without it Chinese renders as blocks. ZOWL_PREVIEW_HOUR
 // sets the sky's hour (default 10), ZOWL_PREVIEW_LANG=en renders English, and
-// ZOWL_PREVIEW_SIZE=412x915 another phone.
+// ZOWL_PREVIEW_SIZE=412x915 another phone. ZOWL_PREVIEW_SCALE=1.3 enlarges
+// the system font.
+// ZOWL_PREVIEW_STRESS=1 renders long names, large amounts, the keyboard, lost
+// connections, the dialogs and the capture service's states instead, and
+// prints touch targets under 44 (rows cut by the screen's edge included).
 // ZOWL_PREVIEW_FILM=1 renders frames of the motion instead of the screens.
 import 'dart:io';
 import 'dart:ui' as ui;
@@ -18,9 +22,11 @@ import 'package:intl/date_symbol_data_local.dart';
 import 'package:zowl_mobile/core/api.dart';
 import 'package:zowl_mobile/core/l10n.dart';
 import 'package:zowl_mobile/core/models.dart';
+import 'package:zowl_mobile/core/payment_capture.dart';
 import 'package:zowl_mobile/core/providers.dart';
 import 'package:zowl_mobile/core/recurring_expenses.dart';
 import 'package:zowl_mobile/core/day_time.dart';
+import 'package:zowl_mobile/features/transactions/transaction_form_screen.dart';
 import 'package:zowl_mobile/main.dart';
 
 import '../test/support/test_harness.dart';
@@ -155,6 +161,10 @@ void main() {
       bottom: 16 * tester.view.devicePixelRatio,
     );
     tester.view.viewPadding = tester.view.padding;
+    tester.platformDispatcher.textScaleFactorTestValue = double.parse(
+      Platform.environment['ZOWL_PREVIEW_SCALE'] ?? '1',
+    );
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
     addTearDown(tester.view.reset);
 
     final harness = await MobileTestHarness.create();
@@ -406,6 +416,7 @@ void main() {
       paymentMethod: platform == 'wechat' ? '微信' : '支付宝',
       duplicateStatus: status,
       duplicateAssessmentDigest: 'a',
+      duplicateTransactionId: status == 'unique' ? null : 'b1',
       status: 'reviewing',
     );
     harness.repository.notificationCapturePage = NotificationCapturePage(
@@ -577,6 +588,406 @@ void main() {
         router.pop();
         await tester.pumpAndSettle();
       }
+      return;
+    }
+    if (Platform.environment['ZOWL_PREVIEW_STRESS'] != null) {
+      // Long names, large amounts, the keyboard, lost connections, every
+      // confirmation dialog and the capture service's states, in Chinese.
+      final semantics = tester.ensureSemantics();
+      final repository = harness.repository;
+      final bridge = harness.capture;
+      const long = '浙江省某某连锁餐饮管理有限公司西湖文化广场店';
+      const offline = ApiException(
+        statusCode: 0,
+        code: 'NETWORK_ERROR',
+        message: '无法连接服务器，请检查网络后重试',
+      );
+      TransactionItem big(String id, String name, int minor, String type) => tx(
+        id,
+        name,
+        type == 'income' ? 'salary' : 'food',
+        minor,
+        0,
+        1,
+        5,
+        type: type,
+        pay: '招商银行储蓄卡（尾号 0000）',
+      );
+      final stress = [
+        big('b1', long, 123456789, 'expense'),
+        big('b2', '退款：$long', 9999900, 'refund'),
+        big('b3', '年终奖', 1234567890, 'income'),
+        ...items,
+      ];
+      final captures = NotificationCapturePage(
+        items: [
+          capture('c1', 'alipay', 123456789, long),
+          capture('c2', 'wechat', 1880, null),
+          capture('c3', 'taobao', 12900, '棉麻生活馆', status: 'possible_duplicate'),
+        ],
+        pagination: const Pagination(
+          page: 1,
+          limit: 20,
+          total: 3,
+          totalPages: 1,
+        ),
+        pendingCount: 3,
+      );
+      final normal = repository.statisticsValue;
+      final keyboard = FakeViewPadding(
+        bottom: 320 * tester.view.devicePixelRatio,
+      );
+      void reload() {
+        container.read(ledgerRefreshProvider.notifier).refresh();
+        container
+          ..invalidate(statisticsProvider)
+          ..invalidate(notificationCapturePageProvider)
+          ..invalidate(notificationCapturePagesProvider)
+          ..invalidate(notificationHistoryProvider)
+          ..invalidate(transactionProvider)
+          ..invalidate(categoriesProvider)
+          ..invalidate(pendingReviewCountProvider);
+      }
+
+      PaymentCaptureStatus status({
+        bool enabled = true,
+        bool granted = true,
+        bool connected = true,
+        bool paused = false,
+        String? error,
+        int queued = 0,
+      }) => PaymentCaptureStatus(
+        supported: true,
+        enabled: enabled,
+        enabledSources: const {'alipay', 'wechat'},
+        accessibilityAccessGranted: granted,
+        accessibilityConnected: connected,
+        authPaused: paused,
+        syncError: error,
+        queuedCount: queued,
+        lastCaptureAt: today.millisecondsSinceEpoch,
+      );
+
+      // Prints every control whose touch target is under 44 on a side.
+      void targets(String name) {
+        final seen = <String>{};
+        void visit(SemanticsNode node) {
+          final data = node.getSemanticsData();
+          final size = node.rect.size;
+          if (data.hasAction(SemanticsAction.tap) &&
+              !data.flagsCollection.isHidden &&
+              (size.width < 43.5 || size.height < 43.5) &&
+              seen.add(data.label)) {
+            debugPrint(
+              'TARGET $name "${data.label.replaceAll('\n', ' ')}'
+              '${data.tooltip}" ${size.width.round()}x${size.height.round()}',
+            );
+          }
+          node.visitChildren((child) {
+            visit(child);
+            return true;
+          });
+        }
+
+        visit(
+          tester.binding.renderViews.first.owner!.semanticsOwner!
+              .rootSemanticsNode!,
+        );
+      }
+
+      for (final brightness in Brightness.values.reversed) {
+        tester.platformDispatcher.platformBrightnessTestValue = brightness;
+        final mode = brightness.name;
+        Future<void> shot(String name) async {
+          await capture2('${name}_$mode');
+          if (brightness == Brightness.light) targets(name);
+        }
+
+        Future<void> back() async {
+          router.pop();
+          await tester.pumpAndSettle();
+        }
+
+        Future<void> scrollBy(double dy) async {
+          await tester.drag(
+            find.byType(CustomScrollView).last,
+            Offset(0, -dy),
+            warnIfMissed: false,
+          );
+          await tester.pumpAndSettle();
+        }
+
+        Future<void> type(Finder field) async {
+          await tester.ensureVisible(field);
+          await tester.pumpAndSettle();
+          await tester.tap(field);
+          tester.view.viewInsets = keyboard;
+          await tester.pumpAndSettle();
+        }
+
+        Future<void> hideKeyboard() async {
+          FocusManager.instance.primaryFocus?.unfocus();
+          tester.view.viewInsets = FakeViewPadding.zero;
+          await tester.pumpAndSettle();
+        }
+
+        // Long names and large amounts.
+        repository
+          ..transactionPage = TransactionPage(
+            items: stress,
+            pagination: Pagination(
+              page: 1,
+              limit: 20,
+              total: stress.length,
+              totalPages: 1,
+            ),
+          )
+          ..notificationCapturePage = captures
+          ..transactionValue = stress.first
+          ..statisticsValue = StatisticsOverview(
+            month: month,
+            currency: 'CNY',
+            summary: const FlowSummary(
+              grossExpenseMinor: 123456789,
+              refundMinor: 0,
+              netExpenseMinor: 123456789,
+              incomeMinor: 1234567890,
+              transferMinor: 0,
+              balanceMinor: -123456789,
+              expenseCount: 2,
+              refundCount: 1,
+              incomeCount: 1,
+              transferCount: 0,
+              transactionCount: 4,
+            ),
+            categoryDistribution: normal.categoryDistribution,
+            sourceDistribution: normal.sourceDistribution,
+            recentTransactions: stress,
+            dailyTrend: [
+              for (final point in normal.dailyTrend)
+                TrendPoint(
+                  label: point.label,
+                  date: point.date,
+                  netExpenseMinor: point.netExpenseMinor * 2500,
+                  incomeMinor: 0,
+                ),
+            ],
+            monthlyTrend: normal.monthlyTrend,
+          )
+          ..statisticsHandler = null;
+        router.go('/');
+        reload();
+        await tester.pumpAndSettle();
+        await shot('long_home');
+        await scrollBy(420);
+        await shot('long_home2');
+        router.go('/transactions');
+        await tester.pumpAndSettle();
+        await shot('long_activity');
+        await tester.tap(find.byTooltip('搜索').first);
+        await tester.pumpAndSettle();
+        tester.view.viewInsets = keyboard;
+        await shot('search_keyboard');
+        await hideKeyboard();
+        await tester.tap(find.byTooltip('关闭搜索'));
+        await tester.pumpAndSettle();
+        router.go('/statistics');
+        await tester.pumpAndSettle();
+        await shot('long_insights');
+        router.go('/');
+        await tester.pumpAndSettle();
+        router.push('/transactions/b1');
+        await tester.pumpAndSettle();
+        await shot('long_detail');
+        await tester.ensureVisible(find.text('作废'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('作废'));
+        await shot('dialog_void');
+        await back();
+        await back();
+
+        // The entry form with the keyboard up.
+        router.push('/transactions/new');
+        await tester.pumpAndSettle();
+        await type(find.byType(TextFormField).first);
+        await shot('form_keyboard_amount');
+        await tester.enterText(find.byType(TextFormField).first, '123456.78');
+        await shot('form_keyboard_long');
+        await hideKeyboard();
+        await type(find.byType(TextFormField).at(1));
+        await shot('form_keyboard_merchant');
+        await hideKeyboard();
+        await tester.ensureVisible(find.text('更多信息'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('更多信息'));
+        await tester.pumpAndSettle();
+        await type(find.byType(TextFormField).last);
+        await shot('form_keyboard_description');
+        await hideKeyboard();
+        repository.createHandler = (_) async => throw offline;
+        await tester.drag(
+          find.byType(CustomScrollView).last,
+          const Offset(0, 2000),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('确认入账'));
+        await shot('form_offline');
+        repository.createHandler = null;
+        // Leaving with unsaved input asks first.
+        await tester.tap(find.byType(BackButtonIcon).last);
+        await shot('dialog_discard');
+        if (find.byType(AlertDialog).evaluate().isNotEmpty) await back();
+        router.go('/');
+        await tester.pumpAndSettle();
+
+        // The review inbox.
+        router.push('/imports/notifications');
+        await tester.pumpAndSettle();
+        await shot('long_inbox');
+        await tester.tap(find.text('+ 补充商户'));
+        tester.view.viewInsets = keyboard;
+        await shot('dialog_merchant_keyboard');
+        tester.view.viewInsets = FakeViewPadding.zero;
+        await back();
+        await tester.tap(find.text('编辑').first);
+        await tester.pumpAndSettle();
+        await shot('inbox_edit');
+        await type(find.byType(TextFormField).at(1));
+        await shot('inbox_edit_keyboard');
+        await hideKeyboard();
+        await back();
+        await tester.ensureVisible(find.text('确认入账').last);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('确认入账').last);
+        await shot('dialog_duplicate');
+        await back();
+        await tester.tap(find.byTooltip('批量核对'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('全选'));
+        await shot('inbox_batch');
+        await tester.tap(find.textContaining('核对并入账'));
+        await shot('dialog_batch');
+        await back();
+        router.go('/');
+        await tester.pumpAndSettle();
+
+        // The capture service.
+        for (final (name, value) in [
+          ('on', status()),
+          ('denied', status(granted: false, connected: false)),
+          ('disconnected', status(connected: false)),
+          (
+            'sync_failed',
+            status(
+              paused: true,
+              queued: 12,
+              error: '无法连接服务器，请检查网络后重试',
+            ),
+          ),
+        ]) {
+          bridge.status = value;
+          router.push('/settings/payment-capture');
+          await tester.pumpAndSettle();
+          await shot('capture_$name');
+          if (name == 'on') {
+            await scrollBy(700);
+            await shot('capture_on2');
+            await scrollBy(900);
+            await shot('capture_on3');
+            await tester.tap(find.text('单笔自动入账上限'));
+            tester.view.viewInsets = keyboard;
+            await shot('dialog_limit_keyboard');
+            tester.view.viewInsets = FakeViewPadding.zero;
+            await back();
+          }
+          if (name == 'sync_failed') {
+            await Scrollable.ensureVisible(
+              tester.element(find.text('总开关')),
+              alignment: .5,
+            );
+            await tester.pumpAndSettle();
+            await tester.tap(find.text('总开关'));
+            await shot('dialog_queued');
+            await back();
+          }
+          await back();
+        }
+        bridge.status = status(enabled: false, granted: false);
+        router.push('/settings/payment-capture');
+        await tester.pumpAndSettle();
+        await shot('capture_off');
+        await tester.scrollUntilVisible(
+          find.text('总开关'),
+          300,
+          scrollable: find
+              .descendant(
+                of: find.byType(CustomScrollView).last,
+                matching: find.byType(Scrollable),
+              )
+              .first,
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('总开关'));
+        await shot('dialog_enable');
+        await back();
+        await back();
+
+        // Nothing reachable.
+        repository
+          ..statisticsHandler = ((_, _) async => throw offline)
+          ..transactionsHandler = ((_) async => throw offline)
+          ..transactionHandler = ((_) async => throw offline)
+          ..categoriesHandler = (() async => throw offline)
+          ..notificationCapturesHandler = (() async => throw offline);
+        reload();
+        for (final (name, route) in [
+          ('home', '/'),
+          ('activity', '/transactions'),
+          ('insights', '/statistics'),
+        ]) {
+          router.go(route);
+          await tester.pumpAndSettle();
+          if (name == 'home') await scrollBy(-2000);
+          await shot('offline_$name');
+        }
+        // The same screens without their cached figures.
+        router.go('/');
+        await tester.pumpAndSettle();
+        for (final (name, route) in [
+          ('detail', '/transactions/zz'),
+          ('form', '/transactions/new'),
+          ('inbox', '/imports/notifications'),
+        ]) {
+          router.push(route);
+          await tester.pumpAndSettle();
+          await shot('offline_$name');
+          await back();
+        }
+        repository
+          ..transactionsHandler = null
+          ..transactionHandler = null
+          ..categoriesHandler = null
+          ..notificationCapturesHandler = null;
+      }
+      // Lets the queued messages leave.
+      for (var i = 0; i < 8; i++) {
+        await tester.pump(const Duration(seconds: 5));
+        await tester.pumpAndSettle();
+      }
+      // The entry form opened before its categories ever loaded.
+      repository.categoriesHandler = () async => throw offline;
+      tester.platformDispatcher.platformBrightnessTestValue = Brightness.light;
+      await tester.pumpWidget(
+        RepaintBoundary(
+          key: boundaryKey,
+          child: harness.screen(const TransactionFormScreen()),
+        ),
+      );
+      await capture2('offline_form_first_light');
+      await tester.pumpWidget(const SizedBox());
+      container.dispose();
+      semantics.dispose();
+      tester.platformDispatcher.clearPlatformBrightnessTestValue();
       return;
     }
     if (Platform.environment['ZOWL_PREVIEW_MORE'] != null) {

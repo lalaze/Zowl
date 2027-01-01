@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:zowl_mobile/core/theme.dart';
 import 'package:zowl_mobile/core/api.dart';
 import 'package:zowl_mobile/core/models.dart';
 import 'package:zowl_mobile/core/providers.dart';
@@ -82,6 +83,41 @@ void main() {
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
     expect(find.text('12.34'), findsOneWidget);
+  });
+
+  testWidgets('a failed save says so beside the button, wherever the form is', (
+    tester,
+  ) async {
+    final repo = await _open(tester, '/transactions/new');
+    repo.createHandler = (_) async => throw _offline;
+    await tester.enterText(find.byType(TextFormField).first, '12.34');
+    await tester.tap(find.text('Confirm and post'));
+    await tester.pumpAndSettle();
+    expect(find.text('Offline').hitTestable(), findsOneWidget);
+    expect(
+      tester.getBottomLeft(find.text('Offline')).dy,
+      lessThan(tester.getTopLeft(find.text('Confirm and post')).dy),
+    );
+    expect(find.text('12.34'), findsOneWidget);
+  });
+
+  testWidgets('voiding names the payment and is not coloured as a plain step', (
+    tester,
+  ) async {
+    await _open(tester, '/transactions/tx-1');
+    await _tap(tester, 'Void');
+    expect(
+      find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.text('-¥35.80'),
+      ),
+      findsOneWidget,
+    );
+    final confirm = find.widgetWithText(FilledButton, 'Confirm void');
+    expect(
+      tester.widget<FilledButton>(confirm).style?.backgroundColor?.resolve({}),
+      tester.element(confirm).ze.danger,
+    );
   });
 
   testWidgets('failed conflict reload leaves the amendment ready to retry', (

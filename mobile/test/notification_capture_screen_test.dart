@@ -5,6 +5,7 @@ import 'package:zowl_mobile/core/formatters.dart';
 import 'package:zowl_mobile/core/l10n.dart';
 import 'package:zowl_mobile/core/models.dart';
 import 'package:zowl_mobile/core/providers.dart';
+import 'package:zowl_mobile/features/common/feedback.dart';
 import 'package:zowl_mobile/features/common/ze_labels.dart';
 import 'package:zowl_mobile/features/imports/notification_capture_screen.dart';
 
@@ -484,7 +485,14 @@ void main() {
     await tester.tap(find.text('确认入账'));
     await tester.pumpAndSettle();
     expect(find.text('这笔可能已经记过'), findsOneWidget);
-    expect(find.textContaining('本次：Mountain Cafe'), findsOneWidget);
+    expect(find.text('本次'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byType(DialogPayment),
+        matching: find.text('¥18.80'),
+      ),
+      findsOneWidget,
+    );
     expect(find.text('仍然入账'), findsOneWidget);
     await tester.tap(find.text('取消'));
     await tester.pumpAndSettle();

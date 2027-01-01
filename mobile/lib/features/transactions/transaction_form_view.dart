@@ -73,13 +73,18 @@ extension _TransactionFormView on _TransactionFormScreenState {
                       ),
                     ),
                     categories.when(
+                      // Categories loaded earlier are enough to record with.
+                      skipError: true,
                       loading: () => const SliverFillRemaining(
                         hasScrollBody: false,
                         child: PageLoading(),
                       ),
                       error: (error, _) => SliverFillRemaining(
                         hasScrollBody: false,
-                        child: Center(child: Text(error.toString())),
+                        child: ErrorView(
+                          error: error,
+                          onRetry: () => ref.invalidate(categoriesProvider),
+                        ),
                       ),
                       data: (items) => SliverPadding(
                         padding: const EdgeInsets.fromLTRB(24, 6, 24, 20),
@@ -181,14 +186,6 @@ extension _TransactionFormView on _TransactionFormScreenState {
                   '只有你主动开启时才会创建分类规则',
                 ),
               ),
-            ),
-          ),
-        if (_error != null)
-          Padding(
-            padding: const EdgeInsets.only(top: 12),
-            child: Text(
-              _error!,
-              style: TextStyle(color: t.danger, fontWeight: FontWeight.w600),
             ),
           ),
       ],

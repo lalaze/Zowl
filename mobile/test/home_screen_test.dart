@@ -10,6 +10,7 @@ import 'package:zowl_mobile/core/day_time.dart';
 import 'package:zowl_mobile/core/formatters.dart';
 import 'package:zowl_mobile/core/l10n.dart';
 import 'package:zowl_mobile/core/models.dart';
+import 'package:zowl_mobile/core/providers.dart';
 import 'package:zowl_mobile/features/common/sky.dart';
 import 'package:zowl_mobile/features/home/home_screen.dart';
 import 'package:zowl_mobile/main.dart';
@@ -196,6 +197,33 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Mountain Cafe'), findsOneWidget);
     expect(calls, 2);
+  });
+
+  testWidgets('a failed refresh keeps the month home already shows', (
+    tester,
+  ) async {
+    final harness = await MobileTestHarness.create();
+    await tester.pumpWidget(harness.screen(const HomeScreen()));
+    await tester.pumpAndSettle();
+    expect(find.text('Mountain Cafe'), findsOneWidget);
+
+    harness.repository.statisticsHandler = (_, _) async =>
+        throw const ApiException(
+          statusCode: 0,
+          code: 'NETWORK_ERROR',
+          message: 'Offline',
+        );
+    ProviderScope.containerOf(
+      tester.element(find.byType(HomeScreen)),
+    ).invalidate(statisticsProvider);
+    await tester.pumpAndSettle();
+    expect(find.text('Could not refresh: Offline'), findsOneWidget);
+    expect(find.text('Mountain Cafe'), findsOneWidget);
+
+    harness.repository.statisticsHandler = null;
+    await tester.tap(find.text('Retry'));
+    await tester.pumpAndSettle();
+    expect(find.text('Could not refresh: Offline'), findsNothing);
   });
 
   testWidgets('home counts screenshots and notification candidates together', (

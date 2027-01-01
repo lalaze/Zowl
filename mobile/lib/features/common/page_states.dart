@@ -4,6 +4,7 @@ import '../../core/l10n.dart';
 import '../../core/theme.dart';
 import 'brand_mark.dart';
 import 'ze_labels.dart';
+import 'ze_surfaces.dart';
 
 class ErrorView extends StatelessWidget {
   const ErrorView({super.key, required this.error, required this.onRetry});
@@ -42,6 +43,44 @@ class ErrorView extends StatelessWidget {
       ),
     ),
   );
+}
+
+/// Heads content that is still shown although its latest refresh failed.
+class RefreshFailedCard extends StatelessWidget {
+  const RefreshFailedCard({
+    super.key,
+    required this.error,
+    required this.onRetry,
+  });
+  final Object error;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.ze;
+    return ZeCard(
+      tone: ZeTone.danger,
+      margin: const EdgeInsets.only(bottom: 14),
+      padding: const EdgeInsets.fromLTRB(14, 10, 8, 10),
+      child: Row(
+        children: [
+          Icon(Icons.cloud_off_rounded, size: 18, color: t.danger),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              tr('Could not refresh: $error', '刷新失败：$error'),
+              style: TextStyle(
+                color: t.ink,
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+          TextButton(onPressed: onRetry, child: Text(tr('Retry', '重试'))),
+        ],
+      ),
+    );
+  }
 }
 
 /// Empty state: the owl or an icon, a message, an optional hint and action.
