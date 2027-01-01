@@ -1,6 +1,9 @@
 package com.zowl.mobile.capture
 
+import android.content.Context
+import androidx.work.ExistingWorkPolicy
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertThrows
 import org.junit.Test
 
@@ -32,5 +35,16 @@ class QuickConfirmActionTest {
                 merchantName = "   ",
             )
         }
+    }
+
+    @Test
+    fun `quick confirm worker accepts an explicit replace policy for manual sync and login`() {
+        val method =
+            QuickConfirmWorker.Companion::class.java.getMethod(
+                "enqueue",
+                Context::class.java,
+                ExistingWorkPolicy::class.java,
+            )
+        assertNotNull(method)
     }
 }

@@ -157,7 +157,7 @@ class MainActivity : FlutterActivity() {
                     if (preferences.enabled) {
                         NotificationCaptureWorker.enqueue(applicationContext, ExistingWorkPolicy.REPLACE)
                     }
-                    QuickConfirmWorker.enqueue(applicationContext)
+                    QuickConfirmWorker.enqueue(applicationContext, ExistingWorkPolicy.REPLACE)
                     result.success(captureStatus(preferences, queue, quickConfirmQueue))
                 }
             }
@@ -179,7 +179,7 @@ class MainActivity : FlutterActivity() {
             }
             "flushNow" -> {
                 NotificationCaptureWorker.enqueue(applicationContext, ExistingWorkPolicy.REPLACE)
-                QuickConfirmWorker.enqueue(applicationContext)
+                QuickConfirmWorker.enqueue(applicationContext, ExistingWorkPolicy.REPLACE)
                 result.success(null)
             }
             "resetDiagnostics" -> {

@@ -135,11 +135,16 @@ class QuickConfirmWorker(
         // Kept from the zeMoney name so pending WorkManager quick-confirm jobs are not duplicated across upgrades.
         private const val UNIQUE_WORK = "zemoney-payment-quick-confirm"
 
-        fun enqueue(context: Context) =
+        // A login or a manual sync replaces a quick-confirm job waiting out its retry backoff,
+        // which can be hours; the server rejects or replays an already confirmed version safely.
+        fun enqueue(
+            context: Context,
+            policy: ExistingWorkPolicy = ExistingWorkPolicy.KEEP,
+        ) =
             CaptureWork.enqueue(
                 context,
                 UNIQUE_WORK,
-                ExistingWorkPolicy.KEEP,
+                policy,
                 OneTimeWorkRequestBuilder<QuickConfirmWorker>(),
             )
 
