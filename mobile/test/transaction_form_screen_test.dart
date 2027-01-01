@@ -705,4 +705,23 @@ void main() {
     expect(restored.canPop, isTrue);
     expect(identical(restored, dirty), isFalse);
   });
+
+  testWidgets(
+    'manual entry rejects scientific notation, signs, and trailing dots',
+    (tester) async {
+      final harness = await MobileTestHarness.create();
+      final (widget, router) = _app(harness);
+      addTearDown(router.dispose);
+      await tester.pumpWidget(widget);
+      await _settle(tester);
+
+      for (final invalid in ['1e5', '1e-5', 'Infinity', '+12.34', '12.']) {
+        await tester.enterText(_amount, invalid);
+        await tester.tap(find.text('Confirm and post'));
+        await tester.pumpAndSettle();
+        expect(harness.repository.createInputs, isEmpty, reason: invalid);
+        expect(find.text('Enter a valid amount'), findsOneWidget);
+      }
+    },
+  );
 }

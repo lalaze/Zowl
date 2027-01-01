@@ -481,4 +481,34 @@ void main() {
     );
     expect(find.byType(AlertDialog), findsNothing);
   });
+
+  testWidgets(
+    'auto-post limit rejects scientific notation and more than two decimal places',
+    (tester) async {
+      final repo = await _open(tester, '/settings/payment-capture');
+      await tester.scrollUntilVisible(
+        find.text('Auto-post limit per transaction'),
+        380,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await _tap(tester, 'Auto-post limit per transaction');
+
+      for (final (input, message) in [
+        ('1e3', 'Enter an amount between 0 and 1000000'),
+        ('12.345', 'Up to two decimal places'),
+        ('-10', 'Enter an amount between 0 and 1000000'),
+      ]) {
+        await tester.enterText(find.byType(TextField), input);
+        await _tap(tester, 'Save');
+        expect(repo.notificationCaptureSettingsInputs, isEmpty, reason: input);
+        expect(find.text(message), findsOneWidget);
+      }
+      await tester.enterText(find.byType(TextField), '0');
+      await _tap(tester, 'Save');
+      expect(
+        repo.notificationCaptureSettingsInputs.single['autoPostMaxAmountMinor'],
+        0,
+      );
+    },
+  );
 }

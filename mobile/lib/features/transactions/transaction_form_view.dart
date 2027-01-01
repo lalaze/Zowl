@@ -269,14 +269,15 @@ extension _TransactionFormView on _TransactionFormScreenState {
                         contentPadding: const EdgeInsets.symmetric(vertical: 4),
                       ),
                       validator: (value) {
-                        final parsed = double.tryParse(value ?? '');
-                        if (parsed == null || parsed <= 0) {
-                          return tr('Enter a valid amount', '请输入有效金额');
-                        }
-                        if ((value?.split('.').elementAtOrNull(1)?.length ??
-                                0) >
-                            2) {
+                        final trimmed = (value ?? '').trim();
+                        if (RegExp(r'^\d+\.\d{3,}$').hasMatch(trimmed)) {
                           return tr('Up to two decimal places', '最多两位小数');
+                        }
+                        if (!RegExp(
+                              r'^\d{1,13}(?:\.\d{1,2})?$',
+                            ).hasMatch(trimmed) ||
+                            parseMinorUnits(trimmed) == null) {
+                          return tr('Enter a valid amount', '请输入有效金额');
                         }
                         return null;
                       },

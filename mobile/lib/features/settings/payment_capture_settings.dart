@@ -582,19 +582,25 @@ class _AutoPostCapDialogState extends State<_AutoPostCapDialog> {
 
   Future<void> _submit() async {
     if (_saving) return;
-    final yuan = double.tryParse(_controller.text.trim());
-    if (yuan == null || !yuan.isFinite || yuan < 0 || yuan > 1000000) {
+    final trimmed = _controller.text.trim();
+    final match = RegExp(r'^(\d{1,7})(?:\.(\d{1,2}))?$').firstMatch(trimmed);
+    final minor = match == null
+        ? null
+        : int.parse('${match[1]}${(match[2] ?? '').padRight(2, '0')}');
+    if (minor == null || minor > 100000000) {
       setState(
-        () => _error = tr(
-          'Enter an amount between 0 and 1000000',
-          '请输入 0 到 1000000 之间的金额',
-        ),
+        () => _error = RegExp(r'^\d+\.\d{3,}$').hasMatch(trimmed)
+            ? tr('Up to two decimal places', '最多两位小数')
+            : tr(
+                'Enter an amount between 0 and 1000000',
+                '请输入 0 到 1000000 之间的金额',
+              ),
       );
       return;
     }
     setState(() => _saving = true);
     try {
-      final updated = await widget.save((yuan * 100).round());
+      final updated = await widget.save(minor);
       if (mounted) Navigator.pop(context, updated);
     } catch (error) {
       if (mounted) {
