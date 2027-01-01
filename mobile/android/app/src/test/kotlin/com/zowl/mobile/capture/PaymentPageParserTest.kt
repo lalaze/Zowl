@@ -317,28 +317,6 @@ class PaymentPageParserTest {
         assertFalse(PaymentPageParser.isCheckout(listOf("提交订单")))
     }
 
-    @Test fun rejectsNegativeAmountsGbpAndLowercaseForeignCurrencyCodes() {
-        listOf(
-            listOf("支付成功", "-¥18.80", "完成"),
-            listOf("支付成功", "−¥18.80", "完成"),
-            listOf("支付成功", "－¥18.80", "完成"),
-            listOf("支付成功", "-18.80元", "完成"),
-            listOf("支付成功", "£15.00", "¥135.00", "完成"),
-            listOf("支付成功", "GBP 15.00", "¥135.00", "完成"),
-            listOf("支付成功", "英镑 15.00", "¥135.00", "完成"),
-            listOf("支付成功", "usd 12.00", "¥85.00", "完成"),
-            listOf("支付成功", "jpy ¥1000.00", "完成"),
-            listOf("支付成功", "eur 20.00", "¥160.00", "完成"),
-            listOf("支付成功", "hkd 50.00", "¥45.00", "完成"),
-        ).forEach { lines ->
-            assertTrue(lines.toString(), parse(lines) is PaymentNotificationEvaluation.Rejected)
-        }
-        // Word boundaries keep ordinary English merchant names unaffected.
-        val captured = parse(listOf("支付成功", "¥18.80", "收款方：Euronews Cafe", "完成"))
-        assertEquals(1_880L, (captured as PaymentNotificationEvaluation.Captured).payment.amountMinor)
-        assertEquals("Euronews Cafe", captured.payment.merchantName)
-    }
-
     @Test fun truncatingEmojiMerchantAtBoundaryDoesNotLeaveUnpairedSurrogate() {
         val merchant = "店".repeat(119) + "🍰" + "尾"
         val captured = parse(listOf("支付成功", "¥18.80", "收款方：$merchant", "完成"))

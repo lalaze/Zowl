@@ -29,11 +29,8 @@ object PaymentPageParser {
         "按住说话", "聊天信息", "发送消息",
     )
     // A yen amount carries the yuan's own sign, so it can never be told apart from one.
-    private val yenPattern = Regex("""日元|(?<![A-Za-z])JPY(?![A-Za-z])""", RegexOption.IGNORE_CASE)
-    private val foreignPattern = Regex(
-        """日元|美元|港币|欧元|英镑|(?<![A-Za-z])(?:JPY|USD|HKD|EUR|GBP)(?![A-Za-z])|[$€£]""",
-        RegexOption.IGNORE_CASE,
-    )
+    private val yen = listOf("日元", "JPY")
+    private val foreign = yen + listOf("美元", "港币", "欧元", "USD", "HKD", "EUR", "$", "€")
     private val amountLabels = listOf("实付金额", "付款金额", "支付金额", "实付款")
     private val merchantLabels = listOf("商户全称", "商户名称", "收款方", "收款商户")
 
@@ -131,12 +128,12 @@ object PaymentPageParser {
         val paymentCode = lines.contains("向商家付款") ||
             (lines.any { it == "付款码" || it == "收付款" } &&
                 lines.any { it == "请向商家出示付款码" || it == "优先使用此支付方式付款" })
-        return lines.none { it in success || excluded.any(it::contains) || foreignPattern.containsMatchIn(it) } &&
+        return lines.none { it in success || (excluded + foreign).any(it::contains) } &&
             (paymentCode || lines.any { it in setOf("确认付款", "立即付款", "确认支付", "收银台", "支付方式") })
     }
 
     /** A page that mentions a foreign currency, for developer tracing only. */
-    fun mentionsForeignCurrency(text: String): Boolean = foreignPattern.containsMatchIn(text)
+    fun mentionsForeignCurrency(text: String): Boolean = foreign.any(text::contains)
 
     /** Whether a page states [amountMinor] as yuan: with its sign, also drawn apart from the number. */
     fun statesYuan(texts: List<String>, amountMinor: Long): Boolean {
@@ -181,8 +178,8 @@ object PaymentPageParser {
         // A cut-off tree can hide a second amount or a failure/refund marker.
         if (partial) return reject(PaymentNotificationRejectionReason.PAGE_READ_LIMIT)
         val lines = joinSplitAmounts(ordered)
-        val foreignCheck = if (cashierPaidMinor == null) foreignPattern else yenPattern
-        if (lines.any { line -> excluded.any(line::contains) || foreignCheck.containsMatchIn(line) }) {
+        val marks = excluded + if (cashierPaidMinor == null) foreign else yen
+        if (lines.any { line -> marks.any(line::contains) }) {
             return reject(PaymentNotificationRejectionReason.EXCLUDED_SEMANTICS)
         }
         if (cashierPaidMinor == null && (lines.none { it in success } || lines.none { it in terminal })) {
@@ -400,6 +397,7 @@ object PaymentPageParser {
 
     fun paymentFailed(lines: List<String>): Boolean =
         lines.any { it.trim() in shoppingFailure }
+    private val shoppingForeign = listOf("美元", "港币", "欧元", "日元", "USD", "HKD", "EUR", "JPY", "$", "€")
     // Longest first, so "实付款" is not read as "实付" followed by "款".
     private val shoppingAmountLabels = listOf("实付金额", "支付金额", "付款金额", "订单金额", "实付款", "实付")
     private val shoppingCheckout = listOf(
@@ -438,7 +436,7 @@ object PaymentPageParser {
             else -> return ShoppingResult.Rejected(PaymentNotificationRejectionReason.UNSUPPORTED_PAYMENT_PAGE)
         }
         val block = joinSplitAmounts(lines.subList(heading + 1, end))
-        if (block.any(foreignPattern::containsMatchIn)) {
+        if (block.any { line -> shoppingForeign.any(line::contains) }) {
             return ShoppingResult.Rejected(PaymentNotificationRejectionReason.EXCLUDED_SEMANTICS)
         }
         val labelled = block.flatMapIndexed { index, line ->

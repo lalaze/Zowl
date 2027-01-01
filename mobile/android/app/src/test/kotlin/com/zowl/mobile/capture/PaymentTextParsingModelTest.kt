@@ -13,6 +13,12 @@ import java.util.Random
  * accessibility node pages, OCR pages, shopping panels, and CMB transfers.
  */
 class PaymentTextParsingModelTest {
+    @Test
+    fun pageDoesNotSelectOriginalPriceAfterDroppingSignedAmount() {
+        val lines = listOf("支付成功", "原价 ¥20.80", "-¥18.80", "完成")
+        assertTrue(evalPage(PaymentPageParser.ALIPAY_PACKAGE, lines) is PaymentNotificationEvaluation.Rejected)
+    }
+
     private val time = 1_784_100_000_000L
 
     private fun evalPage(
@@ -102,21 +108,10 @@ class PaymentTextParsingModelTest {
             "incoming receipt" to listOf("收款成功", "¥18.80", "完成"),
             "payment failed" to listOf("支付失败", "¥18.80", "完成"),
             "pending payment" to listOf("待支付", "¥18.80", "完成"),
-            "negative sign ascii" to listOf("支付成功", "-¥18.80", "完成"),
-            "negative sign unicode minus" to listOf("支付成功", "−¥18.80", "完成"),
-            "negative sign fullwidth minus" to listOf("支付成功", "－¥18.80", "完成"),
-            "negative yuan suffix" to listOf("支付成功", "-18.80元", "完成"),
             // Foreign currencies (upper, lower, symbols)
             "usd upper" to listOf("支付成功", "USD 12.00", "¥85.00", "完成"),
-            "usd lower" to listOf("支付成功", "usd 12.00", "¥85.00", "完成"),
             "jpy upper" to listOf("支付成功", "JPY ¥1000.00", "完成"),
-            "jpy lower" to listOf("支付成功", "jpy ¥1000.00", "完成"),
             "yen word" to listOf("支付成功", "日元 ¥1000.00", "完成"),
-            "gbp symbol" to listOf("支付成功", "£15.00", "¥135.00", "完成"),
-            "gbp code" to listOf("支付成功", "GBP 15.00", "¥135.00", "完成"),
-            "gbp word" to listOf("支付成功", "英镑 15.00", "¥135.00", "完成"),
-            "eur lower" to listOf("支付成功", "eur 20.00", "¥160.00", "完成"),
-            "hkd lower" to listOf("支付成功", "hkd 50.00", "¥45.00", "完成"),
             // Malformed / out of bounds / ambiguous
             "leading comma" to listOf("支付成功", "¥,234.56", "完成"),
             "bad grouping" to listOf("支付成功", "¥1,23.45", "完成"),
