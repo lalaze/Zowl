@@ -465,7 +465,10 @@ class _ImportScreenState extends ConsumerState<ImportScreen> {
                                   },
                                   title:
                                       '${tr(plural(job.totalCount, 'screenshot'), '${job.totalCount} 张截图')} · ${_jobStatus(job.status)}',
-                                  subtitle: formatDateTime(job.createdAt),
+                                  subtitle: formatDateTime(
+                                    job.createdAt,
+                                    zone: ref.watch(ledgerZoneProvider),
+                                  ),
                                   onTap: () async {
                                     await context.push(
                                       '/imports/screenshots/${job.id}',

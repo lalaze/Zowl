@@ -3,7 +3,7 @@ part of 'notification_capture_screen.dart';
 Category? _categoryOf(List<Category> categories, String? id) =>
     categories.where((category) => category.id == id).firstOrNull;
 
-class _RecognitionJobsSection extends StatelessWidget {
+class _RecognitionJobsSection extends ConsumerWidget {
   const _RecognitionJobsSection({
     required this.jobs,
     required this.pageLoading,
@@ -17,39 +17,44 @@ class _RecognitionJobsSection extends StatelessWidget {
   final ValueChanged<String> onOpenJob;
 
   @override
-  Widget build(BuildContext context) => jobs.when(
-    // The owl below stands for everything on the first load.
-    loading: () =>
-        pageLoading ? const SizedBox.shrink() : const LinearProgressIndicator(),
-    error: (error, _) => ErrorView(error: error, onRetry: onRetry),
-    data: (items) {
-      final open = items
-          .where(
-            (job) => job.status == 'reviewing' || job.status == 'processing',
-          )
-          .toList();
-      if (open.isEmpty) return const SizedBox.shrink();
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          ZeGroup(
-            children: [
-              for (final job in open)
-                ZeNavRow(
-                  icon: Icons.collections_rounded,
-                  tone: job.status == 'processing' ? ZeTone.info : ZeTone.warn,
-                  title:
-                      '${tr(plural(job.totalCount, 'screenshot'), '${job.totalCount} 张截图')} · ${job.status == 'processing' ? tr('Recognizing', '识别中') : tr('Awaiting review', '待核对')}',
-                  subtitle: formatDateTime(job.createdAt),
-                  onTap: () => onOpenJob(job.id),
-                ),
-            ],
-          ),
-          const SizedBox(height: 12),
-        ],
-      );
-    },
-  );
+  Widget build(BuildContext context, WidgetRef ref) {
+    final zone = ref.watch(ledgerZoneProvider);
+    return jobs.when(
+      // The owl below stands for everything on the first load.
+      loading: () =>
+          pageLoading ? const SizedBox.shrink() : const LinearProgressIndicator(),
+      error: (error, _) => ErrorView(error: error, onRetry: onRetry),
+      data: (items) {
+        final open = items
+            .where(
+              (job) => job.status == 'reviewing' || job.status == 'processing',
+            )
+            .toList();
+        if (open.isEmpty) return const SizedBox.shrink();
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            ZeGroup(
+              children: [
+                for (final job in open)
+                  ZeNavRow(
+                    icon: Icons.collections_rounded,
+                    tone: job.status == 'processing'
+                        ? ZeTone.info
+                        : ZeTone.warn,
+                    title:
+                        '${tr(plural(job.totalCount, 'screenshot'), '${job.totalCount} 张截图')} · ${job.status == 'processing' ? tr('Recognizing', '识别中') : tr('Awaiting review', '待核对')}',
+                    subtitle: formatDateTime(job.createdAt, zone: zone),
+                    onTap: () => onOpenJob(job.id),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 12),
+          ],
+        );
+      },
+    );
+  }
 }
 
 class _CandidatesSection extends StatelessWidget {

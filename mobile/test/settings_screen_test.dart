@@ -618,7 +618,8 @@ void main() {
     tester,
   ) async {
     final harness = await MobileTestHarness.create();
-    final lastCaptureAt = DateTime(2026, 7, 30, 12, 56);
+    // 2026-07-30 12:56 in testUser's Asia/Shanghai ledger time zone.
+    final lastCaptureAt = DateTime.utc(2026, 7, 30, 4, 56);
     harness.capture.status = PaymentCaptureStatus(
       supported: true,
       accessibilityAccessGranted: true,

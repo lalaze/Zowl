@@ -6,9 +6,12 @@ import 'package:zowl_mobile/core/api.dart';
 import 'package:zowl_mobile/core/day_time.dart';
 import 'package:zowl_mobile/core/formatters.dart';
 import 'package:zowl_mobile/core/models.dart';
+import 'package:zowl_mobile/core/payment_capture.dart';
 import 'package:zowl_mobile/core/providers.dart';
+import 'package:zowl_mobile/features/imports/import_screen.dart';
 import 'package:zowl_mobile/features/imports/notification_capture_screen.dart';
 import 'package:zowl_mobile/features/imports/receipt_review_screen.dart';
+import 'package:zowl_mobile/features/settings/payment_capture_settings.dart';
 import 'package:zowl_mobile/features/transactions/transaction_detail_screen.dart';
 import 'package:zowl_mobile/features/transactions/transaction_form_screen.dart';
 import 'package:zowl_mobile/features/transactions/transaction_list_screen.dart';
@@ -316,4 +319,46 @@ void main() {
       'Yesterday · Sun 9',
     );
   });
+
+  testWidgets(
+    'capture settings and screenshot task timestamps use the ledger time zone',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(640, 1100));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final harness = await MobileTestHarness.create();
+      harness.repository.user = SessionUser.fromJson({
+        ...testUserJson,
+        'timezone': 'Pacific/Honolulu',
+      });
+      // 2024-12-31T16:30:45Z is 2024-12-31 06:30 in Pacific/Honolulu (UTC-10).
+      final instant = DateTime.parse(_instant);
+      harness.capture.status = PaymentCaptureStatus(
+        supported: true,
+        enabled: true,
+        lastCaptureAt: instant.millisecondsSinceEpoch,
+      );
+      harness.repository.jobs = [
+        RecognitionJob.fromJson({
+          ...testRecognitionJobJson,
+          'createdAt': _instant,
+        }),
+      ];
+
+      await tester.pumpWidget(
+        harness.screen(const PaymentCaptureSettingsScreen()),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('2024-12-31 06:30'), findsOneWidget);
+
+      await tester.pumpWidget(harness.screen(const ImportScreen()));
+      await tester.pumpAndSettle();
+      expect(find.text('2024-12-31 06:30'), findsOneWidget);
+
+      await tester.pumpWidget(
+        harness.screen(const NotificationCaptureScreen()),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('2024-12-31 06:30'), findsOneWidget);
+    },
+  );
 }

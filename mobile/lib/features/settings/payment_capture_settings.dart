@@ -313,7 +313,9 @@ class _PaymentCaptureSettingsScreenState
                             value: formatDateTime(
                               DateTime.fromMillisecondsSinceEpoch(
                                 status.lastCaptureAt!,
+                                isUtc: true,
                               ).toIso8601String(),
+                              zone: ref.watch(ledgerZoneProvider),
                             ),
                           ),
                         ],
