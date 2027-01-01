@@ -1734,4 +1734,42 @@ describe("screenshot recognition service", () => {
     });
   });
 
+  it.each([false, true])("shows a removed category and accepts corrections with a new duplicate: %s", async (mixed) => {
+    insertCategory(database.db, {
+      id: "temporary", userId: "user-a", name: "Temporary", kind: "expense", sortOrder: 3,
+    });
+    const service = createScreenshotRecognitionService(
+      database.db,
+      storage,
+      new SequenceReceiptProvider([
+        { ...recognizedReceipt, amount: 20, platformTransactionId: "FIRST" },
+        recognizedReceipt,
+      ]),
+    );
+    const files = [screenshot("first.png")];
+    if (mixed) files.push(webpScreenshot("second.webp"));
+    const { jobId, items } = await service.upload("user-a", files);
+    const first = items[0]!;
+    service.updateItem("user-a", jobId, first.id, completedEdit({ categoryId: "temporary" }));
+    database.db.delete(categories).where(eq(categories.id, "temporary")).run();
+    if (mixed) insertManualTransaction({ id: "manual-concurrent" });
+
+    const error = thrownBy(() => service.confirm("user-a", jobId));
+    expect(error).toMatchObject({ code: "RECOGNITION_ITEM_INVALID", status: 422 });
+    const review = service.getReview("user-a", jobId);
+    expect(review.items[0]?.warnings).toContain(
+      "Selected category is missing or incompatible with this transaction type",
+    );
+    if (mixed) {
+      expect(error).toMatchObject({ message: expect.stringMatching(/duplicate/i) });
+      expect(review.items[1]).toMatchObject({ decision: "pending", duplicateKind: "possible_duplicate" });
+      service.setDecision("user-a", jobId, items[1]!.id, "skip");
+    }
+    const corrected = service.updateItem("user-a", jobId, first.id, completedEdit());
+    expect(corrected).toMatchObject({ validationErrors: [], warnings: [], decision: "import" });
+    const result = service.confirm("user-a", jobId);
+    expect(result).toMatchObject({ createdCount: 1, skippedCount: mixed ? 1 : 0 });
+    expect(service.confirm("user-a", jobId)).toEqual(result);
+    expect(createTransactionService(database.db).list("user-a")).toHaveLength(mixed ? 2 : 1);
+  });
 });

@@ -62,7 +62,12 @@ function projectItem(
     transactionStatus: data.transactionStatus,
     confidence: data.confidence,
     categorySuggestion: staleSuggestion ? undefined : data.categorySuggestion,
-    warnings: row.item.warnings,
+    warnings: [
+      ...row.item.warnings,
+      ...row.item.validationErrors
+        .filter((issue) => issue.code === "INVALID_CATEGORY")
+        .map((issue) => issue.message),
+    ],
     validationErrors: row.item.validationErrors,
     duplicateKind: row.item.duplicateStatus,
     duplicateTransactionId: row.item.duplicateTransactionId,

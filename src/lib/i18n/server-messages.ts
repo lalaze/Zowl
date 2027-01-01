@@ -243,6 +243,10 @@ const exactMessages: Record<string, string> = {
   "Enter a valid amount": "请填写有效金额",
   "Enter a transaction time": "请填写交易时间",
   "Confirm currency": "请确认币种",
+  "Choose valid categories and review new possible duplicates":
+    "请重新选择有效分类并保存，同时处理新发现的疑似重复交易",
+  "Choose a valid category and save before confirming":
+    "请重新选择有效分类并保存，再确认导入",
   "Complete and save required fields first": "请先补全并保存必填字段",
   "Some screenshots still need fields completed or duplicate decisions":
     "仍有截图需要补全字段或处理重复",

@@ -162,7 +162,9 @@ export function createScreenshotPostingWorkflow(
       if (invalidReviews.length > 0) {
         throw new ScreenshotRecognitionServiceError(
           "RECOGNITION_ITEM_INVALID",
-          "Complete and save required fields first",
+          hasDuplicateReviews
+            ? "Choose valid categories and review new possible duplicates"
+            : "Choose a valid category and save before confirming",
           422,
         );
       }
