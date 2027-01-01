@@ -61,6 +61,9 @@ class OrderContextTest {
     fun scrubberCutsLongLines() {
         val line = OrderContextScrubber.scrub(listOf("笔".repeat(300))).lines.single()
         assertEquals(OrderContextScrubber.MAX_LINE_LENGTH, line.length)
+        val emojiBoundary = OrderContextScrubber.scrub(listOf("笔".repeat(119) + "🍰" + "尾")).lines.single()
+        assertEquals("笔".repeat(119), emojiBoundary)
+        assertFalse(Character.isHighSurrogate(emojiBoundary.last()))
     }
 
     @Test

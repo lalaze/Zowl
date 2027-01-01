@@ -749,7 +749,7 @@ class PaymentAccessibilityService : AccessibilityService() {
         if (node.isVisibleToUser) {
             listOfNotNull(node.text, node.contentDescription).map { it.toString().trim() }
                 .filter(String::isNotBlank).distinct().forEach { value ->
-                    val text = value.take(minOf(240, budget[1].coerceAtLeast(0)))
+                    val text = PaymentParserSupport.truncateSafely(value, minOf(240, budget[1].coerceAtLeast(0)))
                     if (text.length != value.length && budget[2] == 0) budget[2] = texts.size + 1
                     if (text.isNotEmpty()) texts.add(text)
                     budget[1] -= text.length

@@ -41,7 +41,7 @@ object OrderContextScrubber {
             }
         }
         val kept = tidy.filterIndexed { index, _ -> !drop[index] }
-            .map { it.replace(longDigits, "#").take(MAX_LINE_LENGTH) }
+            .map { PaymentParserSupport.truncateSafely(it.replace(longDigits, "#"), MAX_LINE_LENGTH) }
         return Scrubbed(kept, tidy.size - kept.size)
     }
 

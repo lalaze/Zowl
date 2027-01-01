@@ -111,11 +111,21 @@ internal object PaymentParserSupport {
 
     fun cleanMerchant(value: String): String? {
         val cleaned =
-            value
-                .replace(Regex("""(?:支付|付款|交易)?成功.*$"""), "")
-                .trim(' ', ':', '：', '-', '—')
-                .take(120)
+            truncateSafely(
+                value
+                    .replace(Regex("""(?:支付|付款|交易)?成功.*$"""), "")
+                    .trim(' ', ':', '：', '-', '—'),
+                120,
+            )
         return cleaned.ifBlank { null }
+    }
+
+    /** Caps [value] to at most [maxCodeUnits] UTF-16 code units without splitting a surrogate pair. */
+    fun truncateSafely(value: String, maxCodeUnits: Int): String {
+        if (maxCodeUnits <= 0) return ""
+        if (value.length <= maxCodeUnits) return value
+        val end = if (Character.isHighSurrogate(value[maxCodeUnits - 1])) maxCodeUnits - 1 else maxCodeUnits
+        return value.substring(0, end)
     }
 
     fun normalizeEvidenceField(value: String): String =

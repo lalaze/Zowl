@@ -338,4 +338,13 @@ class PaymentPageParserTest {
         assertEquals(1_880L, (captured as PaymentNotificationEvaluation.Captured).payment.amountMinor)
         assertEquals("Euronews Cafe", captured.payment.merchantName)
     }
+
+    @Test fun truncatingEmojiMerchantAtBoundaryDoesNotLeaveUnpairedSurrogate() {
+        val merchant = "店".repeat(119) + "🍰" + "尾"
+        val captured = parse(listOf("支付成功", "¥18.80", "收款方：$merchant", "完成"))
+            as PaymentNotificationEvaluation.Captured
+        val name = captured.payment.merchantName!!
+        assertEquals("店".repeat(119), name)
+        assertFalse(Character.isHighSurrogate(name.last()))
+    }
 }
