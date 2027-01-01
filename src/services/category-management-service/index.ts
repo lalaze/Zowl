@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { and, asc, count, eq, isNotNull, isNull } from "drizzle-orm";
 
 import { db, type Database } from "@/db/client";
+import { categoryKindSupportsTransaction } from "@/lib/category-kind";
 import {
   builtInCategoryKey,
   defaultCategoryForName,
@@ -11,6 +12,7 @@ import type { Locale } from "@/lib/i18n/locale";
 import {
   categories,
   merchantCategoryRules,
+  recurringExpenses,
   transactions,
 } from "@/db/schema";
 import {
@@ -289,6 +291,27 @@ export function createCategoryManagementService(database: Database = db) {
           `This category is still used by ${usage.transactionCount} transactions and ${usage.ruleCount} learning rules; its type cannot be changed`,
           409,
         );
+      }
+      if (!categoryKindSupportsTransaction(input.kind, "expense")) {
+        const recurringCount =
+          database
+            .select({ value: count() })
+            .from(recurringExpenses)
+            .where(
+              and(
+                eq(recurringExpenses.userId, userId),
+                eq(recurringExpenses.categoryId, id),
+                isNull(recurringExpenses.archivedAt),
+              ),
+            )
+            .get()?.value ?? 0;
+        if (recurringCount > 0) {
+          throw new CategoryManagementError(
+            "CATEGORY_KIND_IN_USE",
+            "This category is still used by active fixed expenses; its type cannot be changed",
+            409,
+          );
+        }
       }
     }
     try {

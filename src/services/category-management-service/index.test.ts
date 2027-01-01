@@ -7,6 +7,7 @@ import {
   merchantCategoryRules,
   recognitionItems,
   recognitionJobs,
+  recurringExpenses,
   storedFiles,
   transactions,
   users,
@@ -241,6 +242,56 @@ describe("category management service", () => {
       id: "custom-a",
       removedRuleCount: 0,
     });
+  });
+
+  it("blocks changing a category to income while an active recurring expense uses it", () => {
+    database.db
+      .insert(recurringExpenses)
+      .values({
+        id: "recurring-a",
+        userId: "user-a",
+        name: "Pet insurance",
+        merchantName: "PetCare",
+        amountMinor: 12_000,
+        categoryId: "custom-a",
+        cadence: "monthly",
+        dayOfMonth: 10,
+        monthOfYear: null,
+        nextDueDate: "2026-08-10",
+        createdAt: now,
+        updatedAt: now,
+      })
+      .run();
+
+    expect(() =>
+      service.update(
+        "user-a",
+        "custom-a",
+        categoryUpdateSchema.parse({ kind: "income" }),
+      ),
+    ).toThrowError(
+      expect.objectContaining({ code: "CATEGORY_KIND_IN_USE", status: 409 }),
+    );
+    expect(
+      service.update(
+        "user-a",
+        "custom-a",
+        categoryUpdateSchema.parse({ kind: "both" }),
+      ),
+    ).toMatchObject({ id: "custom-a", kind: "both" });
+
+    database.db
+      .update(recurringExpenses)
+      .set({ archivedAt: now })
+      .where(eq(recurringExpenses.id, "recurring-a"))
+      .run();
+    expect(
+      service.update(
+        "user-a",
+        "custom-a",
+        categoryUpdateSchema.parse({ kind: "income" }),
+      ),
+    ).toMatchObject({ id: "custom-a", kind: "income" });
   });
 
   it("lists and deletes merchant rules without crossing user boundaries", () => {

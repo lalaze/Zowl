@@ -163,6 +163,8 @@ const exactMessages: Record<string, string> = {
     "内置分类的类型不能修改；图标和颜色可以调整",
   "Built-in categories support automatic categorization. Edit icons and colors, but do not delete them":
     "内置分类用于自动分类，可以调整图标和颜色，但不能删除",
+  "This category is still used by active fixed expenses; its type cannot be changed":
+    "该分类仍被启用中的固定支出使用，不能修改类型",
   "The order no longer matches current categories. Refresh and try again":
     "排序与当前分类不一致，请刷新后重试",
   "Merchant learning rule not found": "商户学习规则不存在",
