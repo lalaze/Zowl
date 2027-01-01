@@ -45,6 +45,7 @@ class _TransactionListScreenState extends ConsumerState<TransactionListScreen> {
   String? _error;
   bool _refreshPending = false;
   bool _refreshAtTop = false;
+  bool _pageShifted = false;
   TransactionPage? _lastPage;
   String? _openedId;
   int get _page => _lastPage?.pagination.page ?? 1;
@@ -198,8 +199,11 @@ class _TransactionListScreenState extends ConsumerState<TransactionListScreen> {
       final result = await _fetch(page: more ? _page + 1 : 1);
       if (!mounted || generation != _generation) return;
       TransactionPage? overlap;
-      if (more && !_sameLedger(result, _lastPage!)) {
-        // A void can move unseen payments onto the end of the previous page.
+      if (more &&
+          (_pageShifted ||
+              !_sameLedger(result, _lastPage!) ||
+              _containsLoadedId(result))) {
+        // A void or timestamp move can shift unseen payments onto the previous page.
         _refreshPending = false;
         overlap = await _fetch(page: _page);
         if (!mounted || generation != _generation) return;
@@ -226,11 +230,13 @@ class _TransactionListScreenState extends ConsumerState<TransactionListScreen> {
             ].where((item) => shown.add(item.id)),
           );
           _refreshAtTop |= overlap != null;
+          _pageShifted = false;
         } else {
           _items
             ..clear()
             ..addAll(result.items);
           _refreshAtTop = false;
+          _pageShifted = false;
         }
         _lastPage = result;
         _regroup();
@@ -280,6 +286,11 @@ class _TransactionListScreenState extends ConsumerState<TransactionListScreen> {
         (item.description ?? '').toLowerCase().contains(keyword);
   }
 
+  bool _containsLoadedId(TransactionPage page) {
+    final shown = _items.map((item) => item.id).toSet();
+    return page.items.any((item) => shown.contains(item.id));
+  }
+
   Future<void> _refreshItem(String id) async {
     final revision = ref.read(ledgerRefreshProvider);
     TransactionItem? updated;
@@ -304,7 +315,16 @@ class _TransactionListScreenState extends ConsumerState<TransactionListScreen> {
           return order < 0 || (order == 0 && row.id.compareTo(id) < 0);
         });
       }
-      _items.insert(position < 0 ? _items.length : position, updated);
+      if (position < 0 && _page < _totalPages) {
+        // The amended payment now belongs to a later, unloaded page; let that
+        // page bring it in order and repair the page boundary on the next fetch.
+        _pageShifted = true;
+        _refreshAtTop = true;
+      } else {
+        _items.insert(position < 0 ? _items.length : position, updated);
+      }
+    } else if (_page < _totalPages) {
+      _pageShifted = true;
     }
     setState(_regroup);
   }

@@ -806,4 +806,95 @@ void main() {
       expect(find.text('Shown in'), findsNothing);
     },
   );
+
+  testWidgets(
+    'a timestamp move across pages does not skip the shifted boundary payment',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(390, 844));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final harness = await MobileTestHarness.create();
+      final base = DateTime.utc(2026, 7, 18, 12);
+      final rows = [
+        for (var i = 0; i < 40; i++)
+          TransactionItem(
+            id: 'tx-${i + 1}',
+            type: 'expense',
+            amountMinor: 1000 + i * 100,
+            amount: '${10 + i}.00',
+            currency: 'CNY',
+            merchantName: 'Merchant ${i + 1}',
+            transactionTime: base.subtract(Duration(hours: i)).toIso8601String(),
+            source: 'manual',
+            currentRevisionId: 'rev-${i + 1}',
+            revisionNumber: 1,
+          ),
+      ];
+      final sum = rows.fold<int>(0, (s, r) => s + r.amountMinor);
+      harness.repository.transactionsHandler = (req) async {
+        final start = (req.page - 1) * req.limit;
+        return TransactionPage(
+          items: rows.skip(start).take(req.limit).toList(),
+          pagination: Pagination(
+            page: req.page,
+            limit: req.limit,
+            total: rows.length,
+            totalPages: 2,
+          ),
+          totals: [TransactionCurrencyTotal(currency: 'CNY', expenseMinor: sum)],
+        );
+      };
+
+      await tester.pumpWidget(harness.screen(const TransactionListScreen()));
+      await tester.pumpAndSettle();
+
+      // Move tx-1 to the end without changing total count or currency totals.
+      final moved = rows.removeAt(0);
+      rows.add(
+        TransactionItem(
+          id: moved.id,
+          type: moved.type,
+          amountMinor: moved.amountMinor,
+          amount: moved.amount,
+          currency: moved.currency,
+          merchantName: moved.merchantName,
+          transactionTime: DateTime.utc(2026, 6, 1).toIso8601String(),
+          source: moved.source,
+          currentRevisionId: 'rev-1-2',
+          revisionNumber: 2,
+        ),
+      );
+
+      final scrollable = find.byType(Scrollable).first;
+      for (var i = 0; i < 6; i++) {
+        await tester.drag(scrollable, const Offset(0, -600));
+        await tester.pumpAndSettle();
+      }
+      expect(
+        harness.repository.transactionRequests.any((r) => r.page == 2),
+        isTrue,
+      );
+
+      // Scan loaded rows without triggering pull-to-refresh: tx-21 must not be skipped.
+      final fetches = harness.repository.transactionRequests.length;
+      final seen = <String>{};
+      final controller = tester
+          .widget<CustomScrollView>(find.byType(CustomScrollView))
+          .controller!;
+      for (
+        var offset = controller.position.maxScrollExtent;
+        offset >= 0;
+        offset -= 350
+      ) {
+        controller.jumpTo(offset.clamp(0, controller.position.maxScrollExtent));
+        await tester.pump();
+        for (final row in tester.widgetList<TransactionRow>(
+          find.byType(TransactionRow),
+        )) {
+          seen.add(row.item.id);
+        }
+      }
+      expect(harness.repository.transactionRequests.length, fetches);
+      expect(seen, contains('tx-21'));
+    },
+  );
 }
