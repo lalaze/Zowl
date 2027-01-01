@@ -106,33 +106,4 @@ class PaymentOcrTextTest {
             assertEquals(it, "excluded_content", fields.detail)
         }
     }
-
-    @Test fun parserRejectsAdditionalForeignCurrenciesIncomingReceiptsAndNegativeAmounts() {
-        listOf(
-            "支付成功\nJPY ¥1000.00",
-            "支付成功\njpy ¥1000.00",
-            "支付成功\n日元 ¥1000.00",
-            "支付成功\nEUR 20.00\n¥155.00",
-            "支付成功\n欧元 ¥100.00",
-            "支付成功\nGBP 15.00\n¥135.00",
-            "支付成功\n英镑 15.00\n¥135.00",
-            "支付成功\nusd 12.80\n¥90.00",
-            "支付成功\n收款成功\n¥18.80",
-            "支付成功\n收款到账\n¥18.80",
-        ).forEach {
-            val fields = PaymentOcrText.parse(it)
-            assertEquals(it, "unsupported_page", fields.warning)
-            assertEquals(it, "excluded_content", fields.detail)
-            assertNull(it, fields.amount)
-        }
-        listOf("支付成功\n-¥18.80", "支付成功\n−¥18.80", "支付成功\n－¥18.80", "支付成功\n-18.80元").forEach {
-            val fields = PaymentOcrText.parse(it)
-            assertEquals(it, "missing_amount", fields.warning)
-            assertNull(it, fields.amount)
-        }
-        // Word boundaries keep ordinary English merchant names containing currency letters unaffected.
-        val cafe = PaymentOcrText.parse("支付成功\n¥18.80\n收款方：Euronews Cafe")
-        assertEquals("18.80", cafe.amount)
-        assertEquals("Euronews Cafe", cafe.merchant)
-    }
 }

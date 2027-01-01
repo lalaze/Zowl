@@ -9,11 +9,7 @@ object PaymentOcrText {
         val detail: String? = null, val lines: Int = 0, val amounts: Int = 0)
     private val successMarkers = listOf("支付成功", "付款成功", "交易成功")
     private val cjk = Regex("[\\u4e00-\\u9fff]")
-    private val excluded = Regex(
-        "退款|转账|红包|收款成功|收款到账|账单详情|交易详情|交易单号|商户单号|支付时间|当前状态|交易关闭|支付失败|待支付|切换到按住说话|" +
-            "美元|港币|日元|欧元|英镑|(?<![A-Za-z])(?:USD|HKD|JPY|EUR|GBP)(?![A-Za-z])|[$€£]",
-        RegexOption.IGNORE_CASE,
-    )
+    private val excluded = Regex("退款|转账|红包|账单详情|交易详情|交易单号|商户单号|支付时间|当前状态|交易关闭|支付失败|待支付|切换到按住说话|美元|港币|USD|HKD|[$€£]")
     // A line holding nothing but a two-decimal amount; OCR may drop the yen sign or read it as "Y".
     private val standalone = Regex("^[¥￥Yy]?\\s*([0-9]+\\.[0-9]{2})$")
 
@@ -30,7 +26,7 @@ object PaymentOcrText {
         }
     }
     private val decimal = Regex("[0-9]+\\.[0-9]{2}(?![0-9])")
-    private val money = Regex("(?:(?<![-−–—－])[¥￥]\\s*([0-9]+(?:\\.[0-9]{1,2})?)(?![0-9.,])|(?<![-−–—－0-9.,])([0-9]+(?:\\.[0-9]{1,2})?)\\s*元)")
+    private val money = Regex("(?:[¥￥]\\s*([0-9]+(?:\\.[0-9]{1,2})?)(?![0-9.,])|(?<![0-9.,])([0-9]+(?:\\.[0-9]{1,2})?)\\s*元)")
     private val labelled = Regex("(?:实付金额|支付金额|付款金额|实付款|实付)[：:\\s]*([0-9]+(?:\\.[0-9]{1,2})?)(?![0-9.,])")
     private val merchant = Regex("^(?:商户名称|收款商户|收款方)[：:]\\s*(.{1,120})$")
     // WeChat's result page for a transfer awaiting receipt names only the payee.

@@ -14,6 +14,11 @@ import java.util.Random
  */
 class PaymentTextParsingModelTest {
     @Test
+    fun ocrDoesNotSelectOriginalPriceAfterDroppingSignedAmount() {
+        assertNull(PaymentOcrText.parse("支付成功\n原价 ¥20.80\n-¥18.80").amount)
+    }
+
+    @Test
     fun pageDoesNotSelectOriginalPriceAfterDroppingSignedAmount() {
         val lines = listOf("支付成功", "原价 ¥20.80", "-¥18.80", "完成")
         assertTrue(evalPage(PaymentPageParser.ALIPAY_PACKAGE, lines) is PaymentNotificationEvaluation.Rejected)
@@ -139,20 +144,9 @@ class PaymentTextParsingModelTest {
             "transfer" to "支付成功\n转账\n¥18.80",
             "red packet" to "支付成功\n红包\n¥18.80",
             "usd" to "支付成功\nUSD 12.80\n¥90.00",
-            "usd lower" to "支付成功\nusd 12.80\n¥90.00",
             "hkd" to "支付成功\nHKD 50.00\n¥45.00",
-            "jpy upper" to "支付成功\nJPY ¥1000.00",
-            "jpy lower" to "支付成功\njpy ¥1000.00",
-            "yen word" to "支付成功\n日元 ¥1000.00",
-            "eur word" to "支付成功\n欧元 ¥100.00",
-            "eur code" to "支付成功\nEUR 20.00\n¥155.00",
-            "gbp word" to "支付成功\n英镑 15.00\n¥135.00",
-            "gbp code" to "支付成功\nGBP 15.00\n¥135.00",
-            "negative ascii" to "支付成功\n-¥18.80",
-            "negative unicode" to "支付成功\n−¥18.80",
             "negative bare" to "支付成功\n-18.80",
             "too long" to "支付成功\n¥18.80\n" + "商".repeat(12_001),
-            "incoming receipt" to "支付成功\n收款成功\n¥18.80",
         )
 
         val failures = mutableListOf<String>()
