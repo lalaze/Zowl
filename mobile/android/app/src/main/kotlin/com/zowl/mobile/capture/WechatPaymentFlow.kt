@@ -103,7 +103,7 @@ class WechatPaymentFlow(private val now: () -> Long) {
         val amount = transferAmount ?: return fields
         if (wallet != windowId || !recentCheck() || fields.warning != "missing_amount") return fields
         // A decimal without a legible currency symbol is usable only when it agrees with the input.
-        val decimal = resultDecimal.findAll(text).singleOrNull()?.value ?: return fields
+        val decimal = PaymentOcrText.decimals(text).singleOrNull() ?: return fields
         return if (decimal == amount) fields.copy(amount = amount, warning = null) else fields
     }
 
@@ -136,6 +136,5 @@ class WechatPaymentFlow(private val now: () -> Long) {
         const val REMITTANCE = "com.tencent.mm.plugin.remittance.ui.RemittanceUI"
         const val FLOW_TIMEOUT = 120_000L
         const val RESULT_TIMEOUT = 5_000L
-        val resultDecimal = Regex("(?<![0-9.,])[0-9]+\\.[0-9]{2}(?![0-9.,])")
     }
 }

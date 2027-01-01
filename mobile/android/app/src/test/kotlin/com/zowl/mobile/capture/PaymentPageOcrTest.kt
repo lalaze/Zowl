@@ -346,6 +346,22 @@ class PaymentPageOcrTest {
         assertNull(transfer.read(12).parse(result).amount)
     }
 
+    @Test fun aGroupedTransferAmountAgreesWithItsResultHoweverEitherIsWritten() {
+        for ((typed, shown, expected) in listOf(
+            Triple("￥1,234.56", "图标1,234.56", "1234.56"),
+            Triple("￥1234.56", "图标1,234.56", "1234.56"),
+            Triple("￥1,234.56", "图标1,234.50", null),
+            Triple("￥1,234.56", "图标12,34.56", null),
+        )) {
+            val flow = WechatPaymentFlow { 0L }
+            flow.onScreen(10, "com.tencent.mm.plugin.remittance.ui.RemittanceUI")
+            flow.read(10).parse("转账\n$typed")
+            flow.onScreen(12, paymentCode)
+            flow.onProtected(12)
+            assertEquals("$typed $shown", expected, flow.read(12).parse("支付成功\n待甲确认收款\n$shown\n完成").amount)
+        }
+    }
+
     @Test fun onlyARecentReturnToTheSameLiteWindowCanConfirmAChatCollection() {
         var now = 0L
         val windows = WechatPaymentFlow { now }

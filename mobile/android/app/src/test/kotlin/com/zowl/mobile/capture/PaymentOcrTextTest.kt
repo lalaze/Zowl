@@ -49,7 +49,7 @@ class PaymentOcrTextTest {
         assertNull(fields.amount)
         assertNull(fields.merchant)
         assertEquals("12.80", PaymentOcrText.parse("支付成功\n￥12.80\n12.8元").amount)
-        listOf("￥0.00", "￥12.345", "￥1,234.56", "1,234.56元", "￥999999999999.99").forEach {
+        listOf("￥0.00", "￥12.345", "￥999999999999.99").forEach {
             assertNull(PaymentOcrText.parse("支付成功\n$it").amount)
         }
     }
@@ -79,9 +79,12 @@ class PaymentOcrTextTest {
         listOf("羊12.80", "半 12.80", "V12.80", "Y=12.80", "\\12.80", "¥12.80.", "12.80").forEach {
             assertEquals(it, "12.80", amount(it))
         }
+        listOf("羊1,234.56", "Y=1,234.56", "¥1,234.56.", "1,234.56").forEach {
+            assertEquals(it, "1234.56", amount(it))
+        }
         listOf(
             "减12.80", "省12.80", "优惠12.80", "余额12.80", "RM12.80", "₩12.80", "-12.80", "：12.80",
-            "－12.80", "＋12.80", "，12.80", "(12.80)", "12.80>", "12.80-", "原12.80", "5 12.80", "1,234.56", "￥1,234.56", "12.345", "12.80%", "12.80起", "羊0.00", "羊12", "图标12.80",
+            "－12.80", "＋12.80", "，12.80", "(12.80)", "12.80>", "12.80-", "原12.80", "5 12.80", "羊12,34.56", "羊1,23.45", "羊1234,567.89", "羊,234.56", "减1,234.56", "-1,234.56", "1,234.567", "12.345", "12.80%", "12.80起", "羊0.00", "羊12", "图标12.80",
             "羊12.80\n羊12.80", "羊12.80\n减1.00",
         ).forEach { assertNull(it, amount(it)) }
         // On its own it is still no payment: only a WeChat success page read twice may use it.
@@ -92,7 +95,8 @@ class PaymentOcrTextTest {
     @Test fun amountLineShapeNamesKindsOfCharacterOnly() {
         assertEquals("before=H after=-", PaymentOcrText.amountLineShape("支付成功\n羊12.80\n完成"))
         assertEquals("before=A. after=.", PaymentOcrText.amountLineShape("支付成功\nY=12.80,"))
-        assertEquals("before=0. after=H", PaymentOcrText.amountLineShape("支付成功\n1,234.56起"))
+        assertEquals("before=- after=H", PaymentOcrText.amountLineShape("支付成功\n1,234.56起"))
+        assertEquals("before=0. after=H", PaymentOcrText.amountLineShape("支付成功\n1,23.45起"))
         assertEquals("before=HHHH+ after=-", PaymentOcrText.amountLineShape("支付成功\n山岚咖啡馆12.80"))
         assertEquals("none", PaymentOcrText.amountLineShape("支付成功\n完成"))
         assertEquals("none", PaymentOcrText.amountLineShape("支付成功\n羊12.80\n羊2.00"))
@@ -105,5 +109,65 @@ class PaymentOcrTextTest {
             assertEquals(it, "unsupported_page", fields.warning)
             assertEquals(it, "excluded_content", fields.detail)
         }
+    }
+
+    @Test fun strictThousandsGroupsAreReadAsOneAmount() {
+        mapOf(
+            "¥1,234.56" to "1234.56", "￥ 1,234.56" to "1234.56", "¥\n1,234.56" to "1234.56", "Y1,234.56" to "1234.56",
+            "1,234.56" to "1234.56", "1,234.56元" to "1234.56", "¥12,345" to "12345.00", "¥123,456.7" to "123456.70",
+            "¥1,234,567.89" to "1234567.89", "¥99,999,999.99" to "99999999.99", "实付金额\n1,234.56" to "1234.56",
+            "实付款：¥1,234.56" to "1234.56", "¥1,234.56\n1234.56元" to "1234.56",
+            "零钱余额支付 ¥1,234.56" to "1234.56", "优惠后 ¥1,234.56" to "1234.56",
+            "¥12.80，345号" to "12.80", "共3，12.80元" to "12.80",
+        ).forEach { (shown, amount) ->
+            assertEquals(shown, amount, PaymentOcrText.parse("支付成功\n$shown\n完成").amount)
+            assertEquals(shown, amount, PaymentOcrText.singleAmount(shown))
+        }
+    }
+
+    @Test fun malformedGroupsDatesAndOrderNumbersAreNeverAmounts() {
+        listOf(
+            "¥1,23", "1,23元", "¥1,23.45", "¥12,34.5", "12,34.5元", "12,34.56", "¥1234,567.89", "¥1,2345.67",
+            "¥,234.56", "¥1,,234.56", "¥1,234,5", "¥1,234,56.78", "¥1,234.567", "¥1,234.", "¥1, 234.56", "¥1，234.56", "1，234.56元", "1, 234.56元", "实付1，234.56",
+            "1.234,56元", "¥0,000.00", "¥100,000,000.00", "实付金额1,23", "实付金额 12,34.5",
+            "2027,001,01", "2027-01-01 10:30", "2027年1月1日", "订单号 202,701,011,234", "流水 1,234,567",
+        ).forEach {
+            assertNull(it, PaymentOcrText.parse("支付成功\n$it\n完成").amount)
+            assertNull(it, PaymentOcrText.amountWithMisreadSign("支付成功\n$it\n完成"))
+        }
+    }
+
+    @Test fun groupedBalancesAndDiscountsNeitherBecomeNorHideTheAmountPaid() {
+        listOf(
+            "余额 ¥1,234.56", "账户余额：1,234.56元", "可用余额（元） ¥1,234.56", "零钱余额\n¥1,234.56", "账户余额\n1,234.56",
+            "余额宝（剩余¥1,234.56）", "花呗 1,234.56元可用", "单笔限额50,000元", "优惠 -¥1,234.56", "优惠金额：¥1,234.56",
+            "-¥1,234.56", "-1,234.56元", "原价 ¥1,234.56", "满1,000元", "¥1,000元优惠券", "立减1,000.00元",
+        ).forEach {
+            assertNull(it, PaymentOcrText.parse("支付成功\n$it\n完成").amount)
+            assertNull(it, PaymentOcrText.amountWithMisreadSign("支付成功\n$it\n完成"))
+            assertEquals(it, "12.80", PaymentOcrText.parse("支付成功\n¥12.80\n$it\n完成").amount)
+            assertEquals(it, "2345.60", PaymentOcrText.parse("支付成功\n¥2,345.60\n$it\n完成").amount)
+        }
+        // Two amounts no label tells apart stay ambiguous, whichever of them is grouped.
+        listOf("¥1,234.56\n¥12.80", "¥1,234.56\n¥2,345.60", "¥1,234.56\n优惠 ¥20.00", "¥1,234.56 优惠 ¥20.00").forEach {
+            assertEquals(it, "multiple_amounts", PaymentOcrText.parse("支付成功\n$it").warning)
+        }
+    }
+
+    @Test fun aSellerAboveAGroupedAmountIsKeptWhateverItsNameEndsWith() {
+        listOf("小满", "山岚咖啡", "通用礼品券", "省心超市").forEach { seller ->
+            val page = "支付成功\n$seller\n¥1,234.56\n完成"
+            assertEquals(seller, "1234.56", PaymentOcrText.parse(page).amount)
+            assertEquals(seller, PaymentOcrText.unlabelledPayee(page, "1234.56"))
+        }
+    }
+
+    @Test fun aGroupCollectionShareMayBeGrouped() {
+        fun page(paid: String, share: String) = "甲发起的群收款\n共￥3,703.68，均摊为3份，每份金额￥$share\n已支付￥$paid\n1人未支付，1人已支付"
+        fun amount(text: String) = PaymentOcrText.parse(text, collectionReturn = true).amount
+        assertEquals("1234.56", amount(page("1,234.56", "1,234.56")))
+        assertEquals("1234.56", amount(page("1,234.56", "1234.56")))
+        assertNull(amount(page("1,234.56", "1,234.50")))
+        assertNull(amount(page("12,34.56", "1,234.56")))
     }
 }
