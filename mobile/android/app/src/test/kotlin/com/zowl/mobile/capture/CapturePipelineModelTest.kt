@@ -2,6 +2,7 @@ package com.zowl.mobile.capture
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -9,6 +10,8 @@ import org.junit.rules.TemporaryFolder
 import java.io.File
 import java.security.ProviderException
 import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
 import java.util.Random
 
 /**
@@ -516,10 +519,10 @@ class CapturePipelineModelTest {
 
     @Test
     fun ocrIdempotencyKeyChangesAcrossMidnightIfServiceRestartsOnSameSuccessPage() {
-        // Demonstrates whether crossing midnight changes the OCR idempotency key for the same window/generation/amount
         val fields = PaymentOcrText.parse("支付成功\n¥18.80\n完成")
-        val beforeMidnight = Instant.parse("2026-07-15T15:59:59Z").toEpochMilli() // 23:59:59 UTC+8
-        val afterMidnight = beforeMidnight + 2_000L // 2 seconds later
+        val midnight = LocalDate.of(2026, 7, 16).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
+        val beforeMidnight = midnight - 1_000L
+        val afterMidnight = midnight + 1_000L
         val c1 = PaymentPageOcrFacts.candidate(
             fields, "支付成功\n¥18.80\n完成", "wechat", PaymentPageParser.WECHAT_PACKAGE,
             "dev-1", bootCount = 1, windowId = 42, generation = 0, capturedAtMillis = beforeMidnight,
@@ -528,9 +531,9 @@ class CapturePipelineModelTest {
             fields, "支付成功\n¥18.80\n完成", "wechat", PaymentPageParser.WECHAT_PACKAGE,
             "dev-1", bootCount = 1, windowId = 42, generation = 0, capturedAtMillis = afterMidnight,
         )!!
-        // Same UTC day -> same key; only if local midnight falls between them does it differ
         assertEquals(1880L, c1.amountMinor)
         assertEquals(1880L, c2.amountMinor)
+        assertNotEquals(c1.idempotencyKey, c2.idempotencyKey)
     }
 
     @Test
