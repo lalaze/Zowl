@@ -154,6 +154,23 @@ class PaymentOcrTextTest {
         }
     }
 
+    @Test fun groupedNonPaymentsDoNotCompeteWithThePayment() {
+        listOf(
+            "余额\n¥\n1,234.56", "可用余额约¥1,234.56", "订单号\n1,234.56", "流水号：\n1,234.56",
+            "优惠金额\n￥\n1,234.56", "1,  234.56元", "1，  234.56元",
+        ).forEach {
+            assertNull(it, PaymentOcrText.parse("支付成功\n$it").amount)
+            assertNull(it, PaymentOcrText.amountWithMisreadSign("支付成功\n$it"))
+            assertEquals(it, "12.80", PaymentOcrText.parse("支付成功\n¥12.80\n$it").amount)
+        }
+    }
+
+    @Test fun foreignGroupedAmountsAreNotYuan() {
+        listOf("日元\n¥1,234.56", "¥1,234.56 JPY", "EUR\n1,234.56", "usd 1,234.56元").forEach {
+            assertNull(it, PaymentOcrText.parse("支付成功\n$it").amount)
+        }
+    }
+
     @Test fun aSellerAboveAGroupedAmountIsKeptWhateverItsNameEndsWith() {
         listOf("小满", "山岚咖啡", "通用礼品券", "省心超市").forEach { seller ->
             val page = "支付成功\n$seller\n¥1,234.56\n完成"
