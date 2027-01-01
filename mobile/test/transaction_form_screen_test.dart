@@ -706,6 +706,20 @@ void main() {
     expect(identical(restored, dirty), isFalse);
   });
 
+  for (final (input, expected) in [('12.5', '12.5'), ('.5', '0.5')]) {
+    testWidgets('manual entry posts $input as $expected', (tester) async {
+      final harness = await MobileTestHarness.create();
+      final (widget, router) = _app(harness);
+      addTearDown(router.dispose);
+      await tester.pumpWidget(widget);
+      await _settle(tester);
+      await tester.enterText(_amount, input);
+      await tester.tap(find.text('Confirm and post'));
+      await tester.pumpAndSettle();
+      expect(harness.repository.createInputs.single['amount'], expected);
+    });
+  }
+
   testWidgets(
     'manual entry rejects scientific notation, signs, and trailing dots',
     (tester) async {

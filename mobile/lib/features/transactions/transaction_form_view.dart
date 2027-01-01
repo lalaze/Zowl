@@ -269,7 +269,7 @@ extension _TransactionFormView on _TransactionFormScreenState {
                         contentPadding: const EdgeInsets.symmetric(vertical: 4),
                       ),
                       validator: (value) {
-                        final trimmed = (value ?? '').trim();
+                        final trimmed = _normalizedAmount(value ?? '');
                         if (RegExp(r'^\d+\.\d{3,}$').hasMatch(trimmed)) {
                           return tr('Up to two decimal places', '最多两位小数');
                         }

@@ -1,9 +1,14 @@
 part of 'transaction_form_screen.dart';
 
 extension _TransactionFormLogic on _TransactionFormScreenState {
+  String _normalizedAmount(String input) {
+    final text = input.trim();
+    return text.startsWith('.') ? '0$text' : text;
+  }
+
   Map<String, dynamic> _facts() => {
     'type': _type,
-    'amount': _amount.text.trim(),
+    'amount': _normalizedAmount(_amount.text),
     'currency': _currency.text.trim().toUpperCase(),
     'merchantName': trimmedOrNull(_merchant.text),
     'description': trimmedOrNull(_description.text),
