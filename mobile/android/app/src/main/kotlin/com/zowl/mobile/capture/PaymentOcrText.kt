@@ -40,11 +40,11 @@ object PaymentOcrText {
     // What a balance, limit, discount or list price says directly before its number, or as a short
     // line of its own above it: a seller's name stands there too. "余额支付" and "优惠后" name a payment.
     private val notPaidBefore = Regex(
-        "(?:(?:余额|剩余|可用|额度|限额|最高|优惠|立减|已减|满减|减免|抵扣|抵用|券|返现|节省|已省|补贴|原价|划线价|市场价|满)" +
+        "(?:(?:余额|剩余|可用|额度|限额|最高|优惠|券面额|折扣金额|立减|已减|满减|减免|抵扣|抵用|券|返现|节省|已省|补贴|原价|划线价|市场价|满)" +
             "(?:金额|共|了|为|约)?(?:[（(]元[）)])?[^\\S\n：:]*[：:]?[^\\S\n]*|[-−－–]\\s*)\\z",
     )
     private val notPaidAbove =
-        Regex("(?:^|\n)[^0-9\n]{0,4}(?:余额|额度|限额|优惠|立减|抵扣|原价|订单号|流水号)(?:金额)?(?:[（(]元[）)])?[：:]?\n(?:[¥￥Yy]\n)?\\z")
+        Regex("(?:^|\n)[^0-9\n]{0,4}(?:余额|额度|限额|优惠|券面额|折扣金额|立减|抵扣|原价|订单号|流水号)(?:金额)?(?:[（(]元[）)])?[：:]?\n(?:[¥￥Yy]\n)?\\z")
     private val notPaidAfter =
         Regex("元?[^\\S\n]*(?:可用|余额|额度|优惠|立减|减免|抵扣|券)[^0-9¥￥\n]{0,4}(?=\n|\\z)")
 
