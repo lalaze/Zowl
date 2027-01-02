@@ -210,7 +210,7 @@ class _ReceiptReviewScreenState extends ConsumerState<ReceiptReviewScreen> {
                     RefreshIndicator(
                       onRefresh: () async {
                         _reload();
-                        await _review;
+                        await requestAnswered(_review);
                       },
                       child: SkyScrollScope(
                         child: CustomScrollView(
