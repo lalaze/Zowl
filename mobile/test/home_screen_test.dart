@@ -11,6 +11,8 @@ import 'package:zowl_mobile/core/formatters.dart';
 import 'package:zowl_mobile/core/l10n.dart';
 import 'package:zowl_mobile/core/models.dart';
 import 'package:zowl_mobile/core/providers.dart';
+import 'package:zowl_mobile/features/common/owl_motion.dart';
+import 'package:zowl_mobile/features/common/page_states.dart';
 import 'package:zowl_mobile/features/common/sky.dart';
 import 'package:zowl_mobile/features/home/home_screen.dart';
 import 'package:zowl_mobile/main.dart';
@@ -704,41 +706,71 @@ void main() {
     }
   });
 
-  testWidgets('a failed refresh keeps the month while automatic retries go on', (
-    tester,
-  ) async {
-    final harness = await MobileTestHarness.create();
-    await tester.pumpWidget(
-      ProviderScope(
-        overrides: harness.overrides,
-        // As in the app: Riverpod tries again by itself.
-        retry: (_, _) => const Duration(seconds: 30),
-        child: const ZowlApp(),
-      ),
-    );
-    await tester.pumpAndSettle();
-    harness.repository.statisticsHandler = (_, _) async =>
-        throw const ApiException(
-          statusCode: 0,
-          code: 'NETWORK_ERROR',
-          message: 'Offline',
-        );
-    ProviderScope.containerOf(
-      tester.element(find.byType(HomeScreen)),
-    ).invalidate(statisticsProvider);
-    // Not pumpAndSettle: the owl keeps moving while a retry is due.
-    await tester.pump(const Duration(milliseconds: 100));
-    await tester.pump(const Duration(milliseconds: 100));
+  testWidgets(
+    'a failed refresh keeps the month while automatic retries go on',
+    (tester) async {
+      final harness = await MobileTestHarness.create();
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: harness.overrides,
+          // As in the app: Riverpod tries again by itself.
+          retry: (_, _) => const Duration(seconds: 30),
+          child: const ZowlApp(),
+        ),
+      );
+      await tester.pumpAndSettle();
+      harness.repository.statisticsHandler = (_, _) async =>
+          throw const ApiException(
+            statusCode: 0,
+            code: 'NETWORK_ERROR',
+            message: 'Offline',
+          );
+      ProviderScope.containerOf(
+        tester.element(find.byType(HomeScreen)),
+      ).invalidate(statisticsProvider);
+      // Not pumpAndSettle: the owl keeps moving while a retry is due.
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.pump(const Duration(milliseconds: 100));
 
-    expect(find.text('Mountain Cafe'), findsOneWidget);
-    final button = find.widgetWithText(TextButton, 'Retry');
-    await tester.tap(button);
-    await tester.pump(const Duration(milliseconds: 100));
-    await tester.pump(const Duration(milliseconds: 100));
-    expect(tester.widget<TextButton>(button).enabled, isTrue);
-    expect(find.text('Mountain Cafe'), findsOneWidget);
-    expect(tester.takeException(), isNull);
+      expect(find.text('Mountain Cafe'), findsOneWidget);
+      final button = find.widgetWithText(TextButton, 'Retry');
+      await tester.tap(button);
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(tester.widget<TextButton>(button).enabled, isTrue);
+      expect(find.text('Mountain Cafe'), findsOneWidget);
+      expect(tester.takeException(), isNull);
 
-    await tester.pumpWidget(const SizedBox());
-  });
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets(
+    'home shows error instead of staying on loading when first load fails under retry',
+    (tester) async {
+      final harness = await MobileTestHarness.create();
+      harness.repository.statisticsHandler = (_, _) async =>
+          throw const ApiException(
+            statusCode: 0,
+            code: 'NETWORK_ERROR',
+            message: 'Offline',
+          );
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: harness.overrides,
+          retry: (count, _) => count < 5 ? const Duration(seconds: 10) : null,
+          child: const ZowlApp(),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 200));
+
+      expect(find.byType(ErrorView), findsOneWidget);
+      expect(find.text('Offline'), findsOneWidget);
+      expect(find.byType(PageLoading), findsNothing);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+    },
+  );
 }

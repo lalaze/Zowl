@@ -7,6 +7,8 @@ import 'package:zowl_mobile/core/api.dart';
 import 'package:zowl_mobile/core/l10n.dart';
 import 'package:zowl_mobile/core/models.dart';
 import 'package:zowl_mobile/core/providers.dart';
+import 'package:zowl_mobile/features/common/owl_motion.dart';
+import 'package:zowl_mobile/features/common/page_states.dart';
 import 'package:zowl_mobile/features/transactions/transaction_form_screen.dart';
 import 'package:zowl_mobile/main.dart';
 
@@ -931,12 +933,11 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Food'), findsOneWidget);
 
-    harness.repository.categoriesHandler = () async =>
-        throw const ApiException(
-          statusCode: 0,
-          code: 'NETWORK_ERROR',
-          message: 'Offline',
-        );
+    harness.repository.categoriesHandler = () async => throw const ApiException(
+      statusCode: 0,
+      code: 'NETWORK_ERROR',
+      message: 'Offline',
+    );
     ProviderScope.containerOf(
       tester.element(find.byType(TransactionFormScreen)),
     ).invalidate(categoriesProvider);
@@ -971,13 +972,138 @@ void main() {
     expect(tester.takeException(), isNull);
 
     final button = tester.getRect(find.text('Confirm and post'));
-    await tester.drag(
-      find.byIcon(Icons.error_rounded),
-      const Offset(0, -2000),
-    );
+    await tester.drag(find.byIcon(Icons.error_rounded), const Offset(0, -2000));
     await tester.pumpAndSettle();
     expect(tester.getRect(find.text(message)).bottom, lessThan(button.top));
     // Scrolling the message moves nothing else.
     expect(tester.getRect(find.text('Confirm and post')), button);
   });
+
+  testWidgets(
+    'entry shows error instead of staying on loading when initial categories fail under retry',
+    (tester) async {
+      final harness = await MobileTestHarness.create();
+      harness.repository.categoriesHandler = () async =>
+          throw const ApiException(
+            statusCode: 0,
+            code: 'NETWORK_ERROR',
+            message: 'Offline',
+          );
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: harness.overrides,
+          retry: (count, _) => count < 5 ? const Duration(seconds: 10) : null,
+          child: const MaterialApp(
+            home: AfterSessionCheck(child: TransactionFormScreen()),
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 200));
+
+      expect(find.byType(ErrorView), findsOneWidget);
+      expect(find.text('Offline'), findsOneWidget);
+      expect(find.byType(PageLoading), findsNothing);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+    },
+  );
+
+  testWidgets(
+    'refreshing the ledger loads newly added categories in the entry form',
+    (tester) async {
+      pinLedgerClock();
+      final harness = await MobileTestHarness.create();
+      var version = 1;
+      harness.repository.categoriesHandler = () async => [
+        foodCategory,
+        if (version >= 2)
+          const Category(
+            id: 'cat-coffee',
+            name: 'Specialty Coffee',
+            kind: 'expense',
+          ),
+      ];
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: harness.overrides,
+          retry: (_, _) => null,
+          child: const ZowlApp(),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(ZowlApp)),
+      );
+      container.read(routerProvider).push('/transactions/new');
+      await tester.pumpAndSettle();
+      expect(find.text('Food'), findsOneWidget);
+      expect(find.text('Specialty Coffee'), findsNothing);
+
+      version = 2;
+      container.read(routerProvider).pop();
+      await tester.pumpAndSettle();
+      refreshLedgerIn(container);
+      await tester.pumpAndSettle();
+      container.read(routerProvider).push('/transactions/new');
+      await tester.pumpAndSettle();
+
+      expect(find.text('Specialty Coffee'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'revision conflict dialog scrolls so the full warning is readable at 320px and 2x scale',
+    (tester) async {
+      for (final family in ['Nunito', 'Roboto']) {
+        final loader = FontLoader(family);
+        for (final weight in [
+          'Regular',
+          'Medium',
+          'SemiBold',
+          'Bold',
+          'ExtraBold',
+          'Black',
+        ]) {
+          loader.addFont(rootBundle.load('assets/fonts/Nunito-$weight.ttf'));
+        }
+        await loader.load();
+      }
+      tester.view.physicalSize =
+          const Size(320, 568) * tester.view.devicePixelRatio;
+      addTearDown(tester.view.reset);
+
+      final harness = await MobileTestHarness.create();
+      harness.repository.amendHandler = (_, _) async =>
+          throw const ApiException(
+            statusCode: 409,
+            code: 'CONFLICT',
+            message: 'Conflict',
+            data: {'status': 'revision_conflict'},
+          );
+      await tester.pumpWidget(
+        harness.screen(
+          TransactionFormScreen(initial: testTransaction),
+          textScale: 2.0,
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Save amendment'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+
+      final dialog = find.byType(AlertDialog);
+      expect(dialog, findsOneWidget);
+      expect(
+        find.descendant(
+          of: dialog,
+          matching: find.byType(SingleChildScrollView),
+        ),
+        findsOneWidget,
+      );
+      await tester.tap(find.text('Review again'));
+      await tester.pumpAndSettle();
+    },
+  );
 }

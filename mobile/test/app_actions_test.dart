@@ -9,7 +9,10 @@ import 'package:zowl_mobile/core/api.dart';
 import 'package:zowl_mobile/core/models.dart';
 import 'package:zowl_mobile/core/providers.dart';
 import 'package:zowl_mobile/features/common/feedback.dart';
+import 'package:zowl_mobile/features/imports/import_screen.dart';
+import 'package:zowl_mobile/features/imports/notification_capture_screen.dart';
 import 'package:zowl_mobile/features/transactions/transaction_detail_screen.dart';
+import 'package:zowl_mobile/features/transactions/transaction_list_screen.dart';
 import 'package:zowl_mobile/main.dart';
 
 import 'support/fixtures.dart';
@@ -632,4 +635,166 @@ void main() {
       expect(tester.getRect(time).overlaps(tester.getRect(amount)), isFalse);
     },
   );
+
+  testWidgets(
+    'import screen pull to refresh while offline does not throw uncaught error',
+    (tester) async {
+      final harness = await MobileTestHarness.create();
+      await tester.pumpWidget(harness.screen(const ImportScreen()));
+      await tester.pumpAndSettle();
+
+      harness.repository.jobsHandler = () async => throw _offline;
+      harness.repository.notificationCapturesHandler = () async =>
+          throw _offline;
+      await tester.fling(
+        find.byType(CustomScrollView),
+        const Offset(0, 400),
+        1000,
+      );
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+      expect(find.byType(RefreshProgressIndicator), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'review inbox pull to refresh settles after first failure instead of waiting for retries',
+    (tester) async {
+      final harness = await MobileTestHarness.create();
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: harness.overrides,
+          retry: (count, _) => count < 5 ? const Duration(seconds: 10) : null,
+          child: const MaterialApp(
+            home: AfterSessionCheck(child: NotificationCaptureScreen()),
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 200));
+
+      harness.repository.notificationCapturesHandler = () async =>
+          throw _offline;
+      await tester.fling(
+        find.byType(CustomScrollView),
+        const Offset(0, 400),
+        1000,
+      );
+      await tester.pump(const Duration(milliseconds: 500));
+      await tester.pump(const Duration(milliseconds: 500));
+
+      expect(find.byType(RefreshProgressIndicator), findsNothing);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+    },
+  );
+
+  testWidgets(
+    'transaction filters report offline categories promptly under automatic retry',
+    (tester) async {
+      final harness = await MobileTestHarness.create();
+      harness.repository.categoriesHandler = () async => throw _offline;
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: harness.overrides,
+          retry: (count, _) => count < 5 ? const Duration(seconds: 10) : null,
+          child: const MaterialApp(
+            home: AfterSessionCheck(child: TransactionListScreen()),
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 200));
+
+      await tester.tap(find.byTooltip('More filters'));
+      await tester.pump(const Duration(milliseconds: 500));
+
+      expect(find.text('Offline'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+    },
+  );
+
+  testWidgets(
+    'signing out and back into the same account refreshes recognition provider info',
+    (tester) async {
+      final harness = await MobileTestHarness.create();
+      var calls = 0;
+      harness.repository.providerHandler = () async {
+        calls++;
+        return RecognitionProviderInfo(
+          id: 'prov-$calls',
+          label: 'Provider V$calls',
+          sendsImagesToThirdParty: calls > 1,
+          disclosure: 'Disclosure V$calls',
+          retentionPolicy: 'Policy V$calls',
+        );
+      };
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: harness.overrides,
+          retry: (_, _) => null,
+          child: const ZowlApp(),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(ZowlApp)),
+      );
+      container.read(routerProvider).push('/imports');
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Provider V1'), findsOneWidget);
+
+      await container.read(authControllerProvider.notifier).logout();
+      await tester.pumpAndSettle();
+      await container
+          .read(authControllerProvider.notifier)
+          .login(testUser.email, 'password123456');
+      await tester.pumpAndSettle();
+      container.read(routerProvider).push('/imports');
+      await tester.pumpAndSettle();
+
+      expect(calls, 2);
+      expect(find.textContaining('Provider V2'), findsOneWidget);
+    },
+  );
+
+  testWidgets('slow profile update completing after sign-out does not throw', (
+    tester,
+  ) async {
+    final harness = await MobileTestHarness.create();
+    final pending = Completer<SessionUser>();
+    harness.repository.profileHandler = (_, _, _) => pending.future;
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: harness.overrides,
+        retry: (_, _) => null,
+        child: const ZowlApp(),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(ZowlApp)),
+    );
+    container.read(routerProvider).go('/settings');
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Personal details'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).first, 'Renamed');
+    await tester.tap(find.text('Save nickname'));
+    await tester.pump();
+
+    await container.read(authControllerProvider.notifier).logout();
+    await tester.pumpAndSettle();
+
+    pending.complete(testUser.copyWith(displayName: 'Renamed'));
+    await tester.pumpAndSettle();
+
+    expect(tester.takeException(), isNull);
+    expect(container.read(currentAccount), isNull);
+  });
 }

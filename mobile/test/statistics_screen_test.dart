@@ -11,6 +11,7 @@ import 'package:zowl_mobile/core/formatters.dart';
 import 'package:zowl_mobile/core/l10n.dart';
 import 'package:zowl_mobile/core/models.dart';
 import 'package:zowl_mobile/core/providers.dart';
+import 'package:zowl_mobile/features/common/page_states.dart';
 import 'package:zowl_mobile/features/statistics/statistics_screen.dart';
 
 import 'support/fixtures.dart';
@@ -691,6 +692,32 @@ void main() {
       final donutChanged = donutPainter();
       expect(donutChanged.shouldRepaint(donut0), isTrue);
       semantics.dispose();
+    },
+  );
+
+  testWidgets(
+    'statistics shows a refresh failure notice when offline refresh keeps the loaded month',
+    (tester) async {
+      final harness = await MobileTestHarness.create();
+      await _show(tester, harness);
+      expect(find.text('Net spending this month'), findsOneWidget);
+
+      harness.repository.statisticsHandler = (_, _) async =>
+          throw const ApiException(
+            statusCode: 0,
+            code: 'NETWORK_ERROR',
+            message: 'Offline',
+          );
+      await tester.fling(
+        find.byType(CustomScrollView),
+        const Offset(0, 400),
+        1000,
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Net spending this month'), findsOneWidget);
+      expect(find.byType(RefreshFailedCard), findsOneWidget);
+      expect(find.textContaining('Offline'), findsOneWidget);
     },
   );
 }
