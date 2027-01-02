@@ -30,5 +30,7 @@ void main() {
     final element = tester.element(find.byType(ZowlApp));
     final container = ProviderScope.containerOf(element);
     expect(container.read(screenshotPickerProvider), same(picker));
+    // Riverpod's own retries would hide a failure for most of a minute.
+    expect(container.retry!(0, Exception('offline')), isNull);
   });
 }

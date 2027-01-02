@@ -509,7 +509,7 @@ void main() {
     },
   );
 
-  testWidgets('first load failure shows error immediately while retrying', (
+  testWidgets('first load failure shows error immediately', (
     tester,
   ) async {
     final harness = await MobileTestHarness.create();
@@ -520,10 +520,8 @@ void main() {
           message: 'Statistics temporarily unavailable',
         );
     await tester.pumpWidget(
-      ProviderScope(
+      ZowlScope(
         overrides: harness.overrides,
-        // Simulate Riverpod's automatic retry schedule (10s backoff).
-        retry: (count, _) => count < 2 ? const Duration(seconds: 10) : null,
         child: const MaterialApp(home: StatisticsScreen()),
       ),
     );
@@ -533,9 +531,6 @@ void main() {
       find.textContaining('Statistics temporarily unavailable'),
       findsOneWidget,
     );
-    // Clean up pending Riverpod retry timers before test teardown.
-    await tester.pumpWidget(const SizedBox.shrink());
-    await tester.pump();
   });
 
   testWidgets(

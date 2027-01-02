@@ -686,9 +686,8 @@ class MobileTestHarness {
     Widget child, {
     Brightness brightness = Brightness.light,
     double textScale = 1,
-  }) => ProviderScope(
+  }) => ZowlScope(
     overrides: overrides,
-    retry: (_, _) => null,
     child: MaterialApp(
       debugShowCheckedModeBanner: false,
       theme: buildTheme(AccentColor.amber, brightness),

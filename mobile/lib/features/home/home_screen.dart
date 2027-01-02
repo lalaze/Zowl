@@ -41,7 +41,7 @@ class HomeScreen extends ConsumerWidget {
 
     Future<void> refresh() {
       refreshLedger(ref);
-      return requestAnswered(ref, overviewProvider);
+      return requestAnswered(ref.read(overviewProvider.future));
     }
 
     final due = watchDueExpenseCount(ref);
@@ -132,20 +132,16 @@ class HomeScreen extends ConsumerWidget {
                   footed ? 0 : MediaQuery.paddingOf(context).bottom + 24,
                 ),
                 sliver: overview.when(
-                  // A failed refresh keeps the month it already had, also
-                  // while Riverpod goes on trying by itself.
+                  // A failed refresh keeps the month it already had.
                   skipError: true,
-                  skipLoadingOnReload: overview.hasValue,
                   loading: () => const SliverFillRemaining(
                     hasScrollBody: false,
                     child: PageLoading(),
                   ),
                   error: (error, _) => SliverFillRemaining(
                     hasScrollBody: false,
-                    child: ErrorView(
-                      error: error,
-                      onRetry: () => ref.invalidate(overviewProvider),
-                    ),
+                    // What is waiting for review failed along with it.
+                    child: ErrorView(error: error, onRetry: refresh),
                   ),
                   data: (data) => SliverToBoxAdapter(
                     child: Column(

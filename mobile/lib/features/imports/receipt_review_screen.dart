@@ -82,6 +82,7 @@ class _ReceiptReviewScreenState extends ConsumerState<ReceiptReviewScreen> {
       await showDialog<void>(
         context: context,
         builder: (context) => AlertDialog(
+          scrollable: true,
           title: Text(
             tr(
               '${result['createdCount'] ?? 0} screenshot transactions added to the ledger',

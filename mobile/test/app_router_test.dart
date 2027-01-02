@@ -113,6 +113,64 @@ void main() {
     expect(find.text('Welcome back'), findsOneWidget);
   });
 
+  group('a cold start before the network is up', () {
+    Future<MobileTestHarness> start(WidgetTester tester) async {
+      final harness = await MobileTestHarness.create();
+      harness.capture.pendingRouteForTest = '/imports/notifications';
+      harness.repository.sessionHandler = () async => throw const ApiException(
+        statusCode: 0,
+        code: 'NETWORK_ERROR',
+        message: 'Offline',
+      );
+      await tester.pumpWidget(
+        ZowlScope(overrides: harness.overrides, child: const ZowlApp()),
+      );
+      await tester.pumpAndSettle();
+      // Not the login page: the saved sign-in may well still hold.
+      expect(find.text('Offline'), findsOneWidget);
+      expect(find.text('Open Zowl'), findsNothing);
+      return harness;
+    }
+
+    testWidgets('recovers with Retry and then opens what was tapped', (
+      tester,
+    ) async {
+      final harness = await start(tester);
+      await tester.tap(find.text('Retry'));
+      await tester.pumpAndSettle();
+      expect(find.text('Offline'), findsOneWidget);
+
+      harness.repository.sessionHandler = null;
+      await tester.tap(find.text('Retry'));
+      await tester.pumpAndSettle();
+      expect(find.byType(NotificationCaptureScreen), findsOneWidget);
+    });
+
+    testWidgets('recovers by itself on return to the app', (tester) async {
+      final harness = await start(tester);
+      harness.repository.sessionHandler = null;
+      for (final state in [
+        AppLifecycleState.inactive,
+        AppLifecycleState.resumed,
+      ]) {
+        tester.binding.handleAppLifecycleStateChanged(state);
+      }
+      await tester.pumpAndSettle();
+      expect(find.byType(NotificationCaptureScreen), findsOneWidget);
+    });
+
+    testWidgets('still lets the user sign in again', (tester) async {
+      await start(tester);
+      await tester.tap(find.text('Sign in again'));
+      await tester.pumpAndSettle();
+      expect(find.text('Open Zowl'), findsOneWidget);
+      await tester.ensureVisible(find.text('Open Zowl'));
+      await tester.tap(find.text('Open Zowl'));
+      await tester.pumpAndSettle();
+      expect(find.byType(NotificationCaptureScreen), findsOneWidget);
+    });
+  });
+
   testWidgets('a restored session reaches every primary destination', (
     tester,
   ) async {

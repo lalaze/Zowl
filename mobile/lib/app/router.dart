@@ -39,7 +39,12 @@ final routerProvider = Provider<GoRouter>((ref) {
       final signedIn = auth.value != null;
       final isLogin = state.matchedLocation == '/login';
       final isSplash = state.matchedLocation == '/splash';
-      if (!signedIn) return isLogin ? null : '/login';
+      if (!signedIn) {
+        // A session check that failed leaves the saved sign-in in place. The
+        // splash says so and retries; signing in again stays possible.
+        if (auth.hasError) return isLogin || isSplash ? null : '/splash';
+        return isLogin ? null : '/login';
+      }
       if (isLogin || isSplash) return '/';
       if (state.matchedLocation == '/settings/admin' &&
           auth.value?.isAdmin != true) {

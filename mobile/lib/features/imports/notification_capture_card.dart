@@ -205,68 +205,13 @@ class _CaptureCard extends ConsumerWidget {
               ],
               ZeIconTile(icon: source.icon, color: source.color),
               const SizedBox(width: 12),
-              // Amount and time stand in one column on the right, so the
-              // source line never wraps around them.
               Expanded(
-                child: Column(
-                  children: [
-                    Row(
-                      spacing: 10,
-                      crossAxisAlignment: CrossAxisAlignment.baseline,
-                      textBaseline: TextBaseline.alphabetic,
-                      children: [
-                        Expanded(
-                          child: Text(
-                            headline,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: Theme.of(context).textTheme.titleMedium
-                                ?.copyWith(fontWeight: FontWeight.w700),
-                          ),
-                        ),
-                        Text(
-                          '-${formatMoneyWithSymbol(item.amountMinor, item.currency)}',
-                          style: TextStyle(
-                            fontSize: 18,
-                            fontWeight: FontWeight.w800,
-                            color: t.expense,
-                            fontFeatures: tabularFigures,
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 2),
-                    DefaultTextStyle.merge(
-                      style: Theme.of(context).textTheme.bodySmall,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      child: LayoutBuilder(
-                        builder: (context, constraints) => Row(
-                          spacing: 10,
-                          children: [
-                            Expanded(child: Text(subtitle)),
-                            // A date with its year in large type is longer
-                            // than the row; it shrinks rather than losing
-                            // its end.
-                            ConstrainedBox(
-                              constraints: BoxConstraints(
-                                maxWidth: constraints.maxWidth * .7,
-                              ),
-                              child: FittedBox(
-                                fit: BoxFit.scaleDown,
-                                child: Text(
-                                  when,
-                                  style: const TextStyle(
-                                    fontFeatures: tabularFigures,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ],
+                child: _CaptureHeading(
+                  name: headline,
+                  source: subtitle,
+                  amount:
+                      '-${formatMoneyWithSymbol(item.amountMinor, item.currency)}',
+                  when: when,
                 ),
               ),
             ],
@@ -324,49 +269,166 @@ class _CaptureCard extends ConsumerWidget {
           ],
           if (!batchMode) ...[
             const SizedBox(height: 6),
-            Row(
-              children: [
-                TextButton(
-                  onPressed: busy ? null : onSkip,
-                  // The label starts at the card's content edge, like the rows above.
-                  style: TextButton.styleFrom(
-                    foregroundColor: t.sub,
-                    padding: EdgeInsets.zero,
-                    minimumSize: const Size(56, 44),
-                    alignment: AlignmentDirectional.centerStart,
+            // In large type the buttons take a second line, or a third.
+            SizedBox(
+              width: double.infinity,
+              child: Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                children: [
+                  TextButton(
+                    onPressed: busy ? null : onSkip,
+                    // The label starts at the card's content edge, like the rows above.
+                    style: TextButton.styleFrom(
+                      foregroundColor: t.sub,
+                      padding: EdgeInsets.zero,
+                      minimumSize: const Size(56, 44),
+                      alignment: AlignmentDirectional.centerStart,
+                    ),
+                    child: Text(tr('Skip', '跳过')),
                   ),
-                  child: Text(tr('Skip', '跳过')),
-                ),
-                const Spacer(),
-                OutlinedButton(
-                  style: OutlinedButton.styleFrom(
-                    minimumSize: const Size(0, 44),
-                    padding: const EdgeInsets.symmetric(horizontal: 18),
+                  Wrap(
+                    alignment: WrapAlignment.end,
+                    spacing: 8,
+                    children: [
+                      OutlinedButton(
+                        style: OutlinedButton.styleFrom(
+                          minimumSize: const Size(0, 44),
+                          padding: const EdgeInsets.symmetric(horizontal: 18),
+                        ),
+                        onPressed: busy ? null : onEdit,
+                        child: Text(tr('Edit', '编辑')),
+                      ),
+                      FilledButton(
+                        style: FilledButton.styleFrom(
+                          minimumSize: const Size(0, 44),
+                          padding: const EdgeInsets.symmetric(horizontal: 18),
+                        ),
+                        onPressed: busy ? null : onPost,
+                        child: busy
+                            ? SizedBox.square(
+                                dimension: 18,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: t.onPrimary,
+                                ),
+                              )
+                            : Text(tr('Post', '确认入账')),
+                      ),
+                    ],
                   ),
-                  onPressed: busy ? null : onEdit,
-                  child: Text(tr('Edit', '编辑')),
-                ),
-                const SizedBox(width: 8),
-                FilledButton(
-                  style: FilledButton.styleFrom(
-                    minimumSize: const Size(0, 44),
-                    padding: const EdgeInsets.symmetric(horizontal: 18),
-                  ),
-                  onPressed: busy ? null : onPost,
-                  child: busy
-                      ? SizedBox.square(
-                          dimension: 18,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            color: t.onPrimary,
-                          ),
-                        )
-                      : Text(tr('Post', '确认入账')),
-                ),
-              ],
+                ],
+              ),
             ),
           ],
         ],
+      ),
+    );
+  }
+}
+
+/// Who was paid and how much, over where it was read and when.
+class _CaptureHeading extends StatelessWidget {
+  const _CaptureHeading({
+    required this.name,
+    required this.source,
+    required this.amount,
+    required this.when,
+  });
+
+  final String name;
+  final String source;
+  final String amount;
+  final String when;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context).textTheme;
+    final amountStyle = DefaultTextStyle.of(context).style.merge(
+      TextStyle(
+        fontSize: 18,
+        fontWeight: FontWeight.w800,
+        color: context.ze.expense,
+        fontFeatures: tabularFigures,
+      ),
+    );
+    final nameText = Text(
+      name,
+      maxLines: 2,
+      overflow: TextOverflow.ellipsis,
+      style: theme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
+    );
+    final amountText = Text(amount, maxLines: 1, style: amountStyle);
+    final whenText = Text(
+      when,
+      style: const TextStyle(fontFeatures: tabularFigures),
+    );
+    return DefaultTextStyle.merge(
+      style: theme.bodySmall,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final painter = TextPainter(
+            text: TextSpan(text: amount, style: amountStyle),
+            textDirection: Directionality.of(context),
+            textScaler: MediaQuery.textScalerOf(context),
+          )..layout();
+          final amountWidth = painter.width;
+          painter.dispose();
+          // An amount that would squeeze the name, as in large type, goes
+          // under it instead.
+          if (amountWidth > constraints.maxWidth * .6) {
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                nameText,
+                FittedBox(fit: BoxFit.scaleDown, child: amountText),
+                const SizedBox(height: 2),
+                Wrap(
+                  spacing: 10,
+                  children: [
+                    Text(source),
+                    FittedBox(fit: BoxFit.scaleDown, child: whenText),
+                  ],
+                ),
+              ],
+            );
+          }
+          // Amount and time stand in one column on the right, so the source
+          // line never wraps around them.
+          return Column(
+            children: [
+              Row(
+                spacing: 10,
+                crossAxisAlignment: CrossAxisAlignment.baseline,
+                textBaseline: TextBaseline.alphabetic,
+                children: [
+                  Expanded(child: nameText),
+                  amountText,
+                ],
+              ),
+              const SizedBox(height: 2),
+              Row(
+                spacing: 10,
+                children: [
+                  Expanded(
+                    child: Text(
+                      source,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  // A date with its year in large type is longer than the row;
+                  // it shrinks rather than losing its end.
+                  ConstrainedBox(
+                    constraints: BoxConstraints(
+                      maxWidth: constraints.maxWidth * .7,
+                    ),
+                    child: FittedBox(fit: BoxFit.scaleDown, child: whenText),
+                  ),
+                ],
+              ),
+            ],
+          );
+        },
       ),
     );
   }

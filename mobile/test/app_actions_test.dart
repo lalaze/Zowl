@@ -277,18 +277,32 @@ void main() {
   testWidgets('offline filters can be opened again after reconnecting', (
     tester,
   ) async {
-    final repo = await _open(tester, '/transactions');
-    repo.categoriesHandler = () async => throw _offline;
-    ProviderScope.containerOf(
-      tester.element(find.byType(ZowlApp)),
-    ).invalidate(categoriesProvider);
+    final harness = await MobileTestHarness.create();
+    harness.repository.categoriesHandler = () async => throw _offline;
+    await tester.pumpWidget(harness.screen(const TransactionListScreen()));
+    await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('More filters'));
     await tester.pumpAndSettle();
     expect(find.text('Offline'), findsOneWidget);
-    repo.categoriesHandler = null;
+    harness.repository.categoriesHandler = null;
     await tester.tap(find.byTooltip('More filters'));
     await tester.pumpAndSettle();
     expect(find.text('Filter transactions'), findsOneWidget);
+  });
+
+  testWidgets('a failed ledger refresh keeps the categories to filter with', (
+    tester,
+  ) async {
+    final repo = await _open(tester, '/transactions');
+    repo.categoriesHandler = () async => throw _offline;
+    refreshLedgerIn(
+      ProviderScope.containerOf(tester.element(find.byType(ZowlApp))),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('More filters'));
+    await tester.pumpAndSettle();
+    expect(find.text('Filter transactions'), findsOneWidget);
+    expect(find.widgetWithText(ChoiceChip, 'Food'), findsOneWidget);
   });
   testWidgets(
     'language and sign out remain reachable after rotating settings',
@@ -659,13 +673,12 @@ void main() {
   );
 
   testWidgets(
-    'review inbox pull to refresh settles after first failure instead of waiting for retries',
+    'review inbox pull to refresh ends as soon as the request fails',
     (tester) async {
       final harness = await MobileTestHarness.create();
       await tester.pumpWidget(
-        ProviderScope(
+        ZowlScope(
           overrides: harness.overrides,
-          retry: (count, _) => count < 5 ? const Duration(seconds: 10) : null,
           child: const MaterialApp(
             home: AfterSessionCheck(child: NotificationCaptureScreen()),
           ),
@@ -681,8 +694,10 @@ void main() {
         const Offset(0, 400),
         1000,
       );
-      await tester.pump(const Duration(milliseconds: 500));
-      await tester.pump(const Duration(milliseconds: 500));
+      // The spinner takes a few frames to arrive and to leave.
+      for (var i = 0; i < 6; i++) {
+        await tester.pump(const Duration(milliseconds: 300));
+      }
 
       expect(find.byType(RefreshProgressIndicator), findsNothing);
 
@@ -692,14 +707,13 @@ void main() {
   );
 
   testWidgets(
-    'transaction filters report offline categories promptly under automatic retry',
+    'transaction filters report offline categories at once',
     (tester) async {
       final harness = await MobileTestHarness.create();
       harness.repository.categoriesHandler = () async => throw _offline;
       await tester.pumpWidget(
-        ProviderScope(
+        ZowlScope(
           overrides: harness.overrides,
-          retry: (count, _) => count < 5 ? const Duration(seconds: 10) : null,
           child: const MaterialApp(
             home: AfterSessionCheck(child: TransactionListScreen()),
           ),
@@ -797,4 +811,48 @@ void main() {
     expect(tester.takeException(), isNull);
     expect(container.read(currentAccount), isNull);
   });
+
+  for (final width in [320.0, 360.0]) {
+    testWidgets('a large capture fits its card in large type at $width', (
+      tester,
+    ) async {
+      tester.view.physicalSize =
+          Size(width, 640) * tester.view.devicePixelRatio;
+      addTearDown(tester.view.reset);
+      final harness = await MobileTestHarness.create();
+      harness.repository.notificationCapturePage = NotificationCapturePage(
+        items: [
+          NotificationCaptureItem(
+            id: 'large',
+            platform: 'alipay',
+            notificationPostedAt: '2026-11-12T01:00:00.000Z',
+            amountMinor: 123456789,
+            currency: 'CNY',
+            transactionTime: '2026-11-12T01:00:00.000Z',
+            confidenceBasisPoints: 9500,
+            merchantName: 'A Restaurant With a Rather Long Name',
+            duplicateStatus: 'unique',
+            status: 'reviewing',
+          ),
+        ],
+        pagination: const Pagination(
+          page: 1,
+          limit: 20,
+          total: 1,
+          totalPages: 1,
+        ),
+        pendingCount: 1,
+      );
+      await tester.pumpWidget(
+        harness.screen(const NotificationCaptureScreen(), textScale: 2),
+      );
+      await tester.pumpAndSettle();
+      // An overflow fails the test by itself.
+      for (final text in ['-¥1,234,567.89', 'Post']) {
+        final rect = tester.getRect(find.text(text));
+        expect(rect.left, greaterThanOrEqualTo(0), reason: text);
+        expect(rect.right, lessThanOrEqualTo(width), reason: text);
+      }
+    });
+  }
 }

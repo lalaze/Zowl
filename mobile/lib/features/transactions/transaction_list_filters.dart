@@ -5,9 +5,14 @@ extension _TransactionListFilters on _TransactionListScreenState {
     final List<Category> categories;
     final provider = categoriesProvider(ref.read(currentAccount));
     try {
-      categories = await (ref.read(provider).hasError
-          ? ref.refresh(provider.future)
-          : ref.read(provider.future));
+      // Categories loaded earlier are enough to filter with, whatever became
+      // of the refresh after them.
+      final state = ref.read(provider);
+      categories =
+          state.value ??
+          await (state.hasError
+              ? ref.refresh(provider.future)
+              : ref.read(provider.future));
     } on ApiException catch (error) {
       if (mounted) context.showMessage(error.message);
       return;

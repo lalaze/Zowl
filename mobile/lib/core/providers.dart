@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:flutter_riverpod/misc.dart' show ProviderListenable;
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:timezone/data/latest_all.dart' as zones;
 import 'package:timezone/timezone.dart' as tz;
@@ -18,6 +18,22 @@ import 'recurring_expenses.dart';
 import 'repository.dart';
 import 'screenshot_picker.dart';
 import 'theme.dart';
+
+/// The scope the app runs in, and its tests with it.
+///
+/// Riverpod would retry a failed request by itself for most of a minute, and a
+/// page waits through that as if nothing had failed. Here a failure shows at
+/// once; pages offer Retry, and coming back to the app refreshes.
+class ZowlScope extends StatelessWidget {
+  const ZowlScope({super.key, required this.overrides, required this.child});
+
+  final List<Override> overrides;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) =>
+      ProviderScope(overrides: overrides, retry: (_, _) => null, child: child);
+}
 
 final apiConfigProvider = Provider<ApiConfig>(
   (ref) => throw UnimplementedError('ApiConfig must be overridden'),
@@ -142,7 +158,10 @@ class AuthController extends AsyncNotifier<SessionUser?> {
     }
   }
 
-  void replaceUser(SessionUser user) => state = AsyncData(user);
+  /// Shows a saved profile, unless its owner signed out while it was saving.
+  void replaceUser(SessionUser user) {
+    if (state.value?.id == user.id) state = AsyncData(user);
+  }
 }
 
 final authControllerProvider =
@@ -257,8 +276,9 @@ final statisticsProvider =
     });
 
 /// An account can have its own AI provider, and with it its own disclosure.
-final recognitionProviderInfoProvider =
-    FutureProvider.family<RecognitionProviderInfo, String?>(
+/// Asked for again each time a page needs it, as the server can change it.
+final recognitionProviderInfoProvider = FutureProvider.autoDispose
+    .family<RecognitionProviderInfo, String?>(
       (ref, account) =>
           _loadFor(ref, account, (repo) => repo.recognitionProvider()),
     );
@@ -267,7 +287,6 @@ final accountExpensesProvider =
     FutureProvider.family<RecurringExpenses, String?>(
       (ref, account) =>
           _loadFor(ref, account, (repo) => repo.recurringExpenses()),
-      retry: (_, _) => null,
     );
 
 int _dueCount(AsyncValue<RecurringExpenses> page) =>
@@ -356,6 +375,7 @@ void refreshLedger(WidgetRef ref) =>
 /// before awaiting.
 void refreshLedgerIn(ProviderContainer container) {
   container.read(ledgerRefreshProvider.notifier).refresh();
+  container.invalidate(categoriesProvider);
   container.invalidate(statisticsProvider);
   container.invalidate(accountExpensesProvider);
   container.invalidate(notificationCapturePageProvider);
@@ -365,22 +385,14 @@ void refreshLedgerIn(ProviderContainer container) {
   container.invalidate(pendingReviewCountProvider);
 }
 
-/// Waits until the request now under way has answered. Never throws: the
-/// provider holds the error. The automatic retries after a failure are not
-/// waited for, as they can go on for most of a minute.
-Future<void> requestAnswered<T>(
-  WidgetRef ref,
-  ProviderListenable<AsyncValue<T>> provider,
-) {
-  final answered = Completer<void>();
-  final failure = ref.read(provider).stackTrace;
-  final subscription = ref.listenManual(provider, (_, next) {
-    final failedAgain = !identical(next.stackTrace, failure);
-    if ((!next.isLoading || failedAgain) && !answered.isCompleted) {
-      answered.complete();
-    }
-  });
-  return answered.future.whenComplete(subscription.close);
+/// Waits for [request] to be answered, either way. For a page that shows the
+/// failure itself.
+Future<void> requestAnswered(Future<Object?> request) async {
+  try {
+    await request;
+  } catch (_) {
+    // On the page.
+  }
 }
 
 final recentEntryTemplatesProvider =

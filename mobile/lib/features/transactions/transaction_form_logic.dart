@@ -214,6 +214,7 @@ extension _TransactionFormLogic on _TransactionFormScreenState {
             await showDialog<void>(
               context: context,
               builder: (context) => AlertDialog(
+                scrollable: true,
                 title: Text(tr('Transaction changed elsewhere', '这笔交易已在别处修改')),
                 content: Text(
                   tr(

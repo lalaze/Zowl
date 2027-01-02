@@ -289,6 +289,24 @@ void main() {
     }
   }
 
+  test('a profile saved after its owner left changes nobody else', () async {
+    final harness = await MobileTestHarness.create();
+    final container = _container(harness);
+    addTearDown(container.dispose);
+    final alice = (await container.read(authControllerProvider.future))!;
+    final auth = container.read(authControllerProvider.notifier);
+
+    await auth.logout();
+    auth.replaceUser(alice.copyWith(displayName: 'Renamed'));
+    expect(container.read(authControllerProvider).value, isNull);
+
+    final bob = SessionUser.fromJson({...testUserJson, 'id': 'someone-else'});
+    harness.repository.user = bob;
+    await auth.login('bob@zowl.local', 'password123456');
+    auth.replaceUser(alice.copyWith(displayName: 'Renamed'));
+    expect(container.read(authControllerProvider).value, bob);
+  });
+
   test('a failed refresh keeps the same account\'s data', () async {
     final harness = await MobileTestHarness.create();
     final container = _container(harness);

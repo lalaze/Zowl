@@ -2,6 +2,54 @@ part of 'transaction_form_screen.dart';
 
 const _quickCategoryCount = 7;
 
+const _symbolGap = 8.0;
+
+TextStyle _symbolStyle(double size) =>
+    TextStyle(fontSize: size * .56, height: 1.1, fontWeight: FontWeight.w700);
+
+TextStyle _amountStyle(double size) => TextStyle(
+  fontSize: size,
+  height: 1.1,
+  fontWeight: FontWeight.w800,
+  letterSpacing: -size * .02,
+  fontFeatures: tabularFigures,
+);
+
+/// The largest type in which the whole amount fits [width]. A long one, or any
+/// in large system type, gets smaller instead of scrolling its start away.
+double _amountSize(
+  BuildContext context,
+  String symbol,
+  String amount,
+  double width,
+) {
+  const sizes = [48.0, 38.0, 30.0, 24.0, 19.0, 15.0, 12.0, 9.5, 7.5];
+  final inherited = Theme.of(context).textTheme.bodyLarge;
+  final painter = TextPainter(
+    textDirection: Directionality.of(context),
+    textScaler: MediaQuery.textScalerOf(context),
+  );
+  double measure(String text, TextStyle style) {
+    painter
+      ..text = TextSpan(text: text, style: inherited?.merge(style) ?? style)
+      ..layout();
+    return painter.width;
+  }
+
+  // Beside the digits, room for the cursor.
+  final size = sizes.firstWhere(
+    (size) =>
+        measure(symbol, _symbolStyle(size)) +
+            measure(amount.isEmpty ? '0.00' : amount, _amountStyle(size)) +
+            _symbolGap +
+            4 <=
+        width,
+    orElse: () => sizes.last,
+  );
+  painter.dispose();
+  return size;
+}
+
 extension _TransactionFormView on _TransactionFormScreenState {
   Widget _buildTransactionForm(BuildContext context) {
     final account = ref.watch(currentAccount);
@@ -74,10 +122,8 @@ extension _TransactionFormView on _TransactionFormScreenState {
                       ),
                     ),
                     categories.when(
-                      // Categories loaded earlier are enough to record with,
-                      // also while Riverpod retries a failed refresh.
+                      // Categories loaded earlier are enough to record with.
                       skipError: true,
-                      skipLoadingOnReload: categories.hasValue,
                       loading: () => const SliverFillRemaining(
                         hasScrollBody: false,
                         child: PageLoading(),
@@ -208,85 +254,83 @@ extension _TransactionFormView on _TransactionFormScreenState {
         children: [
           ValueListenableBuilder(
             valueListenable: _amount,
-            builder: (context, value, _) {
-              // Long amounts get smaller type instead of scrolling out of sight.
-              final size = switch (value.text.length) {
-                <= 6 => 48.0,
-                <= 8 => 38.0,
-                _ => 30.0,
-              };
-              return Row(
-                crossAxisAlignment: CrossAxisAlignment.baseline,
-                textBaseline: TextBaseline.alphabetic,
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.only(right: 8),
-                    child: Text(
-                      currencySymbol(code).trim(),
-                      style: TextStyle(
-                        fontSize: size * .56,
-                        height: 1.1,
-                        fontWeight: FontWeight.w700,
-                        color: palette.foreground,
+            builder: (context, value, _) => LayoutBuilder(
+              builder: (context, constraints) {
+                final symbol = currencySymbol(code).trim();
+                final size = _amountSize(
+                  context,
+                  symbol,
+                  value.text,
+                  constraints.maxWidth,
+                );
+                return Row(
+                  crossAxisAlignment: CrossAxisAlignment.baseline,
+                  textBaseline: TextBaseline.alphabetic,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.only(right: _symbolGap),
+                      child: Text(
+                        symbol,
+                        style: _symbolStyle(
+                          size,
+                        ).copyWith(color: palette.foreground),
                       ),
                     ),
-                  ),
-                  Expanded(
-                    child: TextFormField(
-                      controller: _amount,
-                      focusNode: _amountFocus,
-                      cursorColor: palette.foreground,
-                      cursorWidth: 2.5,
-                      cursorHeight: size * .8,
-                      cursorRadius: const Radius.circular(2),
-                      keyboardType: const TextInputType.numberWithOptions(
-                        decimal: true,
-                      ),
-                      style: TextStyle(
-                        fontSize: size,
-                        height: 1.1,
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: -size * .02,
-                        color: palette.foreground,
-                        fontFeatures: tabularFigures,
-                      ),
-                      decoration: InputDecoration(
-                        filled: false,
-                        isDense: true,
-                        hintText: '0.00',
-                        hintStyle: TextStyle(
-                          color: palette.foreground.withValues(alpha: .45),
+                    Expanded(
+                      child: TextFormField(
+                        controller: _amount,
+                        focusNode: _amountFocus,
+                        cursorColor: palette.foreground,
+                        cursorWidth: 2.5,
+                        cursorHeight:
+                            MediaQuery.textScalerOf(context).scale(size) * .8,
+                        cursorRadius: const Radius.circular(2),
+                        keyboardType: const TextInputType.numberWithOptions(
+                          decimal: true,
                         ),
-                        errorStyle: TextStyle(
-                          color: palette.danger,
-                          fontWeight: FontWeight.w700,
+                        style: _amountStyle(
+                          size,
+                        ).copyWith(color: palette.foreground),
+                        decoration: InputDecoration(
+                          filled: false,
+                          isDense: true,
+                          hintText: '0.00',
+                          hintStyle: TextStyle(
+                            color: palette.foreground.withValues(alpha: .45),
+                          ),
+                          errorStyle: TextStyle(
+                            color: palette.danger,
+                            fontWeight: FontWeight.w700,
+                          ),
+                          errorMaxLines: 2,
+                          border: InputBorder.none,
+                          enabledBorder: InputBorder.none,
+                          focusedBorder: InputBorder.none,
+                          errorBorder: InputBorder.none,
+                          focusedErrorBorder: InputBorder.none,
+                          contentPadding: const EdgeInsets.symmetric(
+                            vertical: 4,
+                          ),
                         ),
-                        errorMaxLines: 2,
-                        border: InputBorder.none,
-                        enabledBorder: InputBorder.none,
-                        focusedBorder: InputBorder.none,
-                        errorBorder: InputBorder.none,
-                        focusedErrorBorder: InputBorder.none,
-                        contentPadding: const EdgeInsets.symmetric(vertical: 4),
+                        validator: (value) {
+                          final trimmed = _normalizedAmount(value ?? '');
+                          if (RegExp(r'^\d+\.\d{3,}$').hasMatch(trimmed)) {
+                            return tr('Up to two decimal places', '最多两位小数');
+                          }
+                          if (!RegExp(
+                                r'^\d{1,13}(?:\.\d{1,2})?$',
+                              ).hasMatch(trimmed) ||
+                              parseMinorUnits(trimmed) == null) {
+                            return tr('Enter a valid amount', '请输入有效金额');
+                          }
+                          return null;
+                        },
                       ),
-                      validator: (value) {
-                        final trimmed = _normalizedAmount(value ?? '');
-                        if (RegExp(r'^\d+\.\d{3,}$').hasMatch(trimmed)) {
-                          return tr('Up to two decimal places', '最多两位小数');
-                        }
-                        if (!RegExp(
-                              r'^\d{1,13}(?:\.\d{1,2})?$',
-                            ).hasMatch(trimmed) ||
-                            parseMinorUnits(trimmed) == null) {
-                          return tr('Enter a valid amount', '请输入有效金额');
-                        }
-                        return null;
-                      },
                     ),
-                  ),
-                ],
-              );
-            },
+                  ],
+                );
+              },
+            ),
           ),
           const SizedBox(height: 6),
           Semantics(

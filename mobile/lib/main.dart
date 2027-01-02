@@ -33,7 +33,7 @@ Future<void> runZowl({
   await tokenStore.initialize();
   final apiConfig = config ?? ApiConfig.fromEnvironment();
   runApp(
-    ProviderScope(
+    ZowlScope(
       overrides: [
         apiConfigProvider.overrideWithValue(apiConfig),
         preferencesProvider.overrideWithValue(preferences),
@@ -161,7 +161,13 @@ class _ZowlAppState extends ConsumerState<ZowlApp> with WidgetsBindingObserver {
     if (state != AppLifecycleState.resumed) return;
     // Timers stand still while the phone sleeps.
     setState(_followSky);
-    if (ref.read(authControllerProvider).value != null) _refreshLedgerData();
+    final session = ref.read(authControllerProvider);
+    if (session.value != null) {
+      _refreshLedgerData();
+    } else if (session.hasError && !session.isLoading) {
+      // The session check at start found no connection; there may be one now.
+      ref.invalidate(authControllerProvider);
+    }
   }
 
   // Payments are captured and posted while the app is in the background.
@@ -218,7 +224,6 @@ class _ZowlAppState extends ConsumerState<ZowlApp> with WidgetsBindingObserver {
     ref.listen(authControllerProvider, (previous, next) {
       if (previous?.value?.id != next.value?.id) {
         refreshLedger(ref);
-        ref.invalidate(categoriesProvider);
         ref.invalidate(transactionProvider);
         if (previous?.value != null) _pendingScreenshot = null;
         if (next.value != null) _openPendingScreenshot();

@@ -40,10 +40,9 @@ class _TransactionDetailScreenState
     final provider = transactionProvider((ref.watch(currentAccount), id));
     final result = ref.watch(provider);
     final preview = widget.initial?.id == id ? widget.initial : null;
-    final failedWithoutRetry = result.hasError && !result.isLoading;
-    final item = failedWithoutRetry ? null : (result.value ?? preview);
-    final inlineError = item != null && result.hasError ? result.error : null;
-    final fullError = item == null && result.hasError ? result.error : null;
+    final item = result.value ?? preview;
+    final error = result.error;
+    // What is shown after a failure may be out of date, so it is for reading.
     final busy = _voiding || result.isLoading || result.hasError;
     return Scaffold(
       body: SkyScrollScope(
@@ -73,7 +72,7 @@ class _TransactionDetailScreenState
                     context,
                     item,
                     busy: busy,
-                    inlineError: inlineError,
+                    error: error,
                   ),
                 ),
               ),
@@ -81,9 +80,9 @@ class _TransactionDetailScreenState
             ] else
               SliverFillRemaining(
                 hasScrollBody: false,
-                child: fullError != null
+                child: error != null
                     ? ErrorView(
-                        error: fullError,
+                        error: error,
                         onRetry: () => ref.invalidate(provider),
                       )
                     : const PageLoading(),
@@ -98,7 +97,7 @@ class _TransactionDetailScreenState
     BuildContext context,
     TransactionItem item, {
     required bool busy,
-    Object? inlineError,
+    Object? error,
   }) {
     final t = context.ze;
     final id = widget.id;
@@ -107,12 +106,12 @@ class _TransactionDetailScreenState
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (inlineError != null)
+        if (error != null)
           RefreshFailedCard(
-            error: inlineError,
+            error: error,
             onRetry: () {
               ref.invalidate(provider);
-              return requestAnswered(ref, provider);
+              return requestAnswered(ref.read(provider.future));
             },
           ),
         ZeGroup(

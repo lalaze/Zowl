@@ -707,14 +707,12 @@ void main() {
   });
 
   testWidgets(
-    'a failed refresh keeps the month while automatic retries go on',
+    'a failed refresh keeps the month and offers Retry at once',
     (tester) async {
       final harness = await MobileTestHarness.create();
       await tester.pumpWidget(
-        ProviderScope(
+        ZowlScope(
           overrides: harness.overrides,
-          // As in the app: Riverpod tries again by itself.
-          retry: (_, _) => const Duration(seconds: 30),
           child: const ZowlApp(),
         ),
       );
@@ -728,7 +726,6 @@ void main() {
       ProviderScope.containerOf(
         tester.element(find.byType(HomeScreen)),
       ).invalidate(statisticsProvider);
-      // Not pumpAndSettle: the owl keeps moving while a retry is due.
       await tester.pump(const Duration(milliseconds: 100));
       await tester.pump(const Duration(milliseconds: 100));
 
@@ -746,8 +743,10 @@ void main() {
   );
 
   testWidgets(
-    'home shows error instead of staying on loading when first load fails under retry',
+    'home shows a first load that fails at once, and Retry loads the rest too',
     (tester) async {
+      await tester.binding.setSurfaceSize(const Size(390, 844));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
       final harness = await MobileTestHarness.create();
       harness.repository.statisticsHandler = (_, _) async =>
           throw const ApiException(
@@ -755,10 +754,15 @@ void main() {
             code: 'NETWORK_ERROR',
             message: 'Offline',
           );
+      harness.repository.notificationCapturesHandler = () async =>
+          throw const ApiException(
+            statusCode: 0,
+            code: 'NETWORK_ERROR',
+            message: 'Offline',
+          );
       await tester.pumpWidget(
-        ProviderScope(
+        ZowlScope(
           overrides: harness.overrides,
-          retry: (count, _) => count < 5 ? const Duration(seconds: 10) : null,
           child: const ZowlApp(),
         ),
       );
@@ -769,8 +773,12 @@ void main() {
       expect(find.text('Offline'), findsOneWidget);
       expect(find.byType(PageLoading), findsNothing);
 
-      await tester.pumpWidget(const SizedBox.shrink());
-      await tester.pump();
+      harness.repository.statisticsHandler = null;
+      harness.repository.notificationCapturesHandler = null;
+      await tester.tap(find.text('Retry'));
+      await tester.pumpAndSettle();
+      expect(find.text('Mountain Cafe'), findsOneWidget);
+      expect(find.byTooltip('Payments to review'), findsOneWidget);
     },
   );
 }

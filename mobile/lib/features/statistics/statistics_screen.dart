@@ -144,6 +144,12 @@ class _StatisticsScreenState extends ConsumerState<StatisticsScreen> {
     final previous = overview.hasValue
         ? ref.watch(statisticsProvider((account, previousKey))).value
         : null;
+    // Last month with it: its own failure is silent.
+    Future<void> refresh() {
+      ref.invalidate(statisticsProvider);
+      return requestAnswered(ref.read(overviewProvider.future));
+    }
+
     final currencies = {
       _currency,
       ?data?.currency,
@@ -152,7 +158,7 @@ class _StatisticsScreenState extends ConsumerState<StatisticsScreen> {
     return Scaffold(
       body: RefreshIndicator(
         edgeOffset: skyBarExtent(context),
-        onRefresh: () async => ref.invalidate(overviewProvider),
+        onRefresh: refresh,
         child: SkyScrollScope(
           child: CustomScrollView(
             physics: const AlwaysScrollableScrollPhysics(),
@@ -191,10 +197,7 @@ class _StatisticsScreenState extends ConsumerState<StatisticsScreen> {
                 SliverFillRemaining(
                   hasScrollBody: false,
                   child: overview.hasError
-                      ? ErrorView(
-                          error: overview.error!,
-                          onRetry: () => ref.invalidate(overviewProvider),
-                        )
+                      ? ErrorView(error: overview.error!, onRetry: refresh)
                       : const PageLoading(),
                 ),
               ] else ...[
@@ -220,6 +223,16 @@ class _StatisticsScreenState extends ConsumerState<StatisticsScreen> {
                         : null,
                   ),
                 ),
+                if (!stale && overview.hasError)
+                  SliverPadding(
+                    padding: const EdgeInsets.fromLTRB(24, 4, 24, 0),
+                    sliver: SliverToBoxAdapter(
+                      child: RefreshFailedCard(
+                        error: overview.error!,
+                        onRetry: refresh,
+                      ),
+                    ),
+                  ),
                 SliverPadding(
                   padding: const EdgeInsets.fromLTRB(24, 4, 24, 0),
                   sliver: SliverToBoxAdapter(

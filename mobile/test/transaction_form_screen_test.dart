@@ -75,6 +75,24 @@ TransactionItem _withRevision(String? revision) => TransactionItem(
   revisionNumber: testTransaction.revisionNumber,
 );
 
+/// Real glyph widths, in place of the test font's squares.
+Future<void> _loadNunito() async {
+  for (final family in ['Nunito', 'Roboto']) {
+    final loader = FontLoader(family);
+    for (final weight in [
+      'Regular',
+      'Medium',
+      'SemiBold',
+      'Bold',
+      'ExtraBold',
+      'Black',
+    ]) {
+      loader.addFont(rootBundle.load('assets/fonts/Nunito-$weight.ttf'));
+    }
+    await loader.load();
+  }
+}
+
 void main() {
   testWidgets(
     'post and continue clears the amount and rotates submission identity',
@@ -842,20 +860,7 @@ void main() {
   testWidgets(
     'a long save error beside the button does not overflow above the keyboard',
     (tester) async {
-      for (final family in ['Nunito', 'Roboto']) {
-        final loader = FontLoader(family);
-        for (final weight in [
-          'Regular',
-          'Medium',
-          'SemiBold',
-          'Bold',
-          'ExtraBold',
-          'Black',
-        ]) {
-          loader.addFont(rootBundle.load('assets/fonts/Nunito-$weight.ttf'));
-        }
-        await loader.load();
-      }
+      await _loadNunito();
       const size = Size(320, 568);
       tester.view.physicalSize = size * tester.view.devicePixelRatio;
       addTearDown(tester.view.reset);
@@ -916,15 +921,13 @@ void main() {
     },
   );
 
-  testWidgets('entry keeps its categories while a failed refresh is retried', (
+  testWidgets('entry keeps its categories when a refresh fails', (
     tester,
   ) async {
     final harness = await MobileTestHarness.create();
     await tester.pumpWidget(
-      ProviderScope(
+      ZowlScope(
         overrides: harness.overrides,
-        // As in the app: Riverpod tries again by itself.
-        retry: (_, _) => const Duration(seconds: 30),
         child: const MaterialApp(
           home: AfterSessionCheck(child: TransactionFormScreen()),
         ),
@@ -980,7 +983,7 @@ void main() {
   });
 
   testWidgets(
-    'entry shows error instead of staying on loading when initial categories fail under retry',
+    'entry shows at once that its first categories failed to load',
     (tester) async {
       final harness = await MobileTestHarness.create();
       harness.repository.categoriesHandler = () async =>
@@ -990,9 +993,8 @@ void main() {
             message: 'Offline',
           );
       await tester.pumpWidget(
-        ProviderScope(
+        ZowlScope(
           overrides: harness.overrides,
-          retry: (count, _) => count < 5 ? const Duration(seconds: 10) : null,
           child: const MaterialApp(
             home: AfterSessionCheck(child: TransactionFormScreen()),
           ),
@@ -1056,20 +1058,7 @@ void main() {
   testWidgets(
     'revision conflict dialog scrolls so the full warning is readable at 320px and 2x scale',
     (tester) async {
-      for (final family in ['Nunito', 'Roboto']) {
-        final loader = FontLoader(family);
-        for (final weight in [
-          'Regular',
-          'Medium',
-          'SemiBold',
-          'Bold',
-          'ExtraBold',
-          'Black',
-        ]) {
-          loader.addFont(rootBundle.load('assets/fonts/Nunito-$weight.ttf'));
-        }
-        await loader.load();
-      }
+      await _loadNunito();
       tester.view.physicalSize =
           const Size(320, 568) * tester.view.devicePixelRatio;
       addTearDown(tester.view.reset);
@@ -1106,4 +1095,26 @@ void main() {
       await tester.pumpAndSettle();
     },
   );
+
+  testWidgets('a typed amount is wholly visible in large type', (tester) async {
+    await _loadNunito();
+    tester.view.physicalSize =
+        const Size(320, 568) * tester.view.devicePixelRatio;
+    addTearDown(tester.view.reset);
+    final harness = await MobileTestHarness.create();
+    await tester.pumpWidget(
+      harness.screen(const TransactionFormScreen(), textScale: 2),
+    );
+    await tester.pumpAndSettle();
+    final field = find.descendant(
+      of: _amount,
+      matching: find.byType(Scrollable),
+    );
+    for (final amount in ['8', '128.50', '1234567.89', '1234567890123.45']) {
+      await tester.enterText(_amount, amount);
+      await tester.pumpAndSettle();
+      final position = tester.state<ScrollableState>(field).position;
+      expect(position.maxScrollExtent, 0, reason: amount);
+    }
+  });
 }

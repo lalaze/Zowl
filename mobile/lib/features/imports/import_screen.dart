@@ -45,7 +45,8 @@ class _ImportScreenState extends ConsumerState<ImportScreen> {
 
   void _refreshJobs() {
     setState(() {
-      _jobs = ref.read(repositoryProvider).recognitionJobs();
+      // The list shows a failure, but only from its next build on.
+      _jobs = ref.read(repositoryProvider).recognitionJobs()..ignore();
     });
   }
 
@@ -194,8 +195,10 @@ class _ImportScreenState extends ConsumerState<ImportScreen> {
           ref.invalidate(notificationCapturePageProvider(account));
           _refreshJobs();
           await Future.wait([
-            _jobs,
-            ref.read(notificationCapturePageProvider(account).future),
+            requestAnswered(_jobs),
+            requestAnswered(
+              ref.read(notificationCapturePageProvider(account).future),
+            ),
           ]);
         },
         child: SkyScrollScope(

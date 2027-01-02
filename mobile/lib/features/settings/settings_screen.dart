@@ -40,12 +40,13 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   Future<void> _saveName() async {
     final user = ref.read(authControllerProvider).value;
     if (user == null || _name.text.trim().isEmpty) return;
+    final auth = ref.read(authControllerProvider.notifier);
     setState(() => _saving = true);
     try {
       final updated = await ref
           .read(repositoryProvider)
           .updateProfile(user, displayName: _name.text.trim());
-      ref.read(authControllerProvider.notifier).replaceUser(updated);
+      auth.replaceUser(updated);
       if (mounted) {
         context.showMessage(tr('Nickname updated', '昵称已更新'));
       }
@@ -61,11 +62,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   Future<void> _setAvatar(String avatar) async {
     final user = ref.read(authControllerProvider).value;
     if (user == null) return;
+    final auth = ref.read(authControllerProvider.notifier);
     try {
       final updated = await ref
           .read(repositoryProvider)
           .updateProfile(user, avatarPreset: avatar);
-      ref.read(authControllerProvider.notifier).replaceUser(updated);
+      auth.replaceUser(updated);
     } on ApiException catch (error) {
       if (mounted) {
         context.showMessage(error.message);

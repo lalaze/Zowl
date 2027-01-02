@@ -463,7 +463,7 @@ void main() {
   });
 
   testWidgets(
-    'reload failure after loading shows error instead of stale revision data',
+    'reload failure after loading says so and allows no change to stale data',
     (tester) async {
       final harness = await MobileTestHarness.create();
       var calls = 0;
@@ -488,13 +488,20 @@ void main() {
       container.invalidate(transactionProvider);
       await tester.pumpAndSettle();
 
-      expect(find.text('Reload failed'), findsOneWidget);
-      expect(find.text('Void'), findsNothing);
+      expect(find.text('Could not refresh: Reload failed'), findsOneWidget);
+      await _showActions(tester);
+      for (final action in ['Amend transaction', 'Void']) {
+        final button = find.ancestor(
+          of: find.text(action),
+          matching: find.bySubtype<ButtonStyleButton>(),
+        );
+        expect(tester.widget<ButtonStyleButton>(button).enabled, isFalse);
+      }
     },
   );
 
   testWidgets(
-    'transient retry keeps the tapped preview visible instead of flashing error',
+    'a failed first load keeps the tapped preview until Retry loads the rest',
     (tester) async {
       final harness = await MobileTestHarness.create();
       var calls = 0;
@@ -510,10 +517,8 @@ void main() {
         return testOrderTransaction;
       };
       await tester.pumpWidget(
-        ProviderScope(
+        ZowlScope(
           overrides: harness.overrides,
-          retry: (count, _) =>
-              count == 0 ? const Duration(milliseconds: 50) : null,
           child: MaterialApp(
             home: TransactionDetailScreen(id: 'tx-1', initial: testTransaction),
           ),
@@ -522,8 +527,7 @@ void main() {
       await tester.pump();
       await tester.pump();
 
-      // First failure triggers Riverpod retry: preview stays visible (no full ErrorView),
-      // while an inline refresh notice appears and mutating actions stay disabled.
+      // The preview stays, with a notice, and nothing can be changed.
       expect(find.text('Mountain Cafe'), findsOneWidget);
       expect(find.byType(ErrorView), findsNothing);
       expect(find.textContaining('Temporary hiccup'), findsOneWidget);
@@ -552,8 +556,9 @@ void main() {
         isNull,
       );
 
-      // Retry fires and loads full record with items.
-      await tester.pump(const Duration(milliseconds: 60));
+      await tester.drag(find.byType(CustomScrollView), const Offset(0, 900));
+      await tester.pump();
+      await tester.tap(find.text('Retry'));
       await tester.pumpAndSettle();
       expect(find.text('Items'), findsOneWidget);
       expect(find.textContaining('Temporary hiccup'), findsNothing);
@@ -562,7 +567,7 @@ void main() {
   );
 
   testWidgets(
-    'reload failure during auto-retry keeps loaded value, shows inline retry, and disables amend and void',
+    'reload failure keeps loaded value, shows inline retry, and disables amend and void',
     (tester) async {
       final harness = await MobileTestHarness.create();
       final loaded53 = TransactionItem(
@@ -611,9 +616,8 @@ void main() {
         return loaded60;
       };
       await tester.pumpWidget(
-        ProviderScope(
+        ZowlScope(
           overrides: harness.overrides,
-          retry: (count, _) => count < 2 ? const Duration(seconds: 10) : null,
           child: MaterialApp(
             home: TransactionDetailScreen(id: 'tx-1', initial: testTransaction),
           ),

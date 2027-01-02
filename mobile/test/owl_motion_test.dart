@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:zowl_mobile/core/l10n.dart';
 import 'package:zowl_mobile/core/theme.dart';
-import 'package:zowl_mobile/features/auth/splash_screen.dart';
 import 'package:zowl_mobile/features/common/brand_mark.dart';
 import 'package:zowl_mobile/features/common/owl_motion.dart';
 
@@ -155,7 +154,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 400));
     expect(tester.widget<Opacity>(find.byType(Opacity)).opacity, 1);
 
-    await tester.pumpWidget(_app(const SplashScreen()));
+    await tester.pumpWidget(_app(const OwlLoading.splash()));
     await tester.pump();
     expect(find.byType(Opacity), findsNothing);
     expect(find.byType(LivelyOwl), findsOneWidget);
