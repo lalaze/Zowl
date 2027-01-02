@@ -538,4 +538,142 @@ void main() {
     expect(find.text('Greeting'), findsOneWidget);
     expect(find.text('Docked'), findsNothing);
   });
+
+  testWidgets(
+    'home does not show the previous account after signing in offline',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(390, 844));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final harness = await MobileTestHarness.create();
+      const alice = SessionUser(
+        id: 'user-alice',
+        email: 'alice@zowl.local',
+        displayName: 'Alice',
+        avatarPreset: 'sprout',
+        timezone: 'Asia/Shanghai',
+      );
+      const bob = SessionUser(
+        id: 'user-bob',
+        email: 'bob@zowl.local',
+        displayName: 'Bob',
+        avatarPreset: 'sprout',
+        timezone: 'Asia/Shanghai',
+      );
+      harness.repository.user = alice;
+      harness.repository.statisticsValue = StatisticsOverview(
+        month: '2026-07',
+        currency: 'CNY',
+        summary: const FlowSummary(
+          grossExpenseMinor: 123456,
+          refundMinor: 0,
+          netExpenseMinor: 123456,
+          incomeMinor: 999900,
+          transferMinor: 0,
+          balanceMinor: 876444,
+          expenseCount: 1,
+          refundCount: 0,
+          incomeCount: 1,
+          transferCount: 0,
+          transactionCount: 2,
+        ),
+        recentTransactions: [
+          TransactionItem.fromJson({
+            ...testTransactionJson,
+            'id': 'tx-alice',
+            'merchantName': 'Alice Private Clinic',
+            'amountMinor': 123456,
+          }),
+        ],
+      );
+
+      await _pumpApp(tester, harness);
+      expect(find.text('Alice Private Clinic'), findsOneWidget);
+
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(ZowlApp)),
+      );
+      await container.read(authControllerProvider.notifier).logout();
+      await tester.pumpAndSettle();
+
+      harness.repository.user = bob;
+      harness.repository.statisticsHandler = (_, _) async =>
+          throw const ApiException(
+            statusCode: 0,
+            code: 'NETWORK_ERROR',
+            message: 'Offline',
+          );
+      await container
+          .read(authControllerProvider.notifier)
+          .login('bob@zowl.local', 'password123456');
+      await tester.pumpAndSettle();
+
+      expect(find.text('Alice Private Clinic'), findsNothing);
+      expect(find.textContaining('8,764.44'), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'retrying a failed home refresh while still offline does not throw',
+    (tester) async {
+      final harness = await MobileTestHarness.create();
+      await tester.pumpWidget(harness.screen(const HomeScreen()));
+      await tester.pumpAndSettle();
+      expect(find.text('Mountain Cafe'), findsOneWidget);
+
+      harness.repository.statisticsHandler = (_, _) async =>
+          throw const ApiException(
+            statusCode: 0,
+            code: 'NETWORK_ERROR',
+            message: 'Offline',
+          );
+      ProviderScope.containerOf(
+        tester.element(find.byType(HomeScreen)),
+      ).invalidate(statisticsProvider);
+      await tester.pumpAndSettle();
+      expect(find.text('Could not refresh: Offline'), findsOneWidget);
+
+      await tester.tap(find.text('Retry'));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(find.text('Could not refresh: Offline'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'retrying a failed home refresh ignores repeated taps while loading',
+    (tester) async {
+      final harness = await MobileTestHarness.create();
+      await tester.pumpWidget(harness.screen(const HomeScreen()));
+      await tester.pumpAndSettle();
+
+      harness.repository.statisticsHandler = (_, _) async =>
+          throw const ApiException(
+            statusCode: 0,
+            code: 'NETWORK_ERROR',
+            message: 'Offline',
+          );
+      ProviderScope.containerOf(
+        tester.element(find.byType(HomeScreen)),
+      ).invalidate(statisticsProvider);
+      await tester.pumpAndSettle();
+      expect(find.text('Could not refresh: Offline'), findsOneWidget);
+
+      final pending = Completer<StatisticsOverview>();
+      var calls = 0;
+      harness.repository.statisticsHandler = (_, _) {
+        calls++;
+        return pending.future;
+      };
+      await tester.tap(find.text('Retry'));
+      await tester.pump();
+      if (find.text('Retry').evaluate().isNotEmpty) {
+        await tester.tap(find.text('Retry'));
+        await tester.pump();
+      }
+      expect(calls, 1);
+
+      pending.complete(testStatistics);
+      await tester.pumpAndSettle();
+    },
+  );
 }

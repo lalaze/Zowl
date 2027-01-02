@@ -1,13 +1,17 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:zowl_mobile/core/api.dart';
 import 'package:zowl_mobile/core/l10n.dart';
 import 'package:zowl_mobile/core/models.dart';
+import 'package:zowl_mobile/core/providers.dart';
 import 'package:zowl_mobile/features/transactions/transaction_form_screen.dart';
+import 'package:zowl_mobile/main.dart';
 
 import 'support/fixtures.dart';
+import 'support/ledger_clock.dart';
 import 'support/test_harness.dart';
 
 Finder get _amount => find.byType(TextFormField).first;
@@ -755,6 +759,151 @@ void main() {
         expect(harness.repository.createInputs, isEmpty, reason: invalid);
         expect(find.text('Enter a valid amount'), findsOneWidget);
       }
+    },
+  );
+
+  testWidgets(
+    'entry does not keep the previous account categories after switching accounts offline',
+    (tester) async {
+      pinLedgerClock();
+      await tester.binding.setSurfaceSize(const Size(390, 844));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final harness = await MobileTestHarness.create();
+      const alice = SessionUser(
+        id: 'user-alice',
+        email: 'alice@zowl.local',
+        displayName: 'Alice',
+        avatarPreset: 'sprout',
+        timezone: 'Asia/Shanghai',
+      );
+      const bob = SessionUser(
+        id: 'user-bob',
+        email: 'bob@zowl.local',
+        displayName: 'Bob',
+        avatarPreset: 'sprout',
+        timezone: 'Asia/Shanghai',
+      );
+      harness.repository.user = alice;
+      harness.repository.categoryItems = const [
+        Category(
+          id: 'cat-alice-secret',
+          name: 'Alice Secret Debt',
+          kind: 'expense',
+        ),
+      ];
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: harness.overrides,
+          retry: (_, _) => null,
+          child: const ZowlApp(),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(ZowlApp)),
+      );
+      container.read(routerProvider).push('/transactions/new');
+      await tester.pumpAndSettle();
+      expect(find.text('Alice Secret Debt'), findsOneWidget);
+
+      await container.read(authControllerProvider.notifier).logout();
+      await tester.pumpAndSettle();
+
+      harness.repository.user = bob;
+      harness.repository.categoriesHandler = () async =>
+          throw const ApiException(
+            statusCode: 0,
+            code: 'NETWORK_ERROR',
+            message: 'Offline',
+          );
+      await container
+          .read(authControllerProvider.notifier)
+          .login('bob@zowl.local', 'password123456');
+      await tester.pumpAndSettle();
+      container.read(routerProvider).push('/transactions/new');
+      await tester.pumpAndSettle();
+
+      expect(find.text('Alice Secret Debt'), findsNothing);
+      expect(find.text('Offline'), findsOneWidget);
+      expect(find.text('Retry'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'a long save error beside the button does not overflow above the keyboard',
+    (tester) async {
+      for (final family in ['Nunito', 'Roboto']) {
+        final loader = FontLoader(family);
+        for (final weight in [
+          'Regular',
+          'Medium',
+          'SemiBold',
+          'Bold',
+          'ExtraBold',
+          'Black',
+        ]) {
+          loader.addFont(rootBundle.load('assets/fonts/Nunito-$weight.ttf'));
+        }
+        await loader.load();
+      }
+      const size = Size(320, 568);
+      tester.view.physicalSize = size * tester.view.devicePixelRatio;
+      addTearDown(tester.view.reset);
+
+      final harness = await MobileTestHarness.create();
+      harness.repository.createHandler = (_) async => throw const ApiException(
+        statusCode: 500,
+        code: 'SERVER_ERROR',
+        message:
+            'Unable to save transaction right now because the server timed out waiting for confirmation. Please check your connection and try again.',
+      );
+      await tester.pumpWidget(
+        harness.screen(const TransactionFormScreen(), textScale: 1.5),
+      );
+      await tester.pumpAndSettle();
+      await tester.enterText(_amount, '12.34');
+      tester.view.viewInsets = FakeViewPadding(
+        bottom: 280 * tester.view.devicePixelRatio,
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Confirm and post'));
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+      expect(
+        tester.getSize(find.byType(CustomScrollView)).height,
+        greaterThan(0),
+      );
+    },
+  );
+
+  testWidgets(
+    'validation failure clears a stale save error beside the submit button',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(390, 844));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final harness = await MobileTestHarness.create();
+      harness.repository.createHandler = (_) async => throw const ApiException(
+        statusCode: 0,
+        code: 'NETWORK_ERROR',
+        message: 'Offline',
+      );
+      await tester.pumpWidget(harness.screen(const TransactionFormScreen()));
+      await tester.pumpAndSettle();
+
+      await tester.enterText(_amount, '12.34');
+      await tester.tap(find.text('Confirm and post'));
+      await tester.pumpAndSettle();
+      expect(find.text('Offline'), findsOneWidget);
+
+      await tester.enterText(_amount, '');
+      await tester.tap(find.text('Confirm and post'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Enter a valid amount'), findsOneWidget);
+      expect(find.text('Offline'), findsNothing);
     },
   );
 }

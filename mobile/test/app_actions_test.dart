@@ -1,12 +1,15 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:zowl_mobile/core/theme.dart';
 import 'package:zowl_mobile/core/api.dart';
 import 'package:zowl_mobile/core/models.dart';
 import 'package:zowl_mobile/core/providers.dart';
+import 'package:zowl_mobile/features/common/feedback.dart';
+import 'package:zowl_mobile/features/transactions/transaction_detail_screen.dart';
 import 'package:zowl_mobile/main.dart';
 
 import 'support/fixtures.dart';
@@ -563,6 +566,56 @@ void main() {
         repo.notificationCaptureSettingsInputs.single['autoPostMaxAmountMinor'],
         0,
       );
+    },
+  );
+
+  testWidgets(
+    'void confirmation keeps large amount and time readable at 2x text scale',
+    (tester) async {
+      for (final family in ['Nunito', 'Roboto']) {
+        final loader = FontLoader(family);
+        for (final weight in [
+          'Regular',
+          'Medium',
+          'SemiBold',
+          'Bold',
+          'ExtraBold',
+          'Black',
+        ]) {
+          loader.addFont(rootBundle.load('assets/fonts/Nunito-$weight.ttf'));
+        }
+        await loader.load();
+      }
+      await tester.binding.setSurfaceSize(const Size(360, 800));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final harness = await MobileTestHarness.create();
+      harness.repository.transactionValue = TransactionItem.fromJson({
+        ...testTransactionJson,
+        'amountMinor': 1234567890,
+        'currency': 'CNY',
+        'merchantName': 'Long Name Chain Store West Lake Branch',
+      });
+      await tester.pumpWidget(
+        harness.screen(
+          const TransactionDetailScreen(id: 'tx-1'),
+          textScale: 2.0,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.scrollUntilVisible(find.text('Void'), 200);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Void'));
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+      final dialogPayment = find.byType(DialogPayment);
+      expect(dialogPayment, findsOneWidget);
+      final timeBox = find.descendant(
+        of: dialogPayment,
+        matching: find.byType(FittedBox),
+      );
+      expect(tester.getSize(timeBox).width, greaterThan(0));
     },
   );
 }
