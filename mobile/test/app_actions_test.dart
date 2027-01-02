@@ -357,7 +357,8 @@ void main() {
     );
     pending.complete({'status': 'completed'});
     await tester.pumpAndSettle();
-    expect(await container.read(pendingReviewCountProvider.future), 0);
+    final account = container.read(currentAccount);
+    expect(await container.read(pendingReviewCountProvider(account).future), 0);
   });
   testWidgets('adding a missing merchant keeps the name if posting fails', (
     tester,
@@ -611,11 +612,24 @@ void main() {
       expect(tester.takeException(), isNull);
       final dialogPayment = find.byType(DialogPayment);
       expect(dialogPayment, findsOneWidget);
-      final timeBox = find.descendant(
+      // Both at their full size, inside the dialog, neither over the other.
+      final dialog = tester.getRect(find.byType(AlertDialog));
+      final time = find.descendant(
         of: dialogPayment,
-        matching: find.byType(FittedBox),
+        matching: find.textContaining(RegExp(r'\d:\d\d')),
       );
-      expect(tester.getSize(timeBox).width, greaterThan(0));
+      final amount = find.descendant(
+        of: dialogPayment,
+        matching: find.textContaining('12,345,678.90'),
+      );
+      expect(tester.getRect(time).size, tester.getSize(time));
+      expect(tester.getRect(time).height, greaterThanOrEqualTo(24));
+      expect(tester.getRect(amount).height, greaterThanOrEqualTo(24));
+      for (final part in [time, amount]) {
+        expect(tester.getRect(part).left, greaterThan(dialog.left));
+        expect(tester.getRect(part).right, lessThan(dialog.right));
+      }
+      expect(tester.getRect(time).overlaps(tester.getRect(amount)), isFalse);
     },
   );
 }

@@ -119,29 +119,27 @@ class DialogPayment extends StatelessWidget {
           style: theme.titleMedium,
         ),
         const SizedBox(height: 2),
-        Row(
+        // Together on a line when they fit, else the amount goes below. Only an
+        // amount wider than the whole dialog shrinks.
+        Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
           spacing: 10,
           children: [
-            // In large type the time shrinks; the amount keeps its size.
-            Expanded(
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                alignment: AlignmentDirectional.centerStart,
-                child: Text(
-                  time,
-                  style: theme.bodySmall?.copyWith(
-                    fontFeatures: tabularFigures,
-                  ),
-                ),
-              ),
-            ),
             Text(
-              amount,
-              style: TextStyle(
-                color: t.ink,
-                fontSize: 17,
-                fontWeight: FontWeight.w800,
-                fontFeatures: tabularFigures,
+              time,
+              style: theme.bodySmall?.copyWith(fontFeatures: tabularFigures),
+            ),
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                amount,
+                style: TextStyle(
+                  color: t.ink,
+                  fontSize: 17,
+                  fontWeight: FontWeight.w800,
+                  fontFeatures: tabularFigures,
+                ),
               ),
             ),
           ],

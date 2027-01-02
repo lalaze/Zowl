@@ -24,6 +24,8 @@ Future<void> _reveal(WidgetTester tester, Finder finder) async {
 }
 
 Future<void> _settle(WidgetTester tester) async {
+  // The session check, then the form's own data.
+  await tester.pump();
   await tester.pump();
   await tester.pump(const Duration(milliseconds: 500));
 }
@@ -34,7 +36,8 @@ Future<void> _settle(WidgetTester tester) async {
     routes: [
       GoRoute(
         path: '/form',
-        builder: (_, _) => TransactionFormScreen(initial: initial),
+        builder: (_, _) =>
+            AfterSessionCheck(child: TransactionFormScreen(initial: initial)),
       ),
       GoRoute(
         path: '/transactions/:id',
@@ -432,10 +435,12 @@ void main() {
       routes: [
         GoRoute(
           path: '/',
-          builder: (context, _) => Scaffold(
-            body: TextButton(
-              onPressed: () => context.push('/form'),
-              child: const Text('OPEN'),
+          builder: (context, _) => AfterSessionCheck(
+            child: Scaffold(
+              body: TextButton(
+                onPressed: () => context.push('/form'),
+                child: const Text('OPEN'),
+              ),
             ),
           ),
         ),
@@ -603,7 +608,9 @@ void main() {
             ),
             GoRoute(
               path: '/form',
-              builder: (_, _) => TransactionFormScreen(initial: initial),
+              builder: (_, _) => AfterSessionCheck(
+                child: TransactionFormScreen(initial: initial),
+              ),
             ),
           ],
         );
@@ -906,4 +913,71 @@ void main() {
       expect(find.text('Offline'), findsNothing);
     },
   );
+
+  testWidgets('entry keeps its categories while a failed refresh is retried', (
+    tester,
+  ) async {
+    final harness = await MobileTestHarness.create();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: harness.overrides,
+        // As in the app: Riverpod tries again by itself.
+        retry: (_, _) => const Duration(seconds: 30),
+        child: const MaterialApp(
+          home: AfterSessionCheck(child: TransactionFormScreen()),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Food'), findsOneWidget);
+
+    harness.repository.categoriesHandler = () async =>
+        throw const ApiException(
+          statusCode: 0,
+          code: 'NETWORK_ERROR',
+          message: 'Offline',
+        );
+    ProviderScope.containerOf(
+      tester.element(find.byType(TransactionFormScreen)),
+    ).invalidate(categoriesProvider);
+    await _settle(tester);
+    expect(find.text('Food'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('a long save error can be read to its end above the keyboard', (
+    tester,
+  ) async {
+    tester.view.physicalSize =
+        const Size(320, 568) * tester.view.devicePixelRatio;
+    addTearDown(tester.view.reset);
+    final harness = await MobileTestHarness.create();
+    final message = '${'The server did not answer. ' * 12}THE END';
+    harness.repository.createHandler = (_) async => throw ApiException(
+      statusCode: 500,
+      code: 'SERVER_ERROR',
+      message: message,
+    );
+    await tester.pumpWidget(harness.screen(const TransactionFormScreen()));
+    await tester.pumpAndSettle();
+    await tester.enterText(_amount, '12.34');
+    tester.view.viewInsets = FakeViewPadding(
+      bottom: 280 * tester.view.devicePixelRatio,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Confirm and post'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+
+    final button = tester.getRect(find.text('Confirm and post'));
+    await tester.drag(
+      find.byIcon(Icons.error_rounded),
+      const Offset(0, -2000),
+    );
+    await tester.pumpAndSettle();
+    expect(tester.getRect(find.text(message)).bottom, lessThan(button.top));
+    // Scrolling the message moves nothing else.
+    expect(tester.getRect(find.text('Confirm and post')), button);
+  });
 }

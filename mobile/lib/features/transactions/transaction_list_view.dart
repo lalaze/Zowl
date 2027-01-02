@@ -33,13 +33,17 @@ extension _TransactionListView on _TransactionListScreenState {
         _dates != null;
     final hasAnyFilter =
         hasAdvancedFilters || _type != null || _search.text.trim().isNotEmpty;
+    final account = ref.watch(currentAccount);
     final monthOverview = ref.watch(
-      statisticsProvider('${monthKey(ref.watch(ledgerTodayProvider))}|CNY'),
+      statisticsProvider((
+        account,
+        '${monthKey(ref.watch(ledgerTodayProvider))}|CNY',
+      )),
     );
     final categoryName = _categoryId == null
         ? null
         : ref
-              .watch(categoriesProvider)
+              .watch(categoriesProvider(account))
               .value
               ?.where((item) => item.id == _categoryId)
               .firstOrNull

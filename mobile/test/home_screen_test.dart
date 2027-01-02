@@ -676,4 +676,69 @@ void main() {
       await tester.pumpAndSettle();
     },
   );
+
+  testWidgets('pulling to refresh while offline keeps the month and says so', (
+    tester,
+  ) async {
+    final harness = await MobileTestHarness.create();
+    await tester.pumpWidget(harness.screen(const HomeScreen()));
+    await tester.pumpAndSettle();
+    harness.repository.statisticsHandler = (_, _) async =>
+        throw const ApiException(
+          statusCode: 0,
+          code: 'NETWORK_ERROR',
+          message: 'Offline',
+        );
+
+    for (var pull = 0; pull < 2; pull++) {
+      await tester.fling(
+        find.byType(CustomScrollView),
+        const Offset(0, 400),
+        1000,
+      );
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(find.byType(RefreshProgressIndicator), findsNothing);
+      expect(find.text('Could not refresh: Offline'), findsOneWidget);
+      expect(find.text('Mountain Cafe'), findsOneWidget);
+    }
+  });
+
+  testWidgets('a failed refresh keeps the month while automatic retries go on', (
+    tester,
+  ) async {
+    final harness = await MobileTestHarness.create();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: harness.overrides,
+        // As in the app: Riverpod tries again by itself.
+        retry: (_, _) => const Duration(seconds: 30),
+        child: const ZowlApp(),
+      ),
+    );
+    await tester.pumpAndSettle();
+    harness.repository.statisticsHandler = (_, _) async =>
+        throw const ApiException(
+          statusCode: 0,
+          code: 'NETWORK_ERROR',
+          message: 'Offline',
+        );
+    ProviderScope.containerOf(
+      tester.element(find.byType(HomeScreen)),
+    ).invalidate(statisticsProvider);
+    // Not pumpAndSettle: the owl keeps moving while a retry is due.
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.pump(const Duration(milliseconds: 100));
+
+    expect(find.text('Mountain Cafe'), findsOneWidget);
+    final button = find.widgetWithText(TextButton, 'Retry');
+    await tester.tap(button);
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(tester.widget<TextButton>(button).enabled, isTrue);
+    expect(find.text('Mountain Cafe'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    await tester.pumpWidget(const SizedBox());
+  });
 }

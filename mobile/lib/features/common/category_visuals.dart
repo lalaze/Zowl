@@ -23,7 +23,9 @@ class CategoryVisual {
 /// ("setState() or markNeedsBuild() called during build").
 Map<String, Category> watchCategoryLookup(WidgetRef ref) {
   final categories = ref.watch(
-    categoriesProvider.select((state) => state.value),
+    categoriesProvider(
+      ref.watch(currentAccount),
+    ).select((state) => state.value),
   );
   if (categories == null) return const {};
   return _categoryLookups[categories] ??= {

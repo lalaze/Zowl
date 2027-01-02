@@ -37,7 +37,8 @@ class _TransactionDetailScreenState
   @override
   Widget build(BuildContext context) {
     final id = widget.id;
-    final result = ref.watch(transactionProvider(id));
+    final provider = transactionProvider((ref.watch(currentAccount), id));
+    final result = ref.watch(provider);
     final preview = widget.initial?.id == id ? widget.initial : null;
     final failedWithoutRetry = result.hasError && !result.isLoading;
     final item = failedWithoutRetry ? null : (result.value ?? preview);
@@ -83,7 +84,7 @@ class _TransactionDetailScreenState
                 child: fullError != null
                     ? ErrorView(
                         error: fullError,
-                        onRetry: () => ref.invalidate(transactionProvider(id)),
+                        onRetry: () => ref.invalidate(provider),
                       )
                     : const PageLoading(),
               ),
@@ -101,6 +102,7 @@ class _TransactionDetailScreenState
   }) {
     final t = context.ze;
     final id = widget.id;
+    final provider = transactionProvider((ref.watch(currentAccount), id));
     final order = item.orderDetails;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -108,7 +110,10 @@ class _TransactionDetailScreenState
         if (inlineError != null)
           RefreshFailedCard(
             error: inlineError,
-            onRetry: () => ref.invalidate(transactionProvider(id)),
+            onRetry: () {
+              ref.invalidate(provider);
+              return requestAnswered(ref, provider);
+            },
           ),
         ZeGroup(
           children: [
@@ -170,7 +175,7 @@ class _TransactionDetailScreenState
               ? null
               : () async {
                   await context.push('/transactions/$id/edit', extra: item);
-                  ref.invalidate(transactionProvider(id));
+                  ref.invalidate(provider);
                 },
           icon: const Icon(Icons.edit_rounded),
           label: Text(tr('Amend transaction', '修改交易')),

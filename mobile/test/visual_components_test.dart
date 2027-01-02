@@ -46,7 +46,7 @@ Widget showcase(
 }) => ProviderScope(
   overrides: [
     categoriesProvider.overrideWith(
-      (ref) async => const [
+      (ref, _) async => const [
         Category(
           id: 'food',
           name: 'Food',
@@ -203,7 +203,9 @@ void main() {
     final semantics = tester.ensureSemantics();
     await tester.pumpWidget(
       ProviderScope(
-        overrides: [categoriesProvider.overrideWith((ref) async => const [])],
+        overrides: [
+          categoriesProvider.overrideWith((ref, _) async => const []),
+        ],
         child: MaterialApp(
           theme: buildTheme(AccentColor.amber, Brightness.light),
           home: Scaffold(
@@ -268,7 +270,9 @@ void main() {
     final semantics = tester.ensureSemantics();
     await tester.pumpWidget(
       ProviderScope(
-        overrides: [categoriesProvider.overrideWith((ref) async => const [])],
+        overrides: [
+          categoriesProvider.overrideWith((ref, _) async => const []),
+        ],
         child: MaterialApp(
           theme: buildTheme(AccentColor.amber, Brightness.light),
           home: const Scaffold(
@@ -352,7 +356,9 @@ void main() {
     final semantics = tester.ensureSemantics();
     await tester.pumpWidget(
       ProviderScope(
-        overrides: [categoriesProvider.overrideWith((ref) async => const [])],
+        overrides: [
+          categoriesProvider.overrideWith((ref, _) async => const []),
+        ],
         child: MaterialApp(
           theme: buildTheme(AccentColor.amber, Brightness.light),
           home: Scaffold(

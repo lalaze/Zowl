@@ -109,7 +109,11 @@ extension _TransactionFormLogic on _TransactionFormScreenState {
 
   Future<void> _submit({String? duplicateDigest}) async {
     if (_saving && duplicateDigest == null) return;
-    if (!_key.currentState!.validate()) return;
+    if (!_key.currentState!.validate()) {
+      // The fields now say what is wrong; the last save's failure is over.
+      _update(() => _error = null);
+      return;
+    }
     if (_editing && _expectedRevisionId == null) {
       _update(
         () => _error = tr(
@@ -161,7 +165,7 @@ extension _TransactionFormLogic on _TransactionFormScreenState {
         );
       }
       refreshLedger(ref);
-      ref.invalidate(transactionProvider(id));
+      ref.invalidate(transactionProvider((ref.read(currentAccount), id)));
       if (!_editing && _postAnother) {
         _update(() {
           _amount.clear();

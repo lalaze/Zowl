@@ -46,17 +46,33 @@ class ErrorView extends StatelessWidget {
 }
 
 /// Heads content that is still shown although its latest refresh failed.
-class RefreshFailedCard extends StatelessWidget {
+class RefreshFailedCard extends StatefulWidget {
   const RefreshFailedCard({
     super.key,
     required this.error,
     required this.onRetry,
   });
   final Object error;
-  final VoidCallback onRetry;
+
+  /// The button stays off until this completes. It must not throw.
+  final Future<void> Function() onRetry;
+
+  @override
+  State<RefreshFailedCard> createState() => _RefreshFailedCardState();
+}
+
+class _RefreshFailedCardState extends State<RefreshFailedCard> {
+  bool _retrying = false;
+
+  Future<void> _retry() async {
+    setState(() => _retrying = true);
+    await widget.onRetry();
+    if (mounted) setState(() => _retrying = false);
+  }
 
   @override
   Widget build(BuildContext context) {
+    final error = widget.error;
     final t = context.ze;
     return ZeCard(
       tone: ZeTone.danger,
@@ -76,7 +92,10 @@ class RefreshFailedCard extends StatelessWidget {
               ),
             ),
           ),
-          TextButton(onPressed: onRetry, child: Text(tr('Retry', '重试'))),
+          TextButton(
+            onPressed: _retrying ? null : _retry,
+            child: Text(tr('Retry', '重试')),
+          ),
         ],
       ),
     );

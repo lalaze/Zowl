@@ -40,12 +40,13 @@ class _NotificationCaptureScreenState
 
   Future<void> _refresh() async {
     refreshLedger(ref);
+    final account = ref.read(currentAccount);
     NotificationCapturePage page;
     try {
       page = await ref.read(
         (_page == 1
-                ? notificationCapturePageProvider
-                : notificationCapturePagesProvider(_page))
+                ? notificationCapturePageProvider(account)
+                : notificationCapturePagesProvider((account, _page)))
             .future,
       );
     } catch (_) {
@@ -309,9 +310,10 @@ class _NotificationCaptureScreenState
 
   @override
   Widget build(BuildContext context) {
+    final account = ref.watch(currentAccount);
     final pageProvider = _page == 1
-        ? notificationCapturePageProvider
-        : notificationCapturePagesProvider(_page);
+        ? notificationCapturePageProvider(account)
+        : notificationCapturePagesProvider((account, _page));
     ref.listen(pageProvider, (_, next) {
       final items = next.value?.items;
       if (items == null) return;
@@ -329,11 +331,11 @@ class _NotificationCaptureScreenState
       }
     });
     final page = ref.watch(pageProvider);
-    final jobs = ref.watch(recognitionJobsProvider);
+    final jobs = ref.watch(recognitionJobsProvider(account));
     final due = watchDueExpenseCount(ref);
-    final history = ref.watch(notificationHistoryProvider);
+    final history = ref.watch(notificationHistoryProvider(account));
     final categories =
-        ref.watch(categoriesProvider).value ?? const <Category>[];
+        ref.watch(categoriesProvider(account)).value ?? const <Category>[];
     final currentItems = page.value?.items ?? const <NotificationCaptureItem>[];
     final uniqueIds = [
       for (final item in currentItems)
@@ -417,8 +419,9 @@ class _NotificationCaptureScreenState
                             _RecognitionJobsSection(
                               jobs: jobs,
                               pageLoading: page.isLoading,
-                              onRetry: () =>
-                                  ref.invalidate(recognitionJobsProvider),
+                              onRetry: () => ref.invalidate(
+                                recognitionJobsProvider(account),
+                              ),
                               onOpenJob: (jobId) async {
                                 await context.push(
                                   '/imports/screenshots/$jobId',
@@ -461,8 +464,9 @@ class _NotificationCaptureScreenState
                               history: history,
                               pageLoading: page.isLoading,
                               categories: categories,
-                              onRetry: () =>
-                                  ref.invalidate(notificationHistoryProvider),
+                              onRetry: () => ref.invalidate(
+                                notificationHistoryProvider(account),
+                              ),
                               onOpenTransaction: (id) =>
                                   context.push('/transactions/$id'),
                             ),

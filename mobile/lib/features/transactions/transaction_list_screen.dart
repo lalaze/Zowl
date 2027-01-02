@@ -242,7 +242,12 @@ class _TransactionListScreenState extends ConsumerState<TransactionListScreen> {
         _regroup();
       });
       if (!more || overlap != null) {
-        ref.invalidate(statisticsProvider('${monthKey(_ledgerNow)}|CNY'));
+        ref.invalidate(
+          statisticsProvider((
+            ref.read(currentAccount),
+            '${monthKey(_ledgerNow)}|CNY',
+          )),
+        );
       }
     } on ApiException catch (error) {
       if (!mounted || generation != _generation) return;

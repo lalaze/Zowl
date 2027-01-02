@@ -179,20 +179,23 @@ class _ImportScreenState extends ConsumerState<ImportScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final provider = ref.watch(recognitionProviderInfoProvider);
-    final notificationPage = ref.watch(notificationCapturePageProvider);
+    final account = ref.watch(currentAccount);
+    final provider = ref.watch(recognitionProviderInfoProvider(account));
+    final notificationPage = ref.watch(
+      notificationCapturePageProvider(account),
+    );
     final pendingNotifications = notificationPage.value?.pendingCount ?? 0;
     final t = context.ze;
     return Scaffold(
       body: RefreshIndicator(
         edgeOffset: skyBarExtent(context),
         onRefresh: () async {
-          ref.invalidate(recognitionProviderInfoProvider);
-          ref.invalidate(notificationCapturePageProvider);
+          ref.invalidate(recognitionProviderInfoProvider(account));
+          ref.invalidate(notificationCapturePageProvider(account));
           _refreshJobs();
           await Future.wait([
             _jobs,
-            ref.read(notificationCapturePageProvider.future),
+            ref.read(notificationCapturePageProvider(account).future),
           ]);
         },
         child: SkyScrollScope(
@@ -404,7 +407,9 @@ class _ImportScreenState extends ConsumerState<ImportScreen> {
                                 : null,
                             onTap: () async {
                               await context.push('/imports/notifications');
-                              ref.invalidate(notificationCapturePageProvider);
+                              ref.invalidate(
+                                notificationCapturePageProvider(account),
+                              );
                             },
                           ),
                         ],

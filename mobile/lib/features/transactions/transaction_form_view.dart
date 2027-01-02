@@ -4,10 +4,11 @@ const _quickCategoryCount = 7;
 
 extension _TransactionFormView on _TransactionFormScreenState {
   Widget _buildTransactionForm(BuildContext context) {
-    final categories = ref.watch(categoriesProvider);
+    final account = ref.watch(currentAccount);
+    final categories = ref.watch(categoriesProvider(account));
     // Recent entries drive merchant templates and category order.
     final recent =
-        ref.watch(recentEntryTemplatesProvider).value ??
+        ref.watch(recentEntryTemplatesProvider(account)).value ??
         const <TransactionItem>[];
     final merchants = <String>{};
     final templates = recent
@@ -73,8 +74,10 @@ extension _TransactionFormView on _TransactionFormScreenState {
                       ),
                     ),
                     categories.when(
-                      // Categories loaded earlier are enough to record with.
+                      // Categories loaded earlier are enough to record with,
+                      // also while Riverpod retries a failed refresh.
                       skipError: true,
+                      skipLoadingOnReload: categories.hasValue,
                       loading: () => const SliverFillRemaining(
                         hasScrollBody: false,
                         child: PageLoading(),
@@ -83,7 +86,8 @@ extension _TransactionFormView on _TransactionFormScreenState {
                         hasScrollBody: false,
                         child: ErrorView(
                           error: error,
-                          onRetry: () => ref.invalidate(categoriesProvider),
+                          onRetry: () =>
+                              ref.invalidate(categoriesProvider(account)),
                         ),
                       ),
                       data: (items) => SliverPadding(

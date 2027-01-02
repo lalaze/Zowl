@@ -485,7 +485,7 @@ void main() {
       final container = ProviderScope.containerOf(
         tester.element(find.byType(TransactionDetailScreen)),
       );
-      container.invalidate(transactionProvider('tx-1'));
+      container.invalidate(transactionProvider);
       await tester.pumpAndSettle();
 
       expect(find.text('Reload failed'), findsOneWidget);
@@ -625,7 +625,7 @@ void main() {
       final container = ProviderScope.containerOf(
         tester.element(find.byType(TransactionDetailScreen)),
       );
-      container.invalidate(transactionProvider('tx-1'));
+      container.invalidate(transactionProvider);
       await tester.pump();
       await tester.pump();
 

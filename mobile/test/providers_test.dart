@@ -1,7 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show ProviderListenable;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:zowl_mobile/core/api.dart';
+import 'package:zowl_mobile/core/models.dart';
 import 'package:zowl_mobile/core/providers.dart';
 import 'package:zowl_mobile/core/theme.dart';
 
@@ -175,13 +179,145 @@ void main() {
       final container = _container(harness);
       addTearDown(container.dispose);
 
-      await container.read(categoriesProvider.future);
-      await container.read(statisticsProvider('2026-06|USD').future);
-      await container.read(transactionProvider('tx-public').future);
-      await container.read(recognitionProviderInfoProvider.future);
+      const account = 'user-1';
+      await container.read(categoriesProvider(account).future);
+      await container.read(statisticsProvider((account, '2026-06|USD')).future);
+      await container.read(transactionProvider((account, 'tx-public')).future);
+      await container.read(recognitionProviderInfoProvider(account).future);
 
       expect(statisticsKey, '2026-06|USD');
       expect(transactionId, 'tx-public');
     },
   );
+
+  // What a screen reads for whoever is signed in.
+  final ledgerData =
+      <String, ProviderListenable<AsyncValue<Object?>> Function(String?)>{
+        'categories': categoriesProvider.call,
+        'transaction': (account) => transactionProvider((account, 'tx-1')),
+        'statistics': (account) => statisticsProvider((account, '2026-07|CNY')),
+        'recognition provider': recognitionProviderInfoProvider.call,
+        'pending captures': notificationCapturePageProvider.call,
+        'pending captures, page 2': (account) =>
+            notificationCapturePagesProvider((account, 2)),
+        'capture history': notificationHistoryProvider.call,
+        'recognition jobs': recognitionJobsProvider.call,
+        'pending count': pendingReviewCountProvider.call,
+        'recent entries': recentEntryTemplatesProvider.call,
+        'recurring expenses': accountExpensesProvider.call,
+      };
+
+  void answerAll(
+    FakeZowlRepository repository,
+    Future<Never> Function() answer,
+  ) {
+    repository
+      ..categoriesHandler = answer
+      ..transactionHandler = ((_) => answer())
+      ..statisticsHandler = ((_, _) => answer())
+      ..providerHandler = answer
+      ..notificationCapturesHandler = answer
+      ..jobsHandler = answer
+      ..transactionsHandler = ((_) => answer())
+      ..loadExpenses = answer;
+  }
+
+  for (final expired in [false, true]) {
+    for (final offline in [false, true]) {
+      test(
+        'ledger data never crosses accounts '
+        '(${expired ? 'expired session' : 'signed out'}, '
+        'next account ${offline ? 'fails to load' : 'still loading'})',
+        () async {
+          final harness = await MobileTestHarness.create();
+          final container = _container(harness);
+          addTearDown(container.dispose);
+          await container.read(authControllerProvider.future);
+
+          // One listener per provider that follows the account, as a screen does.
+          final shown = <String, AsyncValue<Object?>>{};
+          final screens = [
+            for (final MapEntry(key: name, value: of) in ledgerData.entries)
+              Provider((ref) {
+                shown[name] = ref.watch(of(ref.watch(currentAccount)));
+              }),
+          ];
+          for (final screen in screens) {
+            container.listen(screen, (_, _) {});
+          }
+          await pumpEventQueue();
+          for (final name in ledgerData.keys) {
+            expect(shown[name]!.hasValue, isTrue, reason: name);
+          }
+
+          if (expired) {
+            harness.tokens.token = null;
+            container
+                .read(sessionInvalidationProvider.notifier)
+                .invalidateSession();
+          } else {
+            await container.read(authControllerProvider.notifier).logout();
+          }
+          await pumpEventQueue();
+          for (final name in ledgerData.keys) {
+            expect(shown[name]!.hasValue, isFalse, reason: '$name signed out');
+          }
+
+          answerAll(
+            harness.repository,
+            offline
+                ? () async => throw _apiError(0, 'Offline')
+                : () => Completer<Never>().future,
+          );
+          harness.repository.user = const SessionUser(
+            id: 'someone-else',
+            email: 'bob@zowl.local',
+            displayName: 'Bob',
+            avatarPreset: 'sprout',
+            timezone: 'Asia/Shanghai',
+          );
+          await container
+              .read(authControllerProvider.notifier)
+              .login('bob@zowl.local', 'password123456');
+          await pumpEventQueue();
+          for (final name in ledgerData.keys) {
+            expect(shown[name]!.hasValue, isFalse, reason: name);
+            expect(shown[name]!.hasError, offline, reason: name);
+          }
+        },
+      );
+    }
+  }
+
+  test('a failed refresh keeps the same account\'s data', () async {
+    final harness = await MobileTestHarness.create();
+    final container = _container(harness);
+    addTearDown(container.dispose);
+    final account = (await container.read(authControllerProvider.future))!.id;
+    for (final of in ledgerData.values) {
+      container.listen(of(account), (_, _) {});
+    }
+    await pumpEventQueue();
+
+    answerAll(harness.repository, () async => throw _apiError(0, 'Offline'));
+    for (final family in [
+      categoriesProvider,
+      transactionProvider,
+      statisticsProvider,
+      recognitionProviderInfoProvider,
+      notificationCapturePageProvider,
+      notificationCapturePagesProvider,
+      notificationHistoryProvider,
+      recognitionJobsProvider,
+      recentEntryTemplatesProvider,
+      accountExpensesProvider,
+    ]) {
+      container.invalidate(family);
+    }
+    await pumpEventQueue();
+    for (final MapEntry(key: name, value: of) in ledgerData.entries) {
+      expect(container.read(of(account)).hasError, isTrue, reason: name);
+      expect(container.read(of(account)).hasValue, isTrue, reason: name);
+    }
+  });
 }

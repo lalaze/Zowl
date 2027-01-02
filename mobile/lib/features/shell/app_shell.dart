@@ -59,7 +59,11 @@ class _AddSheet extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     // Screenshots and captured payments share one review inbox.
-    final pending = ref.watch(pendingReviewCountProvider).value ?? 0;
+    final pending =
+        ref
+            .watch(pendingReviewCountProvider(ref.watch(currentAccount)))
+            .value ??
+        0;
     void open(String route) {
       Navigator.of(context).pop();
       GoRouter.of(context).push(route);

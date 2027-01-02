@@ -3,10 +3,11 @@ part of 'transaction_list_screen.dart';
 extension _TransactionListFilters on _TransactionListScreenState {
   Future<void> _filters() async {
     final List<Category> categories;
+    final provider = categoriesProvider(ref.read(currentAccount));
     try {
-      categories = await (ref.read(categoriesProvider).hasError
-          ? ref.refresh(categoriesProvider.future)
-          : ref.read(categoriesProvider.future));
+      categories = await (ref.read(provider).hasError
+          ? ref.refresh(provider.future)
+          : ref.read(provider.future));
     } on ApiException catch (error) {
       if (mounted) context.showMessage(error.message);
       return;

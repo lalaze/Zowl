@@ -69,7 +69,9 @@ class _StatisticsScreenState extends ConsumerState<StatisticsScreen> {
   void _drillDownCategory(DistributionItem item) {
     final router = GoRouter.maybeOf(context);
     if (router == null) return;
-    final categories = ref.read(categoriesProvider).value ?? const <Category>[];
+    final categories =
+        ref.read(categoriesProvider(ref.read(currentAccount))).value ??
+        const <Category>[];
     final categoryId =
         item.categoryId ??
         (item.name == null
@@ -128,7 +130,9 @@ class _StatisticsScreenState extends ConsumerState<StatisticsScreen> {
         ref.read(insightsSectionRequestProvider.notifier).clear();
       }
     });
-    final overview = ref.watch(statisticsProvider(_key));
+    final account = ref.watch(currentAccount);
+    final overviewProvider = statisticsProvider((account, _key));
+    final overview = ref.watch(overviewProvider);
     if (overview.value case final value?) _shown = value;
     final data = _shown;
     final stale = !overview.hasValue;
@@ -138,7 +142,7 @@ class _StatisticsScreenState extends ConsumerState<StatisticsScreen> {
     final previousKey =
         '${monthKey(DateTime(_month.year, _month.month - 1))}|$_currency';
     final previous = overview.hasValue
-        ? ref.watch(statisticsProvider(previousKey)).value
+        ? ref.watch(statisticsProvider((account, previousKey))).value
         : null;
     final currencies = {
       _currency,
@@ -148,7 +152,7 @@ class _StatisticsScreenState extends ConsumerState<StatisticsScreen> {
     return Scaffold(
       body: RefreshIndicator(
         edgeOffset: skyBarExtent(context),
-        onRefresh: () async => ref.invalidate(statisticsProvider(_key)),
+        onRefresh: () async => ref.invalidate(overviewProvider),
         child: SkyScrollScope(
           child: CustomScrollView(
             physics: const AlwaysScrollableScrollPhysics(),
@@ -189,8 +193,7 @@ class _StatisticsScreenState extends ConsumerState<StatisticsScreen> {
                   child: overview.hasError
                       ? ErrorView(
                           error: overview.error!,
-                          onRetry: () =>
-                              ref.invalidate(statisticsProvider(_key)),
+                          onRetry: () => ref.invalidate(overviewProvider),
                         )
                       : const PageLoading(),
                 ),

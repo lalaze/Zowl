@@ -705,14 +705,20 @@ class MobileTestHarness {
         ).copyWith(textScaler: TextScaler.linear(textScale)),
         child: child!,
       ),
-      home: tokens.token == null
-          ? child
-          : Consumer(
-              builder: (_, ref, _) =>
-                  ref.watch(authControllerProvider).isLoading
-                  ? const SizedBox.shrink()
-                  : child,
-            ),
+      home: tokens.token == null ? child : AfterSessionCheck(child: child),
     ),
   );
+}
+
+/// Ledger screens open only once the app knows who is signed in.
+class AfterSessionCheck extends ConsumerWidget {
+  const AfterSessionCheck({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) =>
+      ref.watch(authControllerProvider).isLoading
+      ? const SizedBox.shrink()
+      : child;
 }

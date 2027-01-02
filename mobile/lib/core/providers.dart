@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show ProviderListenable;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:timezone/data/latest_all.dart' as zones;
 import 'package:timezone/timezone.dart' as tz;
@@ -215,62 +216,86 @@ final languageProvider = NotifierProvider<LanguageController, AppLanguage>(
   LanguageController.new,
 );
 
-final categoriesProvider = FutureProvider<List<Category>>(
-  (ref) => ref.watch(repositoryProvider).categories(),
+/// Who is signed in, or null. Everything loaded from the ledger is keyed by
+/// this: Riverpod carries the last value through every rebuild, `invalidate`
+/// included, so that a failed refresh can still show it. A key per account is
+/// what keeps that value from reaching the next one.
+final currentAccount = authControllerProvider.select(
+  (session) => session.value?.id,
 );
 
-final transactionProvider = FutureProvider.family<TransactionItem, String>(
-  (ref, id) => ref.watch(repositoryProvider).transaction(id),
+/// Signed out there is nothing to ask for, so the provider stays loading.
+Future<T> _loadFor<T>(
+  Ref ref,
+  String? account,
+  Future<T> Function(ZowlRepository repository) load,
+) => account == null
+    ? Completer<T>().future
+    : load(ref.watch(repositoryProvider));
+
+final categoriesProvider = FutureProvider.family<List<Category>, String?>(
+  (ref, account) => _loadFor(ref, account, (repo) => repo.categories()),
 );
 
-final statisticsProvider = FutureProvider.family<StatisticsOverview, String>((
-  ref,
-  key,
-) {
-  final parts = key.split('|');
-  return ref.watch(repositoryProvider).statistics(parts[0], parts[1]);
-});
+/// Keyed by account and transaction ID.
+final transactionProvider =
+    FutureProvider.family<TransactionItem, (String?, String)>((ref, key) {
+      final (account, id) = key;
+      return _loadFor(ref, account, (repo) => repo.transaction(id));
+    });
 
-final recognitionProviderInfoProvider = FutureProvider<RecognitionProviderInfo>(
-  (ref) => ref.watch(repositoryProvider).recognitionProvider(),
-);
+/// Keyed by account and `month|currency`.
+final statisticsProvider =
+    FutureProvider.family<StatisticsOverview, (String?, String)>((ref, key) {
+      final (account, period) = key;
+      final parts = period.split('|');
+      return _loadFor(
+        ref,
+        account,
+        (repo) => repo.statistics(parts[0], parts[1]),
+      );
+    });
 
-/// Keyed by account: a reload keeps showing its last value, which must never
-/// be another account's.
-final accountExpensesProvider =
-    FutureProvider.family<RecurringExpenses, String>(
-      (ref, userId) => ref.watch(repositoryProvider).recurringExpenses(),
-      retry: (_, _) => null,
+/// An account can have its own AI provider, and with it its own disclosure.
+final recognitionProviderInfoProvider =
+    FutureProvider.family<RecognitionProviderInfo, String?>(
+      (ref, account) =>
+          _loadFor(ref, account, (repo) => repo.recognitionProvider()),
     );
 
-final _userId = authControllerProvider.select((session) => session.value?.id);
+final accountExpensesProvider =
+    FutureProvider.family<RecurringExpenses, String?>(
+      (ref, account) =>
+          _loadFor(ref, account, (repo) => repo.recurringExpenses()),
+      retry: (_, _) => null,
+    );
 
 int _dueCount(AsyncValue<RecurringExpenses> page) =>
     page.value?.pending.length ?? 0;
 
 // Read straight from the page rather than through another provider: a derived
 // provider would notify Home while it builds, when its tab is shown again.
-AsyncValue<RecurringExpenses> watchRecurringExpenses(WidgetRef ref) {
-  final userId = ref.watch(_userId);
-  return userId == null
-      ? const AsyncLoading()
-      : ref.watch(accountExpensesProvider(userId));
-}
+AsyncValue<RecurringExpenses> watchRecurringExpenses(WidgetRef ref) =>
+    ref.watch(accountExpensesProvider(ref.watch(currentAccount)));
 
-int watchDueExpenseCount(WidgetRef ref) {
-  final userId = ref.watch(_userId);
-  return userId == null
-      ? 0
-      : ref.watch(accountExpensesProvider(userId).select(_dueCount));
-}
-
-final notificationCapturePageProvider = FutureProvider<NotificationCapturePage>(
-  (ref) => ref.watch(repositoryProvider).notificationCaptures(),
+int watchDueExpenseCount(WidgetRef ref) => ref.watch(
+  accountExpensesProvider(ref.watch(currentAccount)).select(_dueCount),
 );
 
-final recognitionJobsProvider = FutureProvider<List<RecognitionJob>>(
-  (ref) => ref.watch(repositoryProvider).recognitionJobs(pendingOnly: true),
-);
+final notificationCapturePageProvider =
+    FutureProvider.family<NotificationCapturePage, String?>(
+      (ref, account) =>
+          _loadFor(ref, account, (repo) => repo.notificationCaptures()),
+    );
+
+final recognitionJobsProvider =
+    FutureProvider.family<List<RecognitionJob>, String?>(
+      (ref, account) => _loadFor(
+        ref,
+        account,
+        (repo) => repo.recognitionJobs(pendingOnly: true),
+      ),
+    );
 
 /// Screenshot candidates that were recognised but neither posted nor skipped.
 int pendingScreenshotReviews(List<RecognitionJob> jobs) => jobs
@@ -285,27 +310,34 @@ int pendingScreenshotReviews(List<RecognitionJob> jobs) => jobs
           ),
     );
 
-final pendingReviewCountProvider = FutureProvider.autoDispose<int>((ref) async {
-  final userId = ref.watch(_userId);
-  final due = userId == null
-      ? 0
-      : ref.watch(accountExpensesProvider(userId).select(_dueCount));
-  final (jobs, captures) = await (
-    ref.watch(recognitionJobsProvider.future),
-    ref.watch(notificationCapturePageProvider.future),
-  ).wait;
-  return due + captures.pendingCount + pendingScreenshotReviews(jobs);
-});
-final notificationHistoryProvider = FutureProvider<NotificationCapturePage>(
-  (ref) => ref
-      .watch(repositoryProvider)
-      .notificationCaptures(status: 'completed', limit: 5),
-);
-final notificationCapturePagesProvider = FutureProvider.autoDispose
-    .family<NotificationCapturePage, int>(
-      (ref, page) =>
-          ref.watch(repositoryProvider).notificationCaptures(page: page),
+final pendingReviewCountProvider = FutureProvider.autoDispose
+    .family<int, String?>((ref, account) async {
+      final due = ref.watch(accountExpensesProvider(account).select(_dueCount));
+      final (jobs, captures) = await (
+        ref.watch(recognitionJobsProvider(account).future),
+        ref.watch(notificationCapturePageProvider(account).future),
+      ).wait;
+      return due + captures.pendingCount + pendingScreenshotReviews(jobs);
+    });
+final notificationHistoryProvider =
+    FutureProvider.family<NotificationCapturePage, String?>(
+      (ref, account) => _loadFor(
+        ref,
+        account,
+        (repo) => repo.notificationCaptures(status: 'completed', limit: 5),
+      ),
     );
+
+/// Keyed by account and page number.
+final notificationCapturePagesProvider = FutureProvider.autoDispose
+    .family<NotificationCapturePage, (String?, int)>((ref, key) {
+      final (account, page) = key;
+      return _loadFor(
+        ref,
+        account,
+        (repo) => repo.notificationCaptures(page: page),
+      );
+    });
 
 class LedgerRefreshController extends Notifier<int> {
   @override
@@ -333,12 +365,33 @@ void refreshLedgerIn(ProviderContainer container) {
   container.invalidate(pendingReviewCountProvider);
 }
 
-final recentEntryTemplatesProvider = FutureProvider<List<TransactionItem>>((
-  ref,
-) async {
-  ref.watch(ledgerRefreshProvider);
-  return (await ref.watch(repositoryProvider).transactions(limit: 20)).items;
-});
+/// Waits until the request now under way has answered. Never throws: the
+/// provider holds the error. The automatic retries after a failure are not
+/// waited for, as they can go on for most of a minute.
+Future<void> requestAnswered<T>(
+  WidgetRef ref,
+  ProviderListenable<AsyncValue<T>> provider,
+) {
+  final answered = Completer<void>();
+  final failure = ref.read(provider).stackTrace;
+  final subscription = ref.listenManual(provider, (_, next) {
+    final failedAgain = !identical(next.stackTrace, failure);
+    if ((!next.isLoading || failedAgain) && !answered.isCompleted) {
+      answered.complete();
+    }
+  });
+  return answered.future.whenComplete(subscription.close);
+}
+
+final recentEntryTemplatesProvider =
+    FutureProvider.family<List<TransactionItem>, String?>((ref, account) {
+      ref.watch(ledgerRefreshProvider);
+      return _loadFor(
+        ref,
+        account,
+        (repo) async => (await repo.transactions(limit: 20)).items,
+      );
+    });
 
 /// One-shot filter handoff from Insights / Home into the Activity ledger.
 @immutable
@@ -362,7 +415,11 @@ class ActivityFilterRequest {
 
 class ActivityFilterRequestController extends Notifier<ActivityFilterRequest?> {
   @override
-  ActivityFilterRequest? build() => null;
+  ActivityFilterRequest? build() {
+    // A category filter means nothing in another account's ledger.
+    ref.watch(currentAccount);
+    return null;
+  }
 
   void open(ActivityFilterRequest request) => state = request;
 

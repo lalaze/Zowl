@@ -97,31 +97,41 @@ extension _TransactionFormPickers on _TransactionFormScreenState {
 
   Widget _submitBar(BuildContext context) {
     final t = context.ze;
+    final screen = MediaQuery.of(context);
+    final visibleHeight = screen.size.height - screen.viewInsets.bottom;
     return ZeBottomBar(
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
           // Beside the button that failed: the form above may be scrolled
-          // anywhere.
+          // anywhere. A long one scrolls in place, so that the keyboard and
+          // large type leave room for the form.
           if (_error != null)
             Semantics(
               liveRegion: true,
-              child: Padding(
-                padding: const EdgeInsets.only(bottom: 6),
-                child: Row(
-                  spacing: 8,
-                  children: [
-                    Icon(Icons.error_rounded, size: 18, color: t.danger),
-                    Expanded(
-                      child: Text(
-                        _error!,
-                        style: TextStyle(
-                          color: t.danger,
-                          fontWeight: FontWeight.w700,
+              child: Container(
+                margin: const EdgeInsets.only(bottom: 6),
+                constraints: BoxConstraints(maxHeight: visibleHeight * .22),
+                child: SingleChildScrollView(
+                  // The form above owns the page's scroll controller.
+                  primary: false,
+                  child: Row(
+                    spacing: 8,
+                    // The icon stays in sight when the text is cut.
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Icon(Icons.error_rounded, size: 18, color: t.danger),
+                      Expanded(
+                        child: Text(
+                          _error!,
+                          style: TextStyle(
+                            color: t.danger,
+                            fontWeight: FontWeight.w700,
+                          ),
                         ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             ),

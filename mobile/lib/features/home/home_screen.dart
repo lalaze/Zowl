@@ -26,17 +26,22 @@ class HomeScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final now = ref.watch(ledgerTodayProvider);
     final month = monthKey(now);
-    final overview = ref.watch(statisticsProvider('$month|CNY'));
-    final jobs = ref.watch(recognitionJobsProvider).value;
+    final account = ref.watch(currentAccount);
+    final overviewProvider = statisticsProvider((account, '$month|CNY'));
+    final overview = ref.watch(overviewProvider);
+    final jobs = ref.watch(recognitionJobsProvider(account)).value;
     final screenshots = jobs == null ? 0 : pendingScreenshotReviews(jobs);
     final captures =
-        ref.watch(notificationCapturePageProvider).value?.pendingCount ?? 0;
+        ref
+            .watch(notificationCapturePageProvider(account))
+            .value
+            ?.pendingCount ??
+        0;
     final user = ref.watch(authControllerProvider).value;
 
-    Future<void> refresh() async {
+    Future<void> refresh() {
       refreshLedger(ref);
-      ref.invalidate(statisticsProvider('$month|CNY'));
-      await ref.read(statisticsProvider('$month|CNY').future);
+      return requestAnswered(ref, overviewProvider);
     }
 
     final due = watchDueExpenseCount(ref);
@@ -127,8 +132,10 @@ class HomeScreen extends ConsumerWidget {
                   footed ? 0 : MediaQuery.paddingOf(context).bottom + 24,
                 ),
                 sliver: overview.when(
-                  // A failed refresh keeps the month it already had.
+                  // A failed refresh keeps the month it already had, also
+                  // while Riverpod goes on trying by itself.
                   skipError: true,
+                  skipLoadingOnReload: overview.hasValue,
                   loading: () => const SliverFillRemaining(
                     hasScrollBody: false,
                     child: PageLoading(),
@@ -137,8 +144,7 @@ class HomeScreen extends ConsumerWidget {
                     hasScrollBody: false,
                     child: ErrorView(
                       error: error,
-                      onRetry: () =>
-                          ref.invalidate(statisticsProvider('$month|CNY')),
+                      onRetry: () => ref.invalidate(overviewProvider),
                     ),
                   ),
                   data: (data) => SliverToBoxAdapter(

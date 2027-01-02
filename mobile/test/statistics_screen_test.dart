@@ -655,8 +655,7 @@ void main() {
         tester.element(find.byType(StatisticsScreen)),
       );
       Future<void> reload() async {
-        container.invalidate(statisticsProvider('$prevKey|CNY'));
-        container.invalidate(statisticsProvider('$beforePrevKey|CNY'));
+        container.invalidate(statisticsProvider);
         await tester.pumpAndSettle();
       }
 
